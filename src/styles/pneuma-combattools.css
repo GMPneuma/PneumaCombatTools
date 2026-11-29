@@ -365,14 +365,21 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 #pneuma-eye-hud .pneuma-eye-hp { font-size:18px; }
 #pneuma-eye-hud .pneuma-eye-hp strong { font-size:34px; line-height:1.1; }
 :is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-ekg { width:100%; height:var(--pneuma-ekg-height,40px); overflow:hidden; background:repeating-linear-gradient(0deg,transparent 0 9px,#73a19d17 9px 10px),repeating-linear-gradient(90deg,transparent 0 9px,#73a19d17 9px 10px); cursor:pointer; }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-ekg path { fill:none; stroke:currentColor; stroke-width:2; }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-trace-base { opacity:.22; }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-trace path { stroke-linecap:round; animation:pneuma-ekg 2.4s linear infinite; }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-trace .pneuma-eye-trace-tail { animation-name:pneuma-ekg-tail; stroke-dasharray:18 82; opacity:.35; }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-trace .pneuma-eye-trace-glow { animation-name:pneuma-ekg-glow; stroke-dasharray:6 94; opacity:.85; filter:drop-shadow(0 0 2px currentColor); }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-trace-dot {  stroke-dasharray:.15 99.85; stroke-width:3.5; filter:drop-shadow(0 0 3px currentColor); }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) [data-state=critical] .pneuma-eye-trace path { animation-duration:1.5s; }
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) [data-state=unknown] .pneuma-eye-trace { display:none; }
+/* Only the selected image is painted. Paused and reduced-motion views use a still PNG. */
+.pneuma-eye-ekg { display:block; }
+.pneuma-eye-ekg::before { content:""; display:block; width:100%; height:100%; background:var(--ekg-loop) center / contain no-repeat; }
+.pneuma-eye-ekg.is-paused::before { background-image:var(--ekg-still); }
+.pneuma-eye-ekg[data-waveform="normal"] { --ekg-loop:url("ekg/normal.png"); --ekg-still:url("ekg/normal-still.png"); }
+.pneuma-eye-ekg[data-waveform="wounded"] { --ekg-loop:url("ekg/wounded.png"); --ekg-still:url("ekg/wounded-still.png"); }
+.pneuma-eye-ekg[data-waveform="serious"] { --ekg-loop:url("ekg/serious.png"); --ekg-still:url("ekg/serious-still.png"); }
+.pneuma-eye-ekg[data-waveform="critical"] { --ekg-loop:url("ekg/critical.png"); --ekg-still:url("ekg/critical-still.png"); }
+.pneuma-eye-ekg[data-waveform="flatline"] { --ekg-loop:url("ekg/flatline.png"); --ekg-still:url("ekg/flatline-still.png"); }
+.pneuma-eye-ekg[data-waveform="unknown"] { --ekg-loop:url("ekg/unknown-still.png"); --ekg-still:url("ekg/unknown-still.png"); }
+#pneuma-biomon-shortcut [data-waveform="normal"] { --ekg-loop:url("ekg/shortcut.png"); --ekg-still:url("ekg/shortcut-still.png"); }
+#pneuma-biomon-shortcut.has-alert .pneuma-eye-ekg { --ekg-loop:url("ekg/alert.png"); --ekg-still:url("ekg/alert-still.png"); }
+#pneuma-biomon-shortcut.has-alert [data-waveform="critical"] { --ekg-loop:url("ekg/alert-critical.png"); --ekg-still:url("ekg/alert-critical-still.png"); }
+#pneuma-biomon-shortcut.has-alert [data-waveform="flatline"] { --ekg-loop:url("ekg/alert-flatline.png"); --ekg-still:url("ekg/alert-flatline-still.png"); }
+#pneuma-biomon-shortcut.has-alert [data-waveform="unknown"] { --ekg-loop:url("ekg/unknown-still.png"); --ekg-still:url("ekg/unknown-still.png"); }
 #pneuma-eye-hud .pneuma-eye-vital-state { font-size:11px; text-transform:uppercase; }
 #pneuma-eye-hud .pneuma-eye-lamps { display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:9px; }
 #pneuma-eye-hud .pneuma-eye-lamp { display:flex; flex-direction:column; align-items:center; color:#637773; text-transform:uppercase; font-size:10px; }
@@ -388,14 +395,10 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 #pneuma-eye-hud.is-minimized .pneuma-eye-header { padding:5px; justify-content:center; }
 #pneuma-eye-hud.is-minimized button { font-size:20px; border:0; background:transparent; }
 #pneuma-eye-hud.is-minimized.has-alert { border-color:#ffb45f; color:#ffb45f; box-shadow:0 0 12px #ffb45f66; }
-@keyframes pneuma-ekg { from { stroke-dashoffset:100; } to { stroke-dashoffset:0; } }
-@keyframes pneuma-ekg-tail { from { stroke-dashoffset:118; } to { stroke-dashoffset:18; } }
-@keyframes pneuma-ekg-glow { from { stroke-dashoffset:106; } to { stroke-dashoffset:6; } }
 @keyframes pneuma-lamp { 50% { opacity:.25; } }
 @media(prefers-reduced-motion:reduce) {
- #pneuma-eye-hud .pneuma-eye-trace path,#pneuma-eye-hud .pneuma-eye-lamp.is-flashing { animation:none; }
- :is(#pneuma-eye-hud, #pneuma-biomon-shortcut) .pneuma-eye-trace { display:none; }
- #pneuma-eye-hud .pneuma-eye-trace-base { opacity:1; }
+ .pneuma-eye-ekg::before { background-image:var(--ekg-still); }
+ #pneuma-eye-hud .pneuma-eye-lamp.is-flashing { animation:none; }
 }
 
 #pneuma-eye-hud .pneuma-eye-lamps:empty { display:none; }
@@ -413,7 +416,6 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 
 
 
-:is(#pneuma-eye-hud, .pneuma-hover-ekg, #pneuma-biomon-shortcut) .pneuma-eye-ekg.is-paused .pneuma-eye-trace path { animation-play-state:paused; }
 
 #pneuma-eye-hud.is-minimized.has-mini-vitals { width:164px; }
 #pneuma-eye-hud .pneuma-eye-mini-vitals { width:110px; flex:0 0 110px; padding:0; border:0; }
@@ -533,7 +535,6 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 .pneuma-hover-ekg { --pneuma-ekg-height:30px; position:fixed; width:105px; height:30px; pointer-events:none; z-index:60; background:rgba(0,0,0,.65); border-radius:3px; }
 .pneuma-hover-ekg .pneuma-eye-vitals { color:#65e9bd; }
 .pneuma-hover-ekg .pneuma-eye-ekg { display:block; }
-.pneuma-hover-ekg .pneuma-eye-trace { filter:drop-shadow(0 1px 1px rgba(0,0,0,.85)); }
 
 #token-hud [data-self-initiative][aria-disabled="true"] { opacity:0.45; cursor:default; }
 
@@ -736,8 +737,6 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
   grid-row:1 / -1;
   width:100%;
 }
-#pneuma-biomon-shortcut[data-state=critical] .pneuma-eye-trace path { animation-duration:1.5s; }
-#pneuma-biomon-shortcut[data-state=unknown] .pneuma-eye-trace { display:none; }
 #pneuma-biomon-shortcut { display:flex; align-items:center; justify-content:center; width:100%; height:36px; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; color:#b8efeb; font-size:20px; line-height:1; cursor:pointer; }
 #pneuma-biomon-shortcut { height:auto; flex-direction:column; }
 #pneuma-biomon-shortcut .pneuma-eye-ekg { display:block; height:32px; }

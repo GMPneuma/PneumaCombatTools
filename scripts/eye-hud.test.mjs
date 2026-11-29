@@ -378,18 +378,18 @@ try{
        await new Promise(requestAnimationFrame);
      }
      return {toolbarScans,hostReads,registrations:shortcutRegistrations-registrations,
-       highlightCount:host.querySelectorAll('.pneuma-eye-trace path').length};
+       highlightCount:host.querySelectorAll('.pneuma-eye-ekg[data-waveform]').length};
    } finally {
      delete controls.querySelectorAll;
      delete host.getBoundingClientRect;
    }
  });
- assert.deepEqual(miniWork,{toolbarScans:0,hostReads:0,registrations:0,highlightCount:3});
+ assert.deepEqual(miniWork,{toolbarScans:0,hostReads:0,registrations:0,highlightCount:1});
  await page.evaluate(()=>moduleEntry.api.hud.send({source:'integration',id:'alert',text:'Incoming hack'}));
  await page.waitForFunction(()=>document.querySelector('#pneuma-biomon-shortcut').classList.contains('has-alert'));
  assert.equal(await page.locator('#pneuma-biomon-shortcut').evaluate(b=>getComputedStyle(b).color),'rgb(255, 180, 95)');
  assert.equal(await page.locator('#pneuma-eye-hud .pneuma-biomon-icon').count(),0,'Integrated EKG has no bell');
- assert.equal(await page.locator('#pneuma-biomon-shortcut svg').count(),1,'Crew shortcut displays the trace');
+ assert.equal(await page.locator('#pneuma-biomon-shortcut .pneuma-eye-ekg').count(),1,'Crew shortcut displays the trace');
  assert.equal(await page.locator('#pneuma-biomon-shortcut .pneuma-eye-identity').textContent(),'Smitty');
  assert.equal(await page.locator('#pneuma-eye-hud').isVisible(),false,'No separate minimized panel');
  await page.evaluate(()=>game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',false));

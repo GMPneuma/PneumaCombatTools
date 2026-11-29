@@ -824,3 +824,5 @@ Settings search correction (v0.9.41, 2026-11-16): grouped native setting rows pr
 Status icon rendering correction (v0.9.42, 2026-11-16): matching token effects use the catalog's transparent status glyph before applying the configured color, preventing opaque native critical-injury artwork from becoming solid squares. Unknown, unavailable or opaque-corner glyphs retain original artwork; Addiction remains unchanged. Effect documents, overlays, sizing and other sprite filters are preserved. Pixel-level browser regression and automated checks cover these cases; live Foundry validation remains pending.
 
 On the Custom User Statuses tab, the GM can give custom statuses their own collapsible group in the token status effect menu. When enabled, Custom User Statuses appears directly below General. The world setting defaults to off, which keeps custom statuses in General.
+
+The Biomonitor HUD, Crew shortcut and token-hover display share pre-rendered animated PNG heartbeats with a fading trail at 30 fps. Critical traces loop in 1.5 seconds and the other animated states in 2.4 seconds. Pause, reduced motion and unknown health use static waveforms.

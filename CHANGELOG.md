@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6 - 2026-11-29
+
+- The Biomonitor HUD, Crew shortcut, and token-hover EKGs now use 30 fps animated PNGs with fading trails. Pausing the heartbeat or enabling reduced motion shows a static trace.
+
 ## 1.0.5 - 2026-11-25
 
 - Show actor names in Group Roll result rows and roll-detail labels, including on existing cards when chat reloads.
