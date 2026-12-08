@@ -13,7 +13,7 @@ test('blank color normalizes before validation and remaining settings still save
  installIconColorNormalization(settings);installIconColorNormalization(settings);
  for(const blank of [null,undefined,'','   ']){
   assert.equal(await settings.set('pneuma-combattools','iconColor',blank),DEFAULT_ICON_COLOR);
-  await settings.set('pneuma-combattools','hoverAutofire',true);
+  await settings.set('pneuma-combattools','hoverDV',true);
   await settings.set('pneuma-combattools','biomonitorShowHP',false);
  }
  assert.equal(saved.length,12);
@@ -26,15 +26,4 @@ test('valid colors, unrelated blanks, options, return values and invalid-color e
  await settings.set('another-module','iconColor','');await settings.set('pneuma-combattools','otherSetting','');
  assert.deepEqual(calls,[['pneuma-combattools','iconColor','#12ABef',options],['another-module','iconColor',''],['pneuma-combattools','otherSetting','']]);
  await assert.rejects(settings.set('pneuma-combattools','iconColor','invalid'),/Invalid color/);
-});
-test('legacy blank reads use the picker/HUD default without writing or resetting chosen colors',()=>{
- installMockLibWrapper();let stored;let writes=0;
- const settings={get:()=>stored,set:()=>writes++};installIconColorNormalization(settings);
- assert.equal(DEFAULT_ICON_COLOR,'#ffc36a');
- for(const value of [undefined,null,'','  ','#ffffff','#123456',0]){
-  stored=value;
-  assert.equal(settings.get('pneuma-combattools','iconColor'),value==null||typeof value==='string'&&!value.trim()?'#ffc36a':value);
-  assert.equal(settings.get('another-module','iconColor'),value);
- }
- assert.equal(writes,0);
 });

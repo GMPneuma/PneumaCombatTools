@@ -1,4 +1,5 @@
-import { MODULE, LEGACY_MODULE, type QuickhackMode } from "./availability.js";
+import {CombatForm} from "../combat-form.js";
+import { MODULE, type QuickhackMode } from "./availability.js";
 import { DEFAULT_ROUTING_CONFIG, normalizeRoutingConfig, type RoutingConfig } from "./routing-config.js";
 
 declare global {
@@ -10,23 +11,19 @@ declare global {
   }
 }
 export const label = (key: string, data: Record<string, string | number> = {}) =>
-  game.i18n!.format("PNEUMA_COMBAT_TOOLS.Quickhack." + key, data);
+  game.i18n!.format("PNEUMA_COMBAT_TOOLS.Quickhack." + key, Object.fromEntries(Object.entries(data).map(([name, value]) => [name, String(value)])));
 export const enabled = () => game.system?.id === "cyberpunk-red-core"
-  && game.settings!.get(MODULE, "quickhackEnabled") && !game.modules?.get(LEGACY_MODULE)?.active;
+  && game.settings!.get(MODULE, "quickhackEnabled");
 export const mode = () => game.settings!.get(MODULE, "quickhackMode");
 export const routing = () => normalizeRoutingConfig(game.settings!.get(MODULE, "quickhackRouting"));
 
 import {CustomQuickhackSettings} from "./custom-settings.js";
 
-class QuickhackSettings extends FormApplication {
+class QuickhackSettings extends CombatForm {
   constructor() { super({}); }
-  static override get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      id: "pneuma-quickhack-settings", title: "QuickHack settings", width: 610, resizable: true,
-      template: `modules/${MODULE}/templates/quickhack-settings.hbs`, closeOnSubmit: true,
-    });
-  }
-  override getData() {
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-quickhack-settings", window: { title: "QuickHack settings", resizable: true }, position: { width: 610 }, form: { closeOnSubmit: true } }; }
+  static override PARTS = { content: { template: `modules/${MODULE}/templates/quickhack-settings.hbs`, scrollable: [".pneuma-form-body"] } };
+  protected override async _prepareContext() {
     const config = routing();
     const rows = [
       { key: "npcToPlayerJackInAudience", title: "Who sees a detected Jack-In?", choices: { targetOwners: "Only the Target and GM", public: "Everyone" } },
@@ -42,7 +39,7 @@ class QuickhackSettings extends FormApplication {
       {title:"Player → NPC: Jack-In", rows:rows.slice(5)},
     ] };
   }
-  protected override async _updateObject(_event: Event, data: Record<string, unknown>) {
+  protected override async saveForm(_event: Event, data: Record<string, unknown>) {
     if (!game.user!.isGM) return;
     await game.settings!.set(MODULE,"quickhackRequireNeuroport",data.requireNeuroport === true);
     if(["raw","owned","loaded"].includes(String(data.mode)))await game.settings!.set(MODULE,"quickhackMode",data.mode as QuickhackMode);
@@ -57,16 +54,16 @@ class QuickhackSettings extends FormApplication {
   }
 }
 export function registerQuickhackSettings(refresh: () => void) {
-  game.settings!.register(MODULE,"customQuickhacks",{scope:"world",config:false,type:Array,default:[],onChange:refresh});
-  game.settings!.register(MODULE, "quickhackRequireNeuroport", { name: "Hide QuickHack menu without installed Neuroport",
+  game.settings!.register<SettingConfig["pneuma-combattools.customQuickhacks"], typeof MODULE, "customQuickhacks">(MODULE,"customQuickhacks",{scope:"world",config:false,type:Array,default:[],onChange:refresh});
+  game.settings!.register<boolean, typeof MODULE, "quickhackRequireNeuroport">(MODULE, "quickhackRequireNeuroport", { name: "Hide QuickHack menu without installed Neuroport",
     scope: "world", config: false, type: Boolean, default: false, onChange: refresh });
-  game.settings!.register(MODULE, "quickhackEnabled", { name: "Enable QuickHack", hint: "Enable QuickHack controls, rolls, effects and macros. Disable the standalone Pneuma Quickhack module before using this integration.",
+  game.settings!.register<boolean, typeof MODULE, "quickhackEnabled">(MODULE, "quickhackEnabled", { name: "Enable QuickHack", hint: "Enable QuickHack controls, rolls, effects and macros.",
     scope: "world", config: true, type: Boolean, default: true, onChange: refresh });
-  game.settings!.register(MODULE, "quickhackMode", { name: "QuickHack rules mode", scope: "world", config: false,
+  game.settings!.register<string, typeof MODULE, "quickhackMode">(MODULE, "quickhackMode", { name: "QuickHack rules mode", scope: "world", config: false,
     type: String, default: "raw", choices: { raw: "RAW", owned: "Must Buy QuickHack", loaded: "Must Be Loaded in Equipped Cyberdeck" }, onChange: refresh });
-  game.settings!.register(MODULE, "quickhackRouting", { scope: "world", config: false,
-    // @ts-expect-error Foundry v12 supports ObjectField settings; pinned typings omit this overload.
-    type: new foundry.data.fields.ObjectField(), default: DEFAULT_ROUTING_CONFIG });
+  const quickhackRoutingField = new foundry.data.fields.ObjectField();
+  game.settings!.register<typeof quickhackRoutingField, typeof MODULE, "quickhackRouting">(MODULE, "quickhackRouting", { scope: "world", config: false,
+    type: quickhackRoutingField, default: DEFAULT_ROUTING_CONFIG });
   game.settings!.registerMenu(MODULE, "quickhackMessages", { name: "QuickHack settings", label: "Configure", hint: "Rules mode, message visibility, totals and attacker identity.", icon: "fas fa-comments", type: QuickhackSettings, restricted: true });
   game.settings!.registerMenu(MODULE,"customQuickhackMenu",{name:"Custom Quickhacks",label:"Manage Custom Quickhacks",hint:"Add, edit or delete custom quickhacks for this world.",icon:"fas fa-list",type:CustomQuickhackSettings,restricted:true});
 }

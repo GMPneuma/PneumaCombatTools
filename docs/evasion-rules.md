@@ -1,6 +1,6 @@
 # Ranged evasion
 
-Current implementation: Combat Tools 0.8.1; source-reviewed 2026-09-23.
+Combat Tools 2.0.0 for Foundry VTT 13.
 
 ## Modes
 
@@ -12,7 +12,7 @@ No Ranged Evasion removes ranged evasion choices from Combat Tools attacks. Home
 
 Qualifiers are REF, Reflex Co-Processor and Solo Threat Detection. Each can qualify, grant one free evasion, and allow that grant to stack. Non-stacking free grants share one allowance; stacking grants add individually. Dependencies are normalized when saved.
 
-Free attempts are consumed before the selected extra-evasion rule. Choose a flat penalty, cumulative penalty, LUCK cost after free attempts, or no further evasions. With no free grants, the chosen rule begins with the first attempt. The native dialog labels the penalty and mandatory LUCK separately; LUCK payment and encounter usage are recorded to avoid double spending on recovery.
+After free evasions, choose a flat penalty, a cumulative -1 or -2 per additional evasion, a LUCK cost, or no further evasions. With cumulative -2 and one free evasion, the penalties are 0, -2, -4, and -6. With no free grants, the first evasion takes -2. The count resets each combat round. The native dialog labels the penalty and mandatory LUCK separately. Combat Tools records LUCK payments and encounter usage for recovery.
 
 ## Automation and scope
 

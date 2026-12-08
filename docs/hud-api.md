@@ -1,6 +1,6 @@
 # Send messages to the Combat Tools HUD
 
-Combat Tools 0.8.1 exposes **HUD API version 2**. Use it from a Foundry Script macro or another module after `ready`. It is an in-world JavaScript API, not an HTTP endpoint. No external service or API key is needed.
+Combat Tools for Foundry v13 exposes **HUD API version 3**. Use it from a Foundry Script macro or another module after `ready`. It is an in-world JavaScript API, not an HTTP endpoint. No external service or API key is needed.
 
 ## Quick start: message yourself
 
@@ -9,8 +9,8 @@ Paste into a Script macro:
 ```js
 const entry = game.modules.get("pneuma-combattools");
 const hud = entry?.active ? entry.api?.hud : undefined;
-if (!hud || hud.version < 2) {
-  ui.notifications.warn("Combat Tools HUD API v2 is unavailable.");
+if (!hud || hud.version < 3) {
+  ui.notifications.warn("Combat Tools HUD API v3 is unavailable.");
   return;
 }
 hud.send({
@@ -27,7 +27,7 @@ The queued message remains until dismissed/removed or the client reloads. Its an
 
 | Mode | Presentation | Lifetime / inspection |
 | --- | --- | --- |
-| Omit `mode` | HUD row, with arrival animation when enabled | `duration` seconds, default 60; appears in `list()`. |
+| `"timed"` | HUD row, with arrival animation when enabled | `duration` seconds, default 60; appears in `list()`. |
 | `"queued"` | Six-second dramatic arrival and dismissible HUD row | No timed expiry; `expires: 0`, `duration` does not expire it; appears in `list()`. |
 | `"flash"` | Center-screen message only | Four-second display; no queued row; excluded from `list()`. |
 
@@ -78,6 +78,7 @@ hud.send({
   id: `owner-notice-${actor.id}`,
   text: "Your comms receive an encrypted transmission.",
   recipients,
+  mode: "timed",
   duration: 30
 });
 ```
@@ -91,17 +92,17 @@ send(options): string
 remove(source: string, id: string, recipients = "self"): void
 dismiss(source: string, id: string): void
 list(): HUDNotice[]
-version: 2
+version: 3
 ```
 
-`send` returns the message ID synchronously. It can throw; it does not return a delivery acknowledgment or Promise. `remove` uses the same GM/audience rules as send. `dismiss` always clears locally. `list` returns copies of current local API notices, excluding flash-only, native incoming attacks and the legacy world-setting notice.
+`send` returns the message ID synchronously. It can throw; it does not return a delivery acknowledgment or Promise. `remove` uses the same GM/audience rules as send. `dismiss` always clears locally. `list` returns copies of current local API notices, excluding flash-only, and native incoming attacks.
 
 | `send` field | Accepted value |
 | --- | --- |
 | `source` | Required string, 1–100 characters; caller-owned namespace. |
 | `id` | Optional string, 1–100 characters; generated if omitted. |
 | `text` | Required plain text, 1–200 characters after trimming. HTML displays literally. |
-| `mode` | Omitted, `"flash"` or `"queued"`. |
+| `mode` | Required. `"timed"`, `"flash"` or `"queued"`. |
 | `duration` | Finite number from 0 to 86400 seconds; omitted defaults to 60; **0 also means 60**, not forever. Validated even when mode controls lifetime. |
 | `recipients` | Omitted/`"self"`; GM-only `"players"` or nonempty array of connected User IDs. |
 | `actor` | Optional actor UUID (1–200 characters). Show the queued entry only while that actor is the user's HUD focus. |
@@ -144,9 +145,9 @@ The identity is the pair `source` + `id`. Re-sending resets timed expiry, replac
 Hooks.once("ready", () => {
   const entry = game.modules.get("pneuma-combattools");
   const hud = entry?.active ? entry.api?.hud : undefined;
-  if (hud?.version >= 2) {
+  if (hud?.version >= 3) {
     // Local readiness notice; no cross-client broadcast from every client.
-    hud.send({source: "my-module", id: "ready", text: "Connection ready.", duration: 10});
+    hud.send({source: "my-module", id: "ready", text: "Connection ready.", mode: "timed", duration: 10});
   }
 });
 ```

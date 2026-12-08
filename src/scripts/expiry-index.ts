@@ -43,7 +43,7 @@ export function registerExpiryIndex(matches:(actor:Actor)=>boolean):()=>Actor[] 
     const actor=doc.parent instanceof Actor?doc.parent:doc.parent instanceof Item?doc.parent.parent:null;
     if(actor instanceof Actor)mark(actor);
   }
-  for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,changed);
+  for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,changed);
   Hooks.on("createActor",mark);
   Hooks.on("updateActor",(actor:Actor)=>mark(actor));
   Hooks.on("deleteActor",(actor:Actor)=>{

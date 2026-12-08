@@ -57,7 +57,7 @@ flowchart LR
 
 | Step | Surface / buttons | Storage and result |
 |---|---|---|
-| A1 | Target HUD weapon: attack, aimed, autofire, thrown/improvised. Self-CTH thrown weapon requires a target. Optional native sheet attack routing preserves fire mode, is OFF by default, and requires an unambiguous attacker and target. | Transient source/target/item/mode. Area weapons branch to flow 3. |
+| A1 | Target HUD weapon: attack, aimed, autofire, thrown/improvised. Self-CTH thrown weapon requires a target. Optional native sheet attack routing preserves fire mode, is ON by default, and requires an unambiguous attacker and target. | Transient source/target/item/mode. Area weapons branch to flow 3. |
 | A2 | Native attack roll/confirm/cancel; modifiers. | Native roll transient until publication; native ammo/inventory mutation. Aimed location: Actor.flags.cyberpunk-red-core.aimedLocation. |
 | A3 | Chat Evade (configured cost label) / Free evasion, Don't Evade; GM Cancel exchange. RAW eligible NPCs can auto-respond. | ChatMessage M.exchange: saved attack/dice, UUIDs, DV, mode, encounter, state=waiting. Attack visually withheld. Responder claims transient in GM memory. |
 | A4 | Native Evasion dialog; Finish payment if interrupted. | M.exchange defense/state=applying; Actor LUCK and M.evasionPayment; Combat evasion usage records. |

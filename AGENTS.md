@@ -26,7 +26,7 @@ This project is currently in roadmap and design discussion. Do not implement fea
 
 ## Language and tooling
 
-Use strict TypeScript for module source under `src/`, matching the other Pneuma modules. Use the Foundry v12 type definitions, pnpm, and the compiler-based build. Do not revert runtime source to JavaScript or edit generated files in `dist/`. JavaScript build scripts may remain in `scripts/`.
+Use strict TypeScript for module source under `src/`, matching the other Pneuma modules. Compile all runtime source against Foundry v13 declarations on the v13 branch. Use pnpm and the compiler-based build. Do not revert runtime source to JavaScript or edit generated files in `dist/`. JavaScript build scripts may remain in `scripts/`.
 
 ## Build layout
 
@@ -50,5 +50,5 @@ Keep BACKLOG.md as the master feature roadmap. Preserve original user-requested 
 
 ## Version branches and releases
 
-Maintain Foundry v12 on main and develop v13 on foundry-v13, using the separate D:/Git/PneumaCombatTools-v12 and D:/Git/PneumaCombatTools-v13 folders. Preserve the existing releases/latest/download/module.json feed for v12. V13 releases must use a separate persistent manifest URL in both the update feed and packaged module, and be prereleases with make_latest=false until explicitly approved for launch. Publish matching assets before updating a manifest. This branch split alone does not establish v13 compatibility; only change compatibility after migration and validation. Selectively port v12 fixes into foundry-v13. Never merge the v13 migration into main while main maintains v12.
+Maintain Foundry v12 on main and develop v13 on foundry-v13, using the separate D:/Git/PneumaCombatTools-v12 and D:/Git/PneumaCombatTools-v13 folders. Preserve the existing releases/latest/download/module.json feed for v12. Use numeric 2.x versions for all v13 builds. Use 1.x for v12 maintenance patches on main. V13 releases must use a separate persistent manifest URL in both the update feed and packaged module, and be prereleases with make_latest=false until explicitly approved for launch. Publish matching assets before updating a manifest. This branch split alone does not establish v13 compatibility; only change compatibility after migration and validation. Selectively port v12 fixes into foundry-v13. Never merge the v13 migration into main while main maintains v12.
 

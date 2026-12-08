@@ -16,6 +16,7 @@ export const ammunition = {
   armorPiercing:{name:"Armor-Piercing",color:"#d44a40",grenade:true,rocket:true,damaging:true},
   ...Object.fromEntries(Object.entries(instantEffects).filter(([id])=>id!=="microwaver").map(([id,e])=>[id,{name:id==="incendiary"?"Incendiary":e.name,color:e.color,grenade:true,rocket:false,damaging:id==="incendiary"}])),
   smoke:{name:"Smoke",color:"#a7afb7",grenade:true,rocket:false,damaging:false},
+  improvedSmart:{name:"Improved Smart",color:"#528fea",grenade:true,rocket:true,damaging:true},
   smart:{name:"Smart",color:"#528fea",grenade:false,rocket:true,damaging:true},
 } as Record<string,{name:string;color:string;grenade:boolean;rocket:boolean;damaging:boolean}>;
 export function ammoProfile(type:string|undefined,variety?:string) {

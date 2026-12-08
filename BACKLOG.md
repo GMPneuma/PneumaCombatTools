@@ -1,5 +1,7 @@
 # Combat Tools backlog
 
+- NETTools linked initiative (implemented locally, 2026-11-30). The Combat Bar follows the run's meatspace encounter from its NET scene. Multiplayer playtest pending.
+
 - Performance Recorder (1.0.1). Capture player and GM activity around reported lag, including chat redraws, document events, frame time and measured Visual Tools work. A shareable JSON file includes the summary and detailed timeline. A separate text export contains the summary. Live multiplayer verification pending.
 - Diagnostic submissions (implemented locally). Players and GMs can opt in per recording to send the full report, with original names and IDs, directly to Pneuma when recording stops. The recorder shows a receipt or offers a retry and local export.
 
@@ -42,6 +44,20 @@ The requested carousel-style top-center position was implemented locally as a ho
 User-requested fifth position: Players icon button opening the native player list; movement and gear controls without minimize; participants; previous/next turn controls; native macro bar. Portrait size also sizes Players and macro buttons. Native controls and listeners are retained, with restoration on exit and rerender handling. Build, 20 Combat Bar tests, and Combat Bar/settings browser fixtures pass. Live Foundry/theme/multiplayer validation remains pending; not released.
 
 ## Open items
+
+### BL-036 - Reroll Initiative every round
+
+**Status:** Implemented locally. Live multiplayer verification pending.
+
+Automatically reroll NPC initiative and prompt players when a round advances. Optional world setting, disabled by default.
+
+### BL-035 - Smart Ammunition and Improved Smart Ammunition rerolls
+
+**Status:** Implemented locally (Foundry v13 only). Live multiplayer verification pending.
+
+- **Smart Ammunition (RAW).** Requires Targeting Scope cyberware to fire. When a single shot misses by 4 or less, it gets one immediate second chance against the same range-table DV. Roll 1d10 + 10 in place of the usual modifiers. LUCK is the sole exception. A target eligible to dodge bullets can choose to dodge normally. Costs 500 eb. Available for arrows, bullets, rockets, and slugs.
+- **Improved Smart Ammunition (RAW).** Requires a designated Smart Weapon. A Smartgun Link alone does not qualify. Ignore penalties from visual obscuration, including darkness, smoke, and fog. On a ranged attack that misses the DV by 5 or less, the attacker may immediately retry against the same target and original DV. Roll 1d10 + 14 in place of STAT, Skill, and bonuses. LUCK is allowed, and all penalties applied to the first shot carry over. Costs 50 eb per 10 arrows, bullets, slugs, or shotgun shells, or 500 eb per grenade or rocket.
+- **Optional homebrew for standard Smart Ammunition.** Keep the RAW price. After any miss, the attacker may reroll once using the original modifiers. The homebrew rule for Improved Smart Ammunition is still open.
 
 ### BL-029 - Automatic grenade and rocket scatter
 
@@ -633,8 +649,6 @@ Hover DV encounter option (released in 0.9.12, 2026-10-06): adds "Only show Hove
 Molotov correction (released in 0.9.12, 2026-10-07): native Molotov Cocktail weapons (CPR v0.92.4 source identity, with name fallback) route through the incendiary grenade area workflow with a 5d6 damage snapshot. Existing blast placement, scatter, target evasion, armor penetration and per-target fire application are reused. Ordinary grenades retain 6d6. Molotovs retain native thrown-weapon inventory behavior rather than magazine discharge. Build/regression validation is separate from live Foundry verification.
 
 Duplicate CTH weapon labels (released in 0.9.12, 2026-10-07): duplicate ranged weapon names show their native loaded ammunition type. Matching types also show current magazine rounds/capacity; missing loaded ammunition shows Unloaded. Unique names retain the compact name-only presentation. Native reload/load and inventory updates refresh the details without changing item identity or attack handlers.
-
-QuickHack asset path correction (released in 0.9.12, 2026-10-07): known standalone QuickHack image URLs are mapped from modules/pneuma-quickhack/icons/ to modules/pneuma-combattools/styles/. HUD resolves legacy actor/world item paths directly. GM content initialization repairs only those image paths on world items, actor items and unlinked scene-token actor items, including launcher artwork. Names, rules, flags, folders and custom images remain intact. No failed-image fallback is added.
 
 Combat-end public summary (released in 0.9.12, 2026-10-07): the combat-end review is public and includes the round reached, unique player/NPC character counts, new player critical injury items recorded during the encounter, defeated/dead participants, observed cleared effects and effects remaining. Critical records and initial injury identities live on the Combat document; existing injuries are excluded, duplicate creation notifications are deduplicated, and injuries no longer present are labeled. Mid-encounter adoption is marked partial. Round capture happens before reset/delete and cleanup effect comparison uses the pre-cleanup snapshot. The cleanup button is removed for non-GMs during rendering; cleanup mutations remain GM-only. No damage/medical totals are added. Live Foundry/multiplayer verification remains pending.
 

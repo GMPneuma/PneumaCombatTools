@@ -6,7 +6,6 @@ import { check, root } from "./check.mjs";
 
 await check();
 const tsc = resolve(root, "node_modules/typescript/bin/tsc");
-execFileSync(process.execPath, [tsc, "--noEmit"], { cwd: root, stdio: "inherit" });
 const output = resolve(root, "dist");
 const expectedOutput = resolve(await realpath(root), "dist");
 let existing;
@@ -22,6 +21,6 @@ for (const file of ["module.json", "styles", "lang", "templates", "sounds", "REA
   const source = ["styles", "lang", "templates", "sounds"].includes(file) ? resolve(root, "src", file) : resolve(root, file);
   await cp(source, resolve(output, file), { recursive: true, filter: (path) => !path.endsWith("-preview.png") });
 }
-execFileSync(process.execPath, [tsc], { cwd: root, stdio: "inherit" });
+execFileSync(process.execPath, [tsc, "-p", "tsconfig.json"], { cwd: root, stdio: "inherit" });
 await check(output);
 console.log(`Built ${output}`);

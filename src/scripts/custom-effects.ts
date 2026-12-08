@@ -65,9 +65,8 @@ export async function createCustomEffectTemplate(status:EffectStatus):Promise<Ac
 export async function applyCustomEffect(actor:Actor,status:EffectStatus):Promise<void> {
   const source=await fromUuid(status.effectUuid! as Parameters<typeof fromUuid>[0]);
   if(!(source instanceof ActiveEffect))throw Error("Custom effect template is missing. Use Edit effect in Custom statuses to repair it.");
-  const {_id,...data}=source.toObject();
+  const {_id,origin:_origin,...data}=source.toObject();
   // Instances retain native modifiers/flags, but do not inherit a template's identity or start time.
-  delete data.origin;
   data.name=status.name;data.img=status.img;data.disabled=false;data.transfer=false;
   data.statuses=[...new Set([...source.statuses,status.id])];
   data.duration=freshStatusDuration(actor,data.duration);

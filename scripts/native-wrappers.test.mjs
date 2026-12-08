@@ -48,7 +48,7 @@ test('failed registration can be retried without losing the handler',()=>{
 test('native effect integration and managed damage capture share the damage-card method',async()=>{
  const calls=installMockLibWrapper();let nativeCards=0;
  const chat={RenderDamageApplicationCard(){nativeCards++;},RenderRollCard(){},damageApplication(){}};
- installNativeEffectIntegration(chat,{showDialog(){}},{_applyDamage(){}});
+ installNativeEffectIntegration(chat,{GetEventDatum(){}},{_applyDamage(){}});
  const actor={};
  await assert.rejects(captureWithChat(chat,actor,'A','body','test',async view=>{
   await chat.RenderDamageApplicationCard({actor:view,hpReduction:3,rawDamageDealt:8});

@@ -1,3 +1,6 @@
+import type {NativeSettingScope} from "./user-scope.js";
+import {cprModuleURL} from "./cpr-module-url.js";
+import {combatDialog, promptCombatDialog, refreshCombatDialog} from "./combat-dialog.js";
 import {nativeCriticalTable, findNativeItem} from "./native-lookup.js";
 import {openTreatment} from "./treatment.js";
 import {markRollResult} from "./native-combat.js";
@@ -6,9 +9,9 @@ import { primaryGM as authority } from "./shared.js";
 import { MANUAL_MODULE as M, manualEscape as esc, manualNumber, groupContent, type ManualCard, type InjuryResult } from "./manual-roll-state.js";
 import { damageContent, handleDamage, damageEffectsLocked, renderDamage, selectedDamageTarget, damageValues, type DamageRequest } from "./damage-flow.js";
 import { validateDamageStatuses } from "./damage-status.js";
-import { damageSixes } from "./critical-injury.js";
-import { nativeCard, rollHidden, nativeAPI, diceJSON, showSavedDice, messageDiceAudience, spendBonusLuck, type DiceAudience, type NativeRoll, type RollItem } from "./native-combat.js";
-import { canRenderCombatCard } from "./card-structure.js";
+import { damageSixes, allInjuriesOwned, resolveInjuryRow, criticalInjuryCard } from "./critical-injury.js";
+import { nativeCard, rollHidden, showDiceAs, diceJSON, showSavedDice, messageDiceAudience, spendBonusLuck, type DiceAudience, type NativeRoll, type RollItem } from "./native-combat.js";
+import {refreshChatMessage,  canRenderCombatCard } from "./card-structure.js";
 import { requireCombatSocket } from "./socket-health.js";
 import {GMRequests} from "./gm-request.js";
 import type { Exchange } from "./combat-resolution.js";
@@ -26,13 +29,12 @@ let queue: Promise<unknown> = Promise.resolve();
 const requests=new GMRequests();
 const retry = new Map<string, {request: Request; dice: string[]; mode: string; roller: string; audience: DiceAudience}>();
 async function nativeRolls() {
-  const path = "/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";
-  return await import(path) as { CPRRoll: new(title: string, formula: string) => ManualNativeRoll; CPRDamageRoll: new(title: string, formula: string, weapon: string) => ManualNativeRoll; CPRTableRoll: new(title: string, roll: Roll, template: string) => ManualNativeRoll };
+  const path = cprModuleURL("modules/rolls/cpr-rolls.js");
+  return await import(path) as { CPRRoll: {create:(title: string, formula: string) => ManualNativeRoll}; CPRDamageRoll: {create:(title: string, formula: string, weapon: string) => ManualNativeRoll}; CPRTableRoll: {create:(title: string, roll: Roll, template: string) => ManualNativeRoll} };
 }
 function rollMode(): string { return game.settings!.get("core", "rollMode") as string; }
 async function showDice(roll: NativeRoll, mode: string) {
-  const {Dice} = await nativeAPI();
-  for (const json of diceJSON(roll)) await Dice.handle3dDice(Roll.fromJSON(json) as Roll, mode);
+  await showSavedDice(diceJSON(roll), mode);
 }
 function exchange(data: ManualCard, target = ""): Exchange {
   return {attacker:target,defender:target,defenderActor:"",attackerName:data.title,defenderName:"Selected token",ranged:false,category:"Manual",title:data.title,total:0,html:"",dice:[],rollMode:data.rollMode,state:"resolved",damage:data.damage,attackMode:data.damage?.result?.values.location === "head" ? "aimed" : "attack",location:data.damage?.result?.values.location,criticalMethod:"Ranged"};
@@ -49,7 +51,7 @@ async function create(data: ManualCard) {
   return ChatMessage.create(message as never);
 }
 async function injuryTable(location: "body" | "head") {
-  const path = "/systems/cyberpunk-red-core/modules/utils/cpr-systemUtils.js";
+  const path = cprModuleURL("modules/utils/cpr-systemUtils.js");
   const utils = (await import(path)).default as {GetCompendiumDoc(pack:string,name:string):Promise<RollTable | Item>;GetCompendiumIdByLabel(name:string):string | null};
   const name = location === "head" ? "Critical Injuries (Head)" : "Critical Injuries (Body)";
   const pack = game.settings!.get("cyberpunk-red-core", "criticalInjuryRollTableCompendium" as never) as string;
@@ -60,30 +62,31 @@ async function injuryTable(location: "body" | "head") {
   if (!native && !tablePack.index.find(entry=>entry.name===name)) throw Error("The configured compendium has no " + name + " table.");
   const table = native ?? await utils.GetCompendiumDoc(pack,name) as RollTable;
   const items = native ? "cyberpunk-red-core.core_critical-injuries-" + location : utils.GetCompendiumIdByLabel(name);
-  if (!table || !items) throw Error("The configured critical injury table or compendium is unavailable.");
-  await game.packs!.get(items)?.getIndex();
-  return {table,items,utils};
+  if (!table) throw Error("The configured critical injury table is unavailable.");
+  const lookup = (name:string) => {
+    if (!items) throw Error("The configured injury compendium is unavailable.");
+    return utils.GetCompendiumDoc(items, name) as Promise<Item>;
+  };
+  return {table,lookup};
 }
 async function rollInjury(location: "body" | "head", mode: string): Promise<InjuryResult> {
-  const {table,items,utils} = await injuryTable(location);
+  const {table,lookup} = await injuryTable(location);
   const result = await table.roll();
   if (result.results.length !== 1) throw Error("The native injury table must return one injury.");
-  const item = await utils.GetCompendiumDoc(items, result.results[0]!.text!) as Item;
-  if (!item || String(item.type) !== "criticalInjury") throw Error("The rolled injury item is unavailable.");
+  const item = await resolveInjuryRow(result.results[0]!, lookup);
   const {CPRTableRoll} = await nativeRolls();
-  const roll = new CPRTableRoll(item.name!, result.roll, "systems/cyberpunk-red-core/templates/chat/cpr-critical-injury-rollcard.hbs");
+  const roll = CPRTableRoll.create(item.name!, result.roll, "systems/cyberpunk-red-core/templates/chat/cpr-critical-injury-rollcard.hbs");
   roll.resultTotal = result.roll.total!;
   roll.rollCardExtraArgs = {tableName:table.name,itemName:item.name,itemImg:item.img};
-  roll.entityData = {actor:"",token:"",item:item.name!,tokens:[],comp:items} as NativeRoll["entityData"];
   await showDice(roll, mode);
-  return {location,item:item.uuid,name:item.name!,html:await nativeCard(roll)};
+  return {location,item:item.uuid,name:item.name!,html:await criticalInjuryCard(roll,item)};
 }
 async function applyInjuryResult(data: ManualCard, actor: Actor): Promise<string> {
   let injury = data.injury!;
   const duplicate = game.settings!.get("cyberpunk-red-core", "preventDuplicateCriticalInjuries" as never) as string;
   if (duplicate === "reroll") {
-    const {table}=await injuryTable(injury.location);
-    if (table.results.size && table.results.contents.every(result=>actor.items.some(item=>String(item.type)==="criticalInjury" && item.name===result.text)))
+    const {table,lookup}=await injuryTable(injury.location);
+    if (await allInjuriesOwned(table, lookup, name=>actor.items.some(item=>String(item.type)==="criticalInjury" && item.name===name)))
       throw Error("This character already has every injury on this table.");
   }
   let attempts = 0;
@@ -177,7 +180,7 @@ async function rollGroup(message: ChatMessage, data: ManualCard, rowId: string, 
     const commit:Request={action:"commit",row:rowId,nonce,total:roll.resultTotal,html:await nativeCard(roll)};
     const playback={request:commit,dice:diceJSON(roll),mode:data.rollMode,roller:game.user!.id,audience:messageDiceAudience(message)};
     retry.set(key,playback);await send(message.id!,commit);retry.delete(key);await showSavedDice(playback.dice,playback.mode,playback.roller,playback.audience);
-  } finally {if(!rolled)await send(message.id!,{action:"release",row:rowId,nonce});ui.chat?.updateMessage(message);}
+  } finally {if(!rolled)await send(message.id!,{action:"release",row:rowId,nonce});refreshChatMessage(message);}
 }
 function addButton(parent: HTMLElement, label: string, run: (event: MouseEvent)=>Promise<unknown>, className="") {
   const button=document.createElement("button");button.type="button";button.textContent=label;button.className=className;button.dataset.chatAction="injury";
@@ -216,12 +219,12 @@ export function bindManualCard(message: ChatMessage, html: HTMLElement) {
   const controls=root.querySelector<HTMLElement>(".pneuma-manual-controls")!;
   if(data.kind==="damage" && data.damage) {
     const ready=["rolled","applied"].includes(data.damage.status);
-    if(ready) void renderDamage(message,exchange(data),$(html),(action,extra)=>{
+    if(ready) void renderDamage(message,exchange(data),html,(action,extra)=>{
       if(action === "damageStatuses") return send(message.id!,{action:"effects",effects:extra?.statusEffects});
       return send(message.id!,{action:"damage",target:extra?.targetUuid,damage:{...extra,action}});
     },{canEditEffects:!!game.user!.isGM || game.user!.id===data.creator}).catch(report);
-    if((data.damage.result?.sixes??0)>=2 && !data.injuryBusy)addButton(controls,"Roll critical injury for selected token",()=>send(message.id!,{action:"injury",target:selectedDamageTarget()}));
-  } else if(!data.injuryBusy)addButton(controls,"Apply injury to selected token",()=>send(message.id!,{action:"injury",target:selectedDamageTarget()}));
+    if((data.damage.result?.sixes??0)>=2 && !data.injuryBusy)addButton(controls,"Roll critical injury for selected token",()=>send(message.id!,{action:"injury",target:selectedDamageTarget()})).dataset.pneumaControl = "roll-critical-injury";
+  } else if(!data.injuryBusy)addButton(controls,"Apply injury to selected token",()=>send(message.id!,{action:"injury",target:selectedDamageTarget()})).dataset.pneumaControl = "apply-injury";
   if(game.user!.isGM && (data.injuryBusy || data.damage && ["review","applying"].includes(data.damage.status))){const button=addButton(controls,"Mark resolved after GM review",()=>send(message.id!,{action:"review"}));button.dataset.gmOnly="true";button.dataset.chatAction="review";}
 }
 function field(label:string, control:string) {const name=/name="([^"]+)"/.exec(control)?.[1]??'field';return '<div class="form-group"><label for="pneuma-roll-'+name+'">'+label+'</label><div class="form-fields">'+control.replace('name=', 'id="pneuma-roll-'+name+'" name=')+'</div></div>';}
@@ -229,14 +232,14 @@ const pair=(content:string)=>'<div class="pneuma-roll-pair">'+content+'</div>';
 const check=(name:string,label:string,checked=false)=>'<label class="pneuma-roll-check"><input type="checkbox" name="'+name+'"'+(checked?' checked':'')+'>'+label+'</label>';
 function numeric(name:string,value:number,min=-100,max=100) {return '<input name="'+name+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'" step="1" required>';}
 async function prompt(title:string,content:string,label:string,run:(form:HTMLFormElement)=>Promise<void>, render?:(form:HTMLFormElement)=>void, width=380, windowClass?:string) {
-  await Dialog.prompt({title,content:'<form class="pneuma-manual-form">'+content+'</form>',label,options:{width,classes:['dialog','pneuma-roll-dialog',...(windowClass ? [windowClass] : [])]},rejectClose:false,render:html=>{const form=html[0]!.querySelector<HTMLFormElement>('form');if(form)render?.(form);},callback:async html=>{const form=html[0]!.querySelector<HTMLFormElement>("form")!;if(!form.reportValidity())throw Error("Complete the required fields.");await run(form);}});
+  await promptCombatDialog({title,content:'<div class="pneuma-manual-form">'+content+'</div>',label,options:{width,classes:['pneuma-roll-dialog',...(windowClass ? [windowClass] : [])]},render:html=>{const form=html.querySelector<HTMLFormElement>(".dialog-form");if(form)render?.(form);},callback:async html=>{const form=html.querySelector<HTMLFormElement>(".dialog-form")!;if(!form.reportValidity())throw Error("Complete the required fields.");await run(form);}});
 }
 const value=(form:HTMLFormElement,name:string)=>new FormData(form).get(name)?.toString()??"";
 async function damagePrompt() {
   await prompt("Manual damage roll",field("Label",'<input name="title" value="Manual damage" maxlength="100">')+pair(field("Damage dice",'<select name="dice">'+Array.from({length:8},(_,i)=>'<option value="'+(i+1)+'"'+(i===2?' selected':'')+'>'+(i+1)+'d6</option>').join('')+'</select>')+field("Modifier",numeric("modifier",0)))+field("Location",'<select name="location"><option value="body">Body</option><option value="head">Head (aimed)</option></select>')+'<div class="pneuma-roll-checks">'+check("armor","Interact w/armor",true)+check("halfArmor","Halves Armor SP (round up)")+check("critical","Critical bonus / injuries",true)+'</div>',"Roll",async form=>{
     const mode=rollMode(),dice=manualNumber(value(form,"dice"),"Dice",1,8),modifier=manualNumber(value(form,"modifier"),"Modifier",-100,100);
     const {CPRDamageRoll}=await nativeRolls();const title=value(form,"title").trim()||"Manual damage";
-    const roll=new CPRDamageRoll(title,dice+"d6"+(modifier>=0?"+":"")+modifier,"ranged");
+    const roll=CPRDamageRoll.create(title,dice+"d6"+(modifier>=0?"+":"")+modifier,"ranged");
     roll.isAimed=value(form,"location")==="head";roll.location=roll.isAimed?"head":"body";
     const interactArmor=new FormData(form).has("armor"),halfArmor=interactArmor&&new FormData(form).has("halfArmor");
     roll.rollCardExtraArgs={ablationValue:1,ignoreArmorPercent:halfArmor?50:0,ignoreBelowSP:0,ammoVariety:""};
@@ -250,7 +253,7 @@ async function damagePrompt() {
   });
 }
 async function basePrompt() {
-  const content='<form class="pneuma-manual-form">'+'<div class="pneuma-roll-description-modifier">'+field("Description",'<input name="title" value="Cyberpunk roll" maxlength="100">')
+  const content='<div class="pneuma-manual-form">'+'<div class="pneuma-roll-description-modifier">'+field("Description",'<input name="title" value="Cyberpunk roll" maxlength="100">')
     +field("Modifier",numeric("base",0))+'</div>'
     +'<div class="pneuma-roll-modes"><label class="pneuma-roll-check"><input type="radio" name="diceMode" value="standard" checked>Standard Cyberpunk 1D10</label>'
     +'<p class="pneuma-roll-hint">Natural 10: Critical Success. Natural 1: Critical Failure.</p>'
@@ -258,30 +261,30 @@ async function basePrompt() {
     +'<fieldset class="pneuma-custom-roll" disabled><div class="pneuma-custom-dice">'
     +'<label><span>Dice</span>'+numeric("customDice",1,1,20)+'</label><span aria-hidden="true">d</span>'
     +'<label><span>Sides</span>'+numeric("customSides",6,1,100)+'</label></div>'
-    +'<p class="pneuma-roll-hint">1–20 dice, 1–100 sides.</p></fieldset></form>';
-  new Dialog({title:"Cyberpunk roll",content,default:"roll",render:html=>{
-    const fields=html[0]!.querySelector<HTMLFormElement>("form")!;
+    +'<p class="pneuma-roll-hint">1–20 dice, 1–100 sides.</p></fieldset></div>';
+  await promptCombatDialog({title:"Cyberpunk roll",content,label:"Roll",options:{width:380,classes:["pneuma-roll-dialog"]},render:html=>{
+    const fields=html.querySelector<HTMLFormElement>(".dialog-form")!;
     const sync=()=>{fields.querySelector<HTMLFieldSetElement>(".pneuma-custom-roll")!.disabled=value(fields,"diceMode")!=="custom";};
     fields.addEventListener("change",sync);sync();
-  },buttons:{roll:{label:"Roll",callback:html=>{return (async()=>{
-    const fields=html[0]!.querySelector<HTMLFormElement>("form")!,modifier=manualNumber(value(fields,"base"),"Modifier",-100,100),mode=rollMode();
+  },callback:async html=>{
+    const fields=html.querySelector<HTMLFormElement>(".dialog-form")!,modifier=manualNumber(value(fields,"base"),"Modifier",-100,100),mode=rollMode();
     const custom=value(fields,"diceMode")==="custom",title=value(fields,"title").trim()||(custom?"Custom Roll":"Cyberpunk roll");
     if(custom){
       const count=manualNumber(value(fields,"customDice"),"Dice",1,20),sides=manualNumber(value(fields,"customSides"),"Sides",1,100);
       const roll=await new Roll(count+"d"+sides+(modifier>=0?"+":"")+modifier).evaluate();
       const message={content:markRollResult('<section class="pneuma-custom-roll-card"><strong>'+esc(title)+'</strong>'+await roll.render()+'</section>',roll),speaker:ChatMessage.getSpeaker()};
       ChatMessage.applyRollMode(message as never,mode as never);await ChatMessage.create(message as never);
-      const {Dice}=await nativeAPI();await Dice.handle3dDice(roll,mode);
+      await showDiceAs(roll,mode);
     } else {
-      const {CPRRoll}=await nativeRolls(),roll=new CPRRoll(title,"1d10");
+      const {CPRRoll}=await nativeRolls(),roll=CPRRoll.create(title,"1d10red");
       roll.addMod([{value:modifier,source:"Modifier"}]);await rollHidden(roll);
       const message={content:await nativeCard(roll),speaker:ChatMessage.getSpeaker()};ChatMessage.applyRollMode(message as never,mode as never);await ChatMessage.create(message as never);await showDice(roll,mode);
     }
-  })().catch(report);}}}},{width:380,classes:["dialog","pneuma-roll-dialog"]}).render(true);
+  }});
 }
 /** A roll-under check, deliberately separate from native STAT + d10 skill-style rolls. */
 async function statPrompt(selectedStat?:string) {
-  const tokens=canvas.tokens?.controlled ?? [];
+  const tokens=canvas!.tokens?.controlled ?? [];
   if(tokens.length>1)throw Error("Select only one token for a STAT roll.");
   const actor=tokens.length ? tokens[0]!.actor : game.user?.character;
   if(!actor?.isOwner||["container", "blackIce", "demon"].includes(String(actor.type)))throw Error("Select a token you own or assign your player character first.");
@@ -300,7 +303,7 @@ async function statPrompt(selectedStat?:string) {
     if(!source?.isOwner)throw Error("This character is unavailable or no longer owned by you.");
     if(!stats.includes(stat))throw Error("Choose a valid STAT.");
     const target=current(source,stat),mode=rollMode(),{CPRRoll}=await nativeRolls();
-    const roll=new CPRRoll((source.name??"Character")+" — "+stat.toUpperCase()+" roll","1d10");
+    const roll=CPRRoll.create((source.name??"Character")+" — "+stat.toUpperCase()+" roll","1d10");
     roll.calculateCritical=false;roll.wasCritical=()=>false;
     await rollHidden(roll);
     const success=roll.resultTotal<target;
@@ -373,7 +376,7 @@ async function groupPrompt() {
   const users = game.users!.filter(user => !user.isGM);
   const isCharacter = (actor: Actor) => ["character", "mook"].includes(String(actor.type));
   const actors = game.actors?.filter(isCharacter) ?? [];
-  const scene = canvas.scene;
+  const scene = canvas!.scene;
   const sceneActors = new Map<string, {actor: Actor; sourceId: string | null}>();
   for (const token of scene?.tokens ?? []) {
     if (token.actor && !foundry.utils.getProperty(token, "flags.pneuma-scenetools.CreatedByVehicleTools"))
@@ -382,7 +385,7 @@ async function groupPrompt() {
   const playerActors = users.flatMap(user => {
     const assigned = user.character;
     const world = assigned ? [assigned, ...actors] : actors;
-    const candidates = new Map(world.map(actor => [actor.uuid, {actor, inWorld: true, isDefault: actor === assigned}]));
+    const candidates = new Map<string, {actor: Actor; inWorld: boolean; isDefault: boolean}>(world.map(actor => [actor.uuid, {actor, inWorld: true, isDefault: actor === assigned}]));
     for (const [uuid, {actor, sourceId}] of sceneActors) {
       if (candidates.has(uuid)) continue;
       const isDefault = !!assigned && sourceId === assigned.id;
@@ -431,8 +434,8 @@ async function groupPrompt() {
     });
     if (!chosen.length) throw Error("Select at least one player actor with the requested skill.");
     if (new FormData(form).has("currentScene")) {
-      const placed = new Set(Array.from(canvas.scene?.tokens ?? [], token => token.actor?.uuid));
-      if (!scene || scene.id !== canvas.scene?.id || chosen.some(({actor}) => !placed.has(actor.uuid)))
+      const placed = new Set(Array.from(canvas!.scene?.tokens ?? [], token => token.actor?.uuid));
+      if (!scene || scene.id !== canvas!.scene?.id || chosen.some(({actor}) => !placed.has(actor.uuid)))
         throw Error("The scene roster changed. Reopen Group Skill Check and select the actors again.");
     }
     const skill = value(form,"skill");
@@ -500,7 +503,7 @@ async function groupPrompt() {
   }, 520, "pneuma-group-check-dialog");
 }
 export async function manualEvasion(skipDialog = false): Promise<void> {
-  const selected = canvas.tokens?.controlled ?? [];
+  const selected = canvas!.tokens?.controlled ?? [];
   if (selected.length !== 1 || !selected[0]?.actor) throw Error("Select one character token first.");
   const actor = selected[0].actor;
   if (["container", "blackIce", "demon"].includes(String(actor.type))) throw Error("Select a character token first.");
@@ -515,7 +518,7 @@ export async function manualEvasion(skipDialog = false): Promise<void> {
     ctrlKey: skipDialog, metaKey: false, shiftKey: skipDialog });
 }
 async function characterRollPrompt(kind: "skill" | "roleAbility") {
-  const selected=canvas.tokens?.controlled??[];
+  const selected=canvas!.tokens?.controlled??[];
   if(selected.length!==1||!selected[0]?.actor||["container", "blackIce", "demon"].includes(String(selected[0].actor.type)))throw Error("Select one character token first.");
   const actor=selected[0].actor;
   if(!actor.isOwner)throw Error("You do not control this character.");
@@ -544,7 +547,7 @@ async function characterRollPrompt(kind: "skill" | "roleAbility") {
   const run=async(choice:Choice,action:string,skipDialog=false)=>{
       if(!actor.isOwner)throw Error("You do not control this character.");
       if(!choice||actor.items.get(choice.item.id!)!==choice.item)throw Error("This ability is no longer available.");
-      if(action==="favorite"){await toggleRollFavorite(actor,favorite(choice));dialog.data.content=content();dialog.render(false);return;}
+      if(action==="favorite"){await toggleRollFavorite(actor,favorite(choice));refreshCombatDialog(dialog, content());return;}
       if(action==="view"){choice.item.sheet?.render(true);return;}
       if(!choice.hasRoll)return;
       // The native sheet owns modifiers, dialogs, LUCK, dice animation and chat publication.
@@ -556,10 +559,10 @@ async function characterRollPrompt(kind: "skill" | "roleAbility") {
       await sheet._onRoll({currentTarget:control,target:control,type:skipDialog?"pneuma-fast":"click",ctrlKey:skipDialog,metaKey:false,shiftKey:skipDialog});
   };
   let busy=false;
-  const hooks:[string,number][]=[];
-  const dialog=new Dialog({title:(kind==="skill"?"Skill Roll — ":"Role Ability — ")+actor.name,content:initial,buttons:{},
+  const hooks:[Hooks.HookName,number][]=[];
+  const dialog=combatDialog({title:(kind==="skill"?"Skill Roll — ":"Role Ability — ")+actor.name,content:initial,buttons:{},
     render:html=>{
-      const root=(html as JQuery)[0]!;
+      const root=html;
       root.querySelector<HTMLInputElement>("[data-skill-filter]")?.addEventListener("input",event=>{filter=(event.currentTarget as HTMLInputElement).value;root.querySelectorAll<HTMLTableRowElement>("tr[data-skill-name]").forEach(row=>{row.hidden=!row.dataset.skillName!.includes(filter.toLowerCase().trim());});});
       root.querySelector<HTMLSelectElement>("[data-stat-choice]")?.addEventListener("change",event=>{selectedStat=(event.currentTarget as HTMLSelectElement).value;});
       root.querySelector<HTMLButtonElement>("[data-stat-roll]")?.addEventListener("click",()=>{if(busy)return;busy=true;const stat=root.querySelector<HTMLSelectElement>("[data-stat-choice]")!.value;void statPrompt(stat).catch(report).finally(()=>{busy=false;});});
@@ -573,12 +576,12 @@ async function characterRollPrompt(kind: "skill" | "roleAbility") {
   },{width:kind==="skill"?630:590,classes:["pneuma-roll-dialog"]});
   const refresh=(document:Actor|Item|ActiveEffect)=>{
     if(document!==actor&&document.parent!==actor&&document.parent?.parent!==actor)return;
-    dialog.data.content=content();dialog.render(false);
+    refreshCombatDialog(dialog, content());
   };
-  for(const event of ["updateActor","createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])
+  for(const event of ["updateActor","createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)
     hooks.push([event,Hooks.on(event,refresh)]);
-  hooks.push(["updateUser",Hooks.on("updateUser",(user:User)=>{if(user.id===game.user?.id){dialog.data.content=content();dialog.render(false);}})]);
-  dialog.render(true);
+  hooks.push(["updateUser",Hooks.on("updateUser",(user:User)=>{if(user.id===game.user?.id){refreshCombatDialog(dialog, content());}})]);
+  void dialog.render({force:true});
 }
 let closeRollFlyout: (()=>void) | undefined;
 export function openManualRolls(anchor = document.querySelector<HTMLElement>("[data-pneuma-manual-rolls]")): void {
@@ -597,7 +600,7 @@ export function openManualRolls(anchor = document.querySelector<HTMLElement>("[d
   if(game.user?.isGM)sections.push([["group","Group Check","fa-users",groupPrompt]]);
   const favorites=rollFavorites();
   if(favorites.length)sections.push(favorites.map((favorite,index)=>["favorite-"+index,favorite.name,"fa-star",async event=>{
-    const selected=canvas.tokens?.controlled??[];
+    const selected=canvas!.tokens?.controlled??[];
     if(selected.length!==1||!selected[0]?.actor||["container", "blackIce", "demon"].includes(String(selected[0].actor.type)))throw Error("Select one character token first.");
     const actor=selected[0].actor;
     await rollFavorite(actor,favorite,event.shiftKey);
@@ -643,14 +646,13 @@ function updateRollSparkles(icon: HTMLElement, enabled: boolean): void {
   if (!enabled) { existing?.remove(); return; }
   if (existing) return;
   const sparkles=document.createElement("span");sparkles.className="pneuma-roll-sparkles";sparkles.setAttribute("aria-hidden","true");
-  for(let index=0;index<5;index++){const star=document.createElement("span");star.className="pneuma-roll-sparkle";sparkles.append(star);}
   icon.append(sparkles);
 }
 export function registerManualRolls(): void {
   game.keybindings!.register(M, "groupSkillCheck", {
     name: "GM Group Skill Check",
     hint: "Open the group skill check dialog to request rolls from player characters.",
-    editable: [{key: "KeyZ", modifiers: ["Alt", "Shift"]}],
+    editable: [{key: "KeyZ", modifiers: ["ALT", "SHIFT"]}],
     restricted: true,
     repeat: false,
     onDown: () => {
@@ -659,27 +661,32 @@ export function registerManualRolls(): void {
       return true;
     },
   });
-  game.settings!.register(M, "showRollMenuSparkles", {
+  game.settings!.register<boolean, typeof M, "showRollMenuSparkles">(M, "showRollMenuSparkles", {
     name: "Show roll menu sparkles",
-    hint: "Show the sparkle effect around the chat roll menu button on this client.",
-    scope: "client", config: true, type: Boolean, default: true,
+    hint: "Show the sparkle effect around the chat roll menu button for your user.",
+    scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true,
     onChange: (enabled: boolean) => document.querySelectorAll<HTMLElement>("[data-pneuma-manual-rolls]").forEach(icon => updateRollSparkles(icon, enabled)),
   });
-  Hooks.on('renderDialog',(_app:unknown,html:JQuery)=>{
-    const root=html[0];if(!root?.matches('.pneuma-roll-dialog'))return;
-    root.querySelector('.window-content')?.classList.add('dialog-sheet');
-    root.querySelectorAll('form').forEach(form=>form.classList.add('dialog-sheet'));
-    root.querySelectorAll('button').forEach(button=>button.classList.add('cpr-dialog-button'));
-  });
-  Hooks.on("renderChatLog",(_app:unknown,html:JQuery)=>{
-    const icon=html[0]?.querySelector<HTMLElement>("#chat-controls .fa-dice-d20, .chat-controls .fa-dice-d20");
+  // Foundry moves this toolbar between the sidebar, popout, and compact chat input.
+  Hooks.on("renderChatInput", (_app: unknown, input: {"#chat-controls": HTMLElement}) => {
+    const controls = input["#chat-controls"];
     closeRollFlyout?.();
-    if(!icon||icon.dataset.pneumaManualRolls)return;icon.dataset.pneumaManualRolls="true";icon.setAttribute("role","button");icon.setAttribute("aria-haspopup","menu");icon.setAttribute("aria-expanded","false");icon.tabIndex=0;icon.title="Manual rolls";icon.setAttribute("aria-label","Manual rolls");
-    updateRollSparkles(icon, game.settings!.get(M, "showRollMenuSparkles") as boolean);
-    icon.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openManualRolls(icon);});
-    icon.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openManualRolls(icon);}});
+    if (controls.querySelector("[data-pneuma-manual-rolls]")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ui-control icon fa-solid fa-dice-d20";
+    button.dataset.pneumaManualRolls = "true";
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-label", "Manual rolls");
+    button.title = "Manual rolls";
+    const privacy = controls.querySelector("#roll-privacy");
+    if (privacy) privacy.after(button);
+    else controls.prepend(button);
+    updateRollSparkles(button, game.settings!.get(M, "showRollMenuSparkles") as boolean);
+    button.addEventListener("click", event => { event.stopPropagation(); openManualRolls(button); });
   });
-  Hooks.on("renderChatMessage",(message:ChatMessage,html:JQuery)=>{if(html[0])bindManualCard(message,html[0]);});
+  Hooks.on("renderChatMessageHTML",(message:ChatMessage,html: HTMLElement)=>{bindManualCard(message,html);});
   Hooks.once("ready",()=>game.socket!.on(channel,(wire:Wire)=>{
     if(wire?.manualType==="request" && game.user!.id===authority()?.id){const next=queue.catch(()=>{}).then(()=>handleManualRequest(wire));queue=next;void next.then(()=>game.socket!.emit(channel,{...wire,manualType:"reply",gm:game.user!.id}),error=>game.socket!.emit(channel,{...wire,manualType:"reply",gm:game.user!.id,error:(error as Error).message}));}
     else if(wire?.manualType==="reply")requests.reply({...wire,gm:wire.gm??""},undefined);

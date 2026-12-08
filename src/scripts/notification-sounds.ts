@@ -17,7 +17,7 @@ export function registerNotificationSounds():void {
     ["messageAlertSound","Popup message sound","message-alert","messageAlertVolume",.4],
     ["yourTurnSound","Your-turn sound","your-turn","yourTurnVolume",.65]
   ] as const){
-    game.settings!.register(M,key,{name:label,hint:"GM-controlled sound file. Leave blank to silence. Plays only on the receiving client.",scope:"world",config:false,type:String,default:`modules/${M}/sounds/${file}.wav`});
-    game.settings!.register(M,volumeKey,{name:label+" volume",hint:"0 silences this notification.",scope:"world",config:false,type:Number,default:volume,range:{min:0,max:1,step:.05}});
+    game.settings!.register<string, typeof M, typeof key>(M,key,{name:label,hint:"GM-controlled sound file. Leave blank to silence. Plays only on the receiving client.",scope:"world",config:false,type:String,default:`modules/${M}/sounds/${file}.wav`});
+    game.settings!.register<number, typeof M, typeof volumeKey>(M,volumeKey,{name:label+" volume",hint:"0 silences this notification.",scope:"world",config:false,type:Number,default:volume,range:{min:0,max:1,step:.05}});
   }
 }

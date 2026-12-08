@@ -17,24 +17,25 @@ class Actor {
  async createEmbeddedDocuments(_type,rows){this.effects.push(...rows.map(r=>({...r,statuses:new Set(r.statuses)})));}
 }
 const pending=[];
-const dialog={showDialog:async data=>new Promise(resolve=>pending.push((value={...data})=>resolve(value)))};
+const cprFormPrompt=async ({data})=>new Promise(resolve=>pending.push((value={...data})=>resolve(value)));
 const chat={
  async RenderRollCard(roll){const m={id:String(++serial),flags:{},async update(update){this.flags['pneuma-combattools']={ammoType:update['flags.pneuma-combattools.ammoType']};}};game.messages.set(m.id,m);return m;},
  RenderDamageApplicationCard(){},
- async damageApplication(event){let data={};for(const actor of event.actors){if(!event.ctrlKey)data=await dialog.showDialog(data);if(!data)return;actor._applyDamage(2,0,'body',0,'arrow',100,0,true,data);}}
+ async damageApplication(event){const ammo=utils.GetEventDatum(event,"data-ammo-variety");let data={};for(const actor of event.actors){if(!event.ctrlKey)data=await cprFormPrompt({data});if(!data)return;actor._applyDamage(2,0,'body',0,ammo,100,0,true,data);}}
 };
 let selected=[];
+let utils={GetEventDatum:()=>"arrow"};
 if(process.env.PNEUMA_CPR_CHAT_SOURCE){
  const source=await readFile(process.env.PNEUMA_CPR_CHAT_SOURCE,'utf8');
  const start=source.indexOf('  static async damageApplication(event)');
  assert.ok(start>0);
  const method=source.slice(start,source.lastIndexOf('\n}'));
- const utils={isNumeric:n=>Number.isFinite(n),Localize:s=>s,Format:s=>s,DisplayMessage(){},getUserTargetedOrSelected:()=>selected.map(actor=>({actor})),GetEventDatum:(event,key)=>({
+ utils={isNumeric:n=>Number.isFinite(n),Localize:s=>s,Format:s=>s,DisplayMessage(){},getUserTargetedOrSelected:()=>selected.map(actor=>({actor})),GetEventDatum:(event,key)=>({
   'data-total-damage':'2','data-bonus-damage':'0','data-damage-lethal':'true','data-ammo-variety':'arrow','data-damage-location':'body','data-ablation':'0','data-ignore-armor-percent':'100','data-ignore-below-sp':'0','data-scope':'global'
  })[key]};
- chat.damageApplication=new Function('SystemUtils','CPRDialog','LOGGER','return class NativeChat {'+method+'}')(utils,dialog,{debug(){}}).damageApplication;
+ chat.damageApplication=new Function('SystemUtils','cprFormPrompt','LOGGER','return class NativeChat {'+method+'}')(utils,cprFormPrompt,{debug(){}}).damageApplication;
 }
-installNativeEffectIntegration(chat,dialog,Actor.prototype);
+installNativeEffectIntegration(chat,utils,Actor.prototype);
 const settle=()=>new Promise(r=>setTimeout(r,0));
 const click=async(ammo,actors,ctrlKey=false)=>{const m=await chat.RenderRollCard({rollCardExtraArgs:{ammoType:ammo}});selected=actors;return chat.damageApplication({currentTarget:new Element(m.id),actors,ctrlKey});};
 test('overlapping dialogs retain each original ammo type, including multiple recipients',async()=>{

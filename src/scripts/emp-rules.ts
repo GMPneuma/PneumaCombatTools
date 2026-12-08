@@ -31,11 +31,11 @@ export function hasActorEMP(actor:Actor):boolean {
 }
 /** Native compendium identity survives item renaming; exact name supports imported copies. */
 export function isMicrowaver(item: {name?:string|null;flags?:unknown}):boolean {
-  const source=foundry.utils.getProperty(item,"_stats.compendiumSource")??foundry.utils.getProperty(item,"flags.core.sourceId");
+  const source=foundry.utils.getProperty(item,"_stats.compendiumSource");
   return String(source??"").endsWith(".oQ4mV07fh1et5zI7")||item.name?.trim().toLowerCase()==="microwaver";
 }
 export const disableLabel=(source:DisableSource="emp")=>({emp:"EMP",microwaver:"Microwaver","short-circuit":"Short Circuit","cyberware-malfunction":"Cyberware Malfunction"})[source];
-const sourceId=(item:EmpItem)=>foundry.utils.getProperty(item,"_stats.compendiumSource")??foundry.utils.getProperty(item,"flags.core.sourceId");
+const sourceId=(item:EmpItem)=>foundry.utils.getProperty(item,"_stats.compendiumSource");
 /** Match CPR's self, installed-child and sibling hardening using IDs, not ambiguous names. */
 export function empHardened(item:EmpItem,all:EmpItem[]):boolean {
   const children=(host:EmpItem)=>all.filter(i=>host.system.installedItems?.list?.includes(i.id!)||i.system.installedIn?.includes(host.id!));

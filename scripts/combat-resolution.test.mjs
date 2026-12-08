@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry, DialogV2Fixture} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 globalThis.Hooks ??= {once(){},on(){}};
@@ -32,6 +34,17 @@ test("cumulative penalties count excess attempts; LUCK and hard caps",()=>{
   assert.equal(evasionOffer(true,"custom",rules("noAdditional"),facts,0,true).allowed,false);
   assert.equal(evasionOffer(true,"custom",config,facts,0,false).allowed,false);
 });
+test("cumulative -2 starts after all free evasions and charges no LUCK",()=>{
+  const config={...rules("cumulative2"),reflex:q(true,true),solo:q(true,true,true)};
+  const defender={...facts,solo:true,luck:0};
+  for (const [used,free,penalty] of [[0,2,0],[1,1,0],[2,0,-2],[3,0,-4],[4,0,-6]]) {
+    const choice=evasionOffer(true,"custom",config,defender,used,true);
+    assert.deepEqual([choice.allowed,choice.free,choice.penalty,choice.cost],[true,free,penalty,0]);
+  }
+  assert.equal(evasionOffer(true,"custom",rules("cumulative2"),defender,0,true).penalty,-2);
+  assert.equal(evasionOffer(true,"custom",config,defender,0,false).allowed,false);
+  assert.equal(evasionOffer(true,"raw",config,defender,4,true).penalty,0);
+});
 test("mandatory LUCK and optional bonus are separate and validated",()=>{
   assert.equal(checkedLuck(5,2,1),2);
   assert.equal(checkedLuck(2,2,1),0);
@@ -53,6 +66,8 @@ test("native dialog receives named modifier, forces confirmation, and cancel spe
 
 // Mock the native rendering boundary here; real capture/markup is covered in browser checks.
 registerHooks({ resolve(specifier, context, nextResolve) {
+ if (specifier === "/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js")
+  return {url:"data:text/javascript,export const CPRRoll={create:(...args)=>globalThis.smartRollFactory(...args)}",shortCircuit:true};
  if (specifier === "/systems/cyberpunk-red-core/modules/extern/cpr-dice-handler.js")
   return {url:"data:text/javascript,"+encodeURIComponent('export default {handle3dDice:(roll,mode)=>globalThis.animationHandler(roll,mode)}'),shortCircuit:true};
  if (specifier === "./damage-application.js" && context.parentURL?.endsWith("/damage-flow.js"))
@@ -62,9 +77,9 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 globalThis.FormApplication=class{};
 const get=(object,path)=>path.split(".").reduce((value,key)=>value?.[key],object);
 const set=(object,path,value)=>{const keys=path.split(".");let node=object;for(const key of keys.slice(0,-1))node=node[key]??={};const last=keys.at(-1);if(last.startsWith("-="))delete node[last.slice(2)];else node[last]=structuredClone(value);};
-globalThis.foundry={utils:{getProperty:get,deepClone:structuredClone,randomID:()=>Math.random().toString(36).slice(2)}};
+globalThis.foundry=mockFoundry({utils:{getProperty:get,deepClone:structuredClone,randomID:()=>Math.random().toString(36).slice(2)}});
 globalThis.DOMParser=class{parseFromString(html){return {body:{innerHTML:html},querySelector:()=>null,querySelectorAll:()=>[]};}};
-const {serialized,offer,defenderKey,combatForAttack,resetCombatTracking,migrateActorUsage}=await import("../dist/scripts/combat-resolution.js");
+const {serialized,offer,defenderKey,combatForAttack,resetCombatTracking}=await import("../dist/scripts/combat-resolution.js");
 let actor, messages, updates, failResolved, config, combats, failCombat;
 function setup() {
   config=rules("luckAfterFree");updates=0;failResolved=false;failCombat=false;
@@ -77,7 +92,7 @@ function setup() {
   for(const id of ["combat","other"]) combats.set(id,{id,started:true,round:1,flags:{},combatants:["Token.a","Token.d","Token.selected"].map(uuid=>({token:{uuid}})),
     async update(changes){if(failCombat){failCombat=false;throw new Error("injected combat failure");}
       for(const [path,value] of Object.entries(changes))set(this,path,value);}});
-  globalThis.game={users:{get:id=>users.find(u=>u.id===id)},combat:combats.get("combat"),combats:{values:()=>combats.values(),get:id=>combats.get(id),filter:fn=>[...combats.values()].filter(fn)},
+  globalThis.game={users:mockUsers(new Map(users.map(u=>[u.id,u]))),combat:combats.get("combat"),combats:{values:()=>combats.values(),get:id=>combats.get(id),filter:fn=>[...combats.values()].filter(fn)},
     settings:{get:(_module,key)=>key==="evasionEligibility"?"custom":key==="evasionHomebrew"?config:undefined},
     i18n:{localize:k=>k},messages:{get:id=>messages.get(id),find:fn=>[...messages.values()].find(fn),[Symbol.iterator]:()=>messages.values()}};
   globalThis.fromUuid=async()=>({actor});
@@ -93,20 +108,72 @@ function message(id,combatId="combat") {
 const request=(id,action,extra={})=>serialized({id:Math.random()+"",user:"owner",message:id,action,...extra});
 const defense=()=>({total:18,html:"defense",dice:[],bonus:1,fee:2,penalty:0});
 
+test("Smart Ammunition snapshots separate miss windows, modes and roll modifiers",async()=>{
+  const {smartShot,eligibleSmartShot}=await import("../dist/scripts/smart-ammo.js");
+  const roll={total:-3,resultTotal:11,mods:[{value:-4},{value:2}],additionalMods:[-1,3],luck:2};
+  const standard=smartShot("standard",roll,"aimed"),improved=smartShot("improved",roll,"autofire"),simple=smartShot("homebrew",roll,"attack");
+  assert.equal(smartShot("standard",roll,"autofire"),undefined);
+  assert.equal(smartShot("homebrew",roll,"suppressive"),undefined);
+  assert.equal(standard.modifier,10);assert.equal(improved.modifier,9);assert.equal(simple.modifier,14);
+  for (const [shot,margin] of [[standard,4],[improved,5]]) {
+    assert.equal(eligibleSmartShot(shot,13,13),true);assert.equal(eligibleSmartShot(shot,14,13),false);
+    assert.equal(eligibleSmartShot(shot,13-margin,13),true);assert.equal(eligibleSmartShot(shot,12-margin,13),false);
+  }
+  assert.equal(eligibleSmartShot(simple,-10,23),true);assert.equal(eligibleSmartShot({...simple,used:true},-10,23),false);
+});
+test("smart rerolls enforce ownership, reuse paid rolls after a failed save, and resolve against the original evasion",async()=>{
+  setup();
+  const msg=message("smart"), exchange=get(msg,"flags.pneuma-combattools.exchange");
+  Object.assign(exchange,{state:"resolved",hit:false,total:12,defense:{...defense(),total:15},smart:{rule:"improved",modifier:12}});
+  let rolls=0;
+  globalThis.renderTemplate=async()=>"<div>Smart reroll</div>";
+  globalThis.Roll={fromJSON:JSON.parse};
+  globalThis.smartRollFactory=(_title,formula)=>({
+    rollCard:"card",mods:[],addMod(mods){this.mods.push(...mods)},wasCritical:()=>false,render:async()=>"dice",toJSON:()=>({total:4}),
+    async roll(){rolls++;assert.equal(formula,"1d10");this.resultTotal=4+this.mods[0].value+this.luck}
+  });
+  await assert.rejects(serialized({id:"x",user:"stranger",message:msg.id,action:"smartRetry"}),/attacker/);
+  await assert.rejects(request(msg.id,"smartRetry",{luck:6}),/LUCK/);
+  failResolved=true;
+  await assert.rejects(request(msg.id,"smartRetry",{luck:1}),/injected/);
+  assert.equal(actor.system.stats.luck.value,4);
+  const attempts=await Promise.allSettled([request(msg.id,"smartRetry",{luck:1}),request(msg.id,"smartRetry",{luck:1})]);
+  assert.equal(attempts.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(rolls,1);
+  const final=get(msg,"flags.pneuma-combattools.exchange");
+  assert.equal(final.smart.firstTotal,12);assert.equal(final.total,17);assert.equal(final.hit,true);assert.equal(final.defense.total,15);
+  assert.equal(actor.system.stats.luck.value,4);
+});
+test("standard Smart reroll reopens defense and counts the second evasion independently",async()=>{
+  setup();const msg=message("secondDefense");const ex=get(msg,"flags.pneuma-combattools.exchange");
+  Object.assign(ex,{smart:{rule:"standard",modifier:10},total:15});
+  globalThis.renderTemplate=async()=>"<div>reroll</div>";
+  globalThis.smartRollFactory=()=>({rollCard:"card",addMod(){},wasCritical:()=>false,render:async()=>"dice",toJSON:()=>({total:6}),roll:async()=>{},resultTotal:16});
+  const first=await request(msg.id,"claim");
+  await request(msg.id,"commit",{nonce:first.nonce,defense:{...defense(),bonus:0}});
+  await request(msg.id,"smartRetry");
+  const second=get(msg,"flags.pneuma-combattools.exchange");
+  assert.equal(second.state,"waiting");assert.equal(second.defense,undefined);
+  const claim=await request(msg.id,"claim");
+  await request(msg.id,"commit",{nonce:claim.nonce,defense:{...defense(),bonus:0,total:17}});
+  assert.equal(get(msg,"flags.pneuma-combattools.exchange.hit"),false);
+  assert.equal(get(game.combat,"flags.pneuma-combattools.evasionUsage."+defenderKey(actor)+".used"),2);
+});
 test("attack and evasion animations start together without blocking resolution or replaying revealed attacks",async()=>{
   globalThis.Roll={fromJSON:JSON.parse};
   for(const attackRevealed of [false,true]){
     setup();const msg=message("animations"),starts=[],complete=[];
     const data=get(msg,"flags.pneuma-combattools.exchange");
     data.attackRevealed=attackRevealed;data.dice=[JSON.stringify({face:10}),JSON.stringify({face:4})];
-    globalThis.animationHandler=(roll,mode)=>{starts.push({roll,mode});return new Promise(resolve=>complete.push(resolve));};
+    game.user=game.users.get("owner");
+    game.dice3d={showForRoll(roll,user,sync,whisper){starts.push({roll,whisper});return new Promise(resolve=>complete.push(resolve));}};
     const claim=await request(msg.id,"claim");
     await request(msg.id,"commit",{nonce:claim.nonce,defense:{...defense(),dice:[JSON.stringify({face:7})]}});
     await new Promise(setImmediate);
     assert.equal(get(msg,"flags.pneuma-combattools.exchange.state"),"resolved","combat resolves while animations are pending");
     assert.equal(get(msg,"flags.pneuma-combattools.exchange.defense.roller"),'owner','GM saves the actual responding user');
     assert.deepEqual(starts.map(s=>s.roll.face),attackRevealed?[7]:[10,4,7],"every eligible die starts before any animation finishes");
-    assert(starts.every(s=>s.mode==='roll'));
+    assert(starts.every(s=>s.whisper===null));
     complete.forEach(resolve=>resolve());await new Promise(setImmediate);
     assert.equal(starts.length,attackRevealed?1:3,"no duplicate playback");
   }
@@ -240,25 +307,6 @@ test("paid interrupted exchange finishes after Combat deletion without recreatin
   combats.delete("combat");
   await request("a","resume");
   assert.equal(updates,1);
-  assert.equal(get(actor,"flags.pneuma-combattools.evasionPayment"),undefined);
-});
-test("legacy actor usage migrates to its recorded Combat, not current selection",async()=>{
-  setup();game.combat=combats.get("other");
-  actor.flags={"pneuma-combattools":{evasionUsage:{round:"combat:1",used:2,lastPayment:"old"}}};
-  await migrateActorUsage(actor);
-  assert.equal(get(combats.get("combat"),"flags.pneuma-combattools.evasionUsage."+defenderKey(actor)+".used"),2);
-  assert.equal(get(combats.get("other"),"flags.pneuma-combattools.evasionUsage"),undefined);
-  assert.equal(get(actor,"flags.pneuma-combattools.evasionUsage"),undefined);
-});
-test("migration preserves a charged legacy interrupted payment receipt",async()=>{
-  setup();const msg=message("old");
-  const data=get(msg,"flags.pneuma-combattools.exchange");
-  delete data.combatId;data.round="combat:1";data.state="applying";data.defense=defense();
-  actor.system.stats.luck.value=2;
-  actor.flags={"pneuma-combattools":{evasionUsage:{round:"combat:1",used:1,lastPayment:"old"}}};
-  await migrateActorUsage(actor);await request("old","resume");
-  assert.equal(actor.system.stats.luck.value,2);assert.equal(updates,0);
-  assert.equal(get(combats.get("combat"),"flags.pneuma-combattools.evasionUsage."+defenderKey(actor)+".used"),1);
   assert.equal(get(actor,"flags.pneuma-combattools.evasionPayment"),undefined);
 });
 test("older pending cards with no originating combat are never assigned to the current combat",async()=>{
@@ -411,8 +459,8 @@ test("repeat selected-target damage queues independent status confirmations",asy
 
 test("critical injury counts only active damage d6 sixes and chooses the attack location",async()=>{
  const {damageSixes,criticalLocation,hasCriticalInjury,criticalMethod}=await import("../dist/scripts/critical-injury.js");
- const roll={_roll:{dice:[{faces:6,results:[{result:6,active:true},{result:6},{result:6,active:false},{result:6,discarded:true},{result:5}]},
-   {faces:10,results:[{result:6}]}]},_critRoll:{dice:[{faces:6,results:[{result:6}]}]}};
+ const roll={dice:[{faces:6,results:[{result:6,active:true},{result:6},{result:6,active:false},{result:6,discarded:true},{result:5}]},
+   {faces:10,results:[{result:6}]}]};
  assert.equal(damageSixes(roll),2);
  assert.equal(criticalLocation({attackMode:"aimed",location:"head"}),"head");
  assert.equal(criticalLocation({attackMode:"attack",location:"head"}),"body");
@@ -439,7 +487,7 @@ test("inline injury resumes a saved roll and recovers a failed card save without
  const {handleDamage}=await import("../dist/scripts/damage-flow.js");
  const injury={name:"Foreign Object",targetName:"Defender",item:"Compendium.injury",total:7,html:"native details",dice:[]};
  const data={state:"resolved",hit:true,ranged:true,defender:"Token.d",rollMode:"roll",
-  damage:{status:"applied",result:{sixes:2},injuries:{"Token.d":injury}}};
+  damage:{status:"applied",result:{sixes:2},injuries:{"Token%2Ed":injury}}};
  const source={name:injury.name,type:"criticalInjury",img:"injury.png",system:{description:"Details"},effects:[{toObject:()=>({name:"Native effect"})}]};
  globalThis.fromUuid=async uuid=>uuid===injury.item?source:{actor};
  let created=0;
@@ -464,9 +512,9 @@ test("injury results survive dotted-path flag expansion and only the GM can enab
  const target="Scene.scene.Token.token";
  const injury={name:"Foreign Object",targetName:"Defender",item:"Compendium.injury",total:7,html:"details",dice:[],applied:true};
  const nested={Scene:{scene:{Token:{token:injury}}}};
- assert.equal(injuryResult(nested,target),injury,"Recover results written with raw UUID keys");
+ assert.equal(injuryResult(nested,target),undefined,"Raw UUID paths are unsupported");
  assert.ok(!injuryKey(target).includes("."));
- const data={state:"resolved",hit:true,ranged:true,defender:target,damage:{result:{sixes:2},injuries:nested}};
+ const data={state:"resolved",hit:true,ranged:true,defender:target,damage:{result:{sixes:2},injuries:{[injuryKey(target)]:injury}}};
  const request={action:"damageInjuryReroll",targetUuid:target};
  await assert.rejects(handleDamage(request,game.users.get("owner"),data,async()=>{}, {uuid:"ChatMessage.crit"}),/Only a GM/);
  let saved;
@@ -522,7 +570,10 @@ test("ammo changing during the dialog stops confirmation; sufficient ammo and me
  const {startCombatExchange}=await import("../dist/scripts/combat-resolution.js");
  for(const scenario of ["depleted","loaded","melee","over-pool"]) {
   setup();game.users.filter=()=>[{id:"gm",isGM:true,active:true}];game.user={isGM:false};
-  game.tables={getName:()=>({getResultsForRoll:()=>[{text:"13"}]})};
+  game.tables={getName:()=>({getResultsForRoll:()=>[{
+   description:"<p>13</p>",
+   get text(){throw Error("Read of deprecated TableResult.text");},
+  }]})};
   globalThis.canvas={grid:{measurePath:()=>({distance:5})}};
   let ammo=true,confirms=0;const warnings=[];
   globalThis.ui={notifications:{warn:message=>warnings.push(message)}};
@@ -604,7 +655,7 @@ test("selected damage rejects a recipient removed before GM processing without c
 
 test("empty bow loads before native roll creation; cancelling the attack retains its arrow",async()=>{
  const {startCombatExchange}=await import('../dist/scripts/combat-resolution.js');setup();
- game.users.filter=()=>[{id:'gm',isGM:true,active:true}];game.user={isGM:false};game.tables={getName:()=>({getResultsForRoll:()=>[{text:'13'}]})};
+ game.users.filter=()=>[{id:'gm',isGM:true,active:true}];game.user={isGM:false};game.tables={getName:()=>({getResultsForRoll:()=>[{description:'13'}]})};
  globalThis.canvas={grid:{measurePath:()=>({distance:5})}};const calls=[];
  const ammo={id:'arrow',name:'Arrows',type:'ammo',system:{variety:'arrow',amount:3}};
  const roll={luck:0,handleRollDialog:async()=>{calls.push('attack-dialog');return false;}};
@@ -612,7 +663,9 @@ test("empty bow loads before native roll creation; cancelling the attack retains
  getInstalledItems:()=>[ammo],installItems:async()=>true,uninstallItems:async()=>{},reload:async()=>{calls.push('reload');ammo.system.amount--;bow.system.magazine.value=1;},
  createRoll:()=>{calls.push('create-roll');assert.equal(bow.system.magazine.value,1);return roll;},hasAmmo:()=>bow.system.magazine.value>0,confirmRoll:async()=>{throw Error('Must not confirm canceled attack')}};
  actor.items=new Map([['bow',bow],['arrow',ammo]]);actor.items[Symbol.iterator]=actor.items.values.bind(actor.items);
- globalThis.Dialog=class {constructor(data){this.data=data}render(){calls.push('ammo-dialog');this.data.buttons.load.callback({find:()=>({val:()=>'arrow'})});}};
+ foundry.applications.api.DialogV2=class extends DialogV2Fixture {
+   static async input(){calls.push("ammo-dialog");return {ammo:"arrow"};}
+ };
  const token={actor,center:{x:0,y:0},document:{uuid:'Token.a',elevation:0}},target={actor,center:{x:5,y:0},document:{uuid:'Token.d',elevation:0}};
  await startCombatExchange(token,target,'bow','attack',{});
  assert.deepEqual(calls,['ammo-dialog','reload','create-roll','attack-dialog']);assert.equal(bow.system.magazine.value,1);assert.equal(ammo.system.amount,2);assert.equal(messages.size,0);
@@ -771,3 +824,71 @@ test("Halve Armor overrides the rolled default and preserves full bypass",async(
   assert.equal(args[5],expected);
  }
 });
+
+test('v13 document results resolve by UUID and reroll an already-owned injury', async () => {
+  const {drawCriticalInjury}=await import('../dist/scripts/critical-injury.js');
+  const owned={documentUuid:'Compendium.fixture.Item.owned',name:'Table label'};
+  const newInjury={documentUuid:'Item.new',name:'Another table label'};
+  const rows=[owned,newInjury],draws=[...rows],resolved=[];
+  foundry.utils.fromUuid=async uuid=>{resolved.push(uuid);return {type:'criticalInjury',name:uuid===owned.documentUuid?'Owned injury':'New injury'};};
+  const table={results:{contents:rows},draw:async()=>({results:[draws.shift()]})};
+  const lookup=()=>{throw Error('Document rows must resolve by UUID');};
+  const {item}=await drawCriticalInjury(table,lookup,name=>name==='Owned injury','reroll');
+  assert.equal(item.name,'New injury');assert.deepEqual(resolved,rows.map(row=>row.documentUuid));
+});
+
+for (const [rule, firstToFinish] of [["standard", "original"], ["improved", "retry"]]) {
+  test(`Smart retry reveal marker follows its dice when ${firstToFinish} dice finish first (${rule})`, async () => {
+    setup();
+    const msg = message("smart-reveal-" + rule);
+    const flags = msg.flags["pneuma-combattools"];
+    Object.assign(flags.exchange, {
+      smart: {rule, modifier: 10}, total: 12, dice: [JSON.stringify({attempt: "original"})],
+      weaponId: "weapon", attackMode: "attack"
+    });
+    const writes = [];
+    const update = msg.update.bind(msg);
+    msg.update = async changes => { writes.push(structuredClone(changes)); return update(changes); };
+    const animations = new Map();
+    game.user = game.users.get("owner");
+    game.dice3d = {showForRoll: roll => new Promise(resolve => animations.set(roll.attempt, resolve))};
+    globalThis.Roll = {fromJSON: JSON.parse};
+    globalThis.renderTemplate = async () => "<div>Retry</div>";
+    globalThis.smartRollFactory = () => ({
+      rollCard: "card", addMod() {}, wasCritical: () => false, render: async () => "dice",
+      toJSON: () => ({attempt: "retry"}), roll: async () => {}, resultTotal: 16
+    });
+    const revealKey = "flags.pneuma-combattools.smartRetryRevealed";
+    const exchangeKey = "flags.pneuma-combattools.exchange";
+    async function finishAnimation(attempt) {
+      assert.ok(animations.has(attempt), attempt + " dice started");
+      animations.get(attempt)();
+      await new Promise(setImmediate);
+    }
+
+    await request(msg.id, "decline");
+    assert.equal(flags.exchange.hit, false);
+    assert.equal(flags.smartRetryRevealed, undefined);
+    await request(msg.id, "smartRetry");
+    assert.equal(flags.smartRetryRevealed, false);
+    assert.equal(writes.find(write => write[exchangeKey]?.smart?.used === true)[revealKey], false);
+    if (rule === "standard") {
+      assert.equal(flags.exchange.state, "waiting");
+      assert.ok(!animations.has("retry"));
+      await finishAnimation("original");
+      assert.equal(flags.rollsRevealed, true);
+      assert.equal(flags.smartRetryRevealed, false);
+      await request(msg.id, "decline");
+    }
+    assert.equal(flags.exchange.state, "resolved");
+    assert.equal(flags.exchange.hit, true);
+    assert.equal(flags.smartRetryRevealed, false);
+    await finishAnimation("retry");
+    assert.equal(flags.smartRetryRevealed, true);
+    assert.equal(writes.find(write => write[revealKey] === true)["flags.pneuma-combattools.rollsRevealed"], true);
+    if (firstToFinish === "retry") await finishAnimation("original");
+    await request(msg.id, "damageClaim", {nonce: "after-reveal"});
+    assert.equal(flags.smartRetryRevealed, true);
+    assert.deepEqual(writes.filter(write => Object.hasOwn(write, revealKey)).map(write => write[revealKey]), [false, true]);
+  });
+}

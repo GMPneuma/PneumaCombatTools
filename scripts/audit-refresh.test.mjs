@@ -24,7 +24,7 @@ test('QuickFix skips ordinary inventory before the actor queue and coalesces pen
 });
 test('movement updates only tokens of the affected actor, including item-owned effects',()=>{
  const drawn=[],tokens=['a','a','b'].map((id,i)=>({id:String(i),actor:{uuid:id},document:{id:String(i)}}));
- const f=fixture('movement',{drawn,game:{settings:{register(){},get:()=>true}},canvas:{tokens:{placeables:tokens}},CONST:{GRID_TYPES:{SQUARE:1}}});
+ const f=fixture('movement',{drawn,rememberPassedCost(){},game:{settings:{register(){},get:()=>true}},canvas:{tokens:{placeables:tokens}},CONST:{GRID_TYPES:{SQUARE:1}}});
  vm.runInContext('draw=token=>drawn.push(token.id);registerMovement();',f.ctx);
  f.fire('updateActiveEffect',{parent:{uuid:'unrelated'}});f.flush();assert.deepEqual(drawn,[]);
  f.fire('updateActiveEffect',{parent:{uuid:'item',parent:{uuid:'a'}}});f.fire('deleteActiveEffect',{parent:{uuid:'a'}});f.flush();assert.deepEqual(drawn,['0','1']);

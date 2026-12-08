@@ -9,7 +9,7 @@ import {actorInStartedCombat,effectCombat,effectBelongsToCombat,effectEndsWithCo
 import {applyCombatStatus, syncActorStatuses} from "./status-sync.js";
 import {empGM,empWork} from "./emp-state.js";
 const M="pneuma-combattools", key="flags."+M+".instantLifetime";
-interface Lifetime {kind:"injury"|"sleep"|"fire";expires?:number;duration?:EffectDuration;lastTurn?:string}
+interface Lifetime {kind:"injury";duration:EffectDuration}
 const life=(doc:object)=>foundry.utils.getProperty(doc,key) as Lifetime|undefined;
 const status=(name:string)=>{const s=masterStatuses.find(s=>s.name===name);if(!s)throw Error("Missing status: "+name);return s;};
 const active=(e:ActiveEffect)=>!e.disabled&&!e.isSuppressed&&!foundry.utils.getProperty(e,"system.isSuppressed");
@@ -31,13 +31,13 @@ export async function clearCombatSpeedheal(combat:Combat):Promise<void> {
     await combat.update({["flags."+M+".-=speedhealEffects"]:null});
 }
 const fireLevels=()=>[[status("On Fire (Mild)").id,2],[status("On Fire (Strong)").id,4],[status("On Fire (Deadly)").id,6]] as const;
-const fireDamage=(e:ActiveEffect)=>Math.max(0,...fireLevels().filter(([id])=>e.statuses.has(id)).map(([,damage])=>damage),life(e)?.kind==="fire"?2:0);
-const sleepEffect=(e:ActiveEffect)=>e.statuses.has(status("Unconscious").id)&&(e.name==="Sleep"||life(e)?.kind==="sleep");
+const fireDamage=(e:ActiveEffect)=>Math.max(0,...fireLevels().filter(([id])=>e.statuses.has(id)).map(([,damage])=>damage),0);
+const sleepEffect=(e:ActiveEffect)=>e.statuses.has(status("Unconscious").id)&&e.name==="Sleep";
 const timedMarker=(actor:Actor,item:Item)=>String(item.type)==="criticalInjury"?actor.effects.find(e=>!!item.uuid&&e.origin===item.uuid&&hasDuration(e.duration)):undefined;
 /** Import the native injury only when absent. Repeated temporary injuries extend their own expiry. */
 export async function temporaryInjury(actor:Actor,name:string,combat:Combat|null|undefined=actorEncounter(actor)) {
   const s=status(name),b=s.binding!;
-  const matches=actor.items.filter(i=>String(i.type)==="criticalInjury"&&(i.name===b.itemName||foundry.utils.getProperty(i,"flags."+M+".statusId")===s.id||String(foundry.utils.getProperty(i,"_stats.compendiumSource")??foundry.utils.getProperty(i,"flags.core.sourceId")??"").endsWith("."+b.itemId)));
+  const matches=actor.items.filter(i=>String(i.type)==="criticalInjury"&&(i.name===b.itemName||foundry.utils.getProperty(i,"flags."+M+".statusId")===s.id||String(foundry.utils.getProperty(i,"_stats.compendiumSource")??"").endsWith("."+b.itemId)));
   if(matches.some(i=>!life(i)&&!timedMarker(actor,i))){await syncActorStatuses(actor);return;}
   const duration=effectDuration(60,combat);
   if(matches.length){for(const i of matches){const marker=timedMarker(actor,i);if(marker)await marker.update({duration} as never);await i.update({[key]:{kind:"injury",expires:game.time!.worldTime+60,duration,combat:combat?.id}} as never);}return;}
@@ -51,29 +51,6 @@ export async function temporaryInjury(actor:Actor,name:string,combat:Combat|null
   const marker=actor.effects.find(e=>e.statuses.has(s.id));
   if(marker&&item)await marker.update({duration,origin:item.uuid} as never);
 }
-/** Adopt previously saved instant effects without duplicating native conditions. */
-async function migrateInstantActor(actor:Actor) {
-  let synchronized = false;
-  for(const item of actor.items) {
-    const old=life(item);
-    if(old?.kind!=="injury"||old.expires===undefined||timedMarker(actor,item))continue;
-    if (!synchronized) { await syncActorStatuses(actor); synchronized = true; }
-    const id=foundry.utils.getProperty(item,"flags."+M+".statusId");
-    const marker=actor.effects.find(e=>typeof id==="string"&&e.statuses.has(id));
-    if(!marker||timedMarker(actor,item))continue;
-    await marker.update({origin:item.uuid,duration:effectDuration(Math.max(0,old.expires-game.time!.worldTime),actorEncounter(actor))} as never);
-  }
-  for(const effect of actor.effects) {
-    const old=life(effect);if(!old||old.kind==="injury")continue;
-    if(old.lastTurn)await actor.update({["flags."+M+".lastBurnTurn"]:old.lastTurn} as never);
-    await effect.update({
-      name:old.kind==="sleep"?"Sleep":status("On Fire (Mild)").name,
-      statuses:old.kind==="fire"?[status("On Fire (Mild)").id]:[...effect.statuses],
-      ...(old.expires!==undefined?{duration:effectDuration(Math.max(0,old.expires-game.time!.worldTime),actorEncounter(actor))}:{}),
-      ["flags."+M+".-=instantLifetime"]:null
-    } as never);
-  }
-}
 const hpValues=new Map<string,number>();
 export async function sleepTarget(actor:Actor,combat:Combat|null|undefined=actorEncounter(actor)) {
   hpValues.set(actor.uuid,Number(foundry.utils.getProperty(actor,"system.derivedStats.hp.value")));
@@ -81,7 +58,7 @@ export async function sleepTarget(actor:Actor,combat:Combat|null|undefined=actor
   const s=status("Unconscious"),matches=actor.effects.filter(e=>active(e)&&e.statuses.has(s.id));
   if(matches.some(e=>!sleepEffect(e)))return;
   const duration=effectDuration(60,combat);
-  if(matches.length){for(const e of matches)await e.update({name:"Sleep",duration,["flags."+M+".-=instantLifetime"]:null} as never);return;}
+  if(matches.length){for(const e of matches)await e.update({name:"Sleep",duration} as never);return;}
   await actor.createEmbeddedDocuments("ActiveEffect",[{description:"Created by Pneuma Combat Tools.", name:"Sleep",img:s.img,statuses:[s.id],changes:[],duration}] as never);
 }
 export async function igniteTarget(actor:Actor,combat?:Combat|null) {
@@ -99,7 +76,7 @@ export async function clearInstantCondition(actor:Actor,kind:"sleep"|"fire") {
   }
 }
 export async function expireInstantActor(actor:Actor,now=game.time!.worldTime) {
-  const items=actor.items.filter(i=>{const marker=timedMarker(actor,i);return marker?durationExpired(marker.duration,now):life(i)?.duration?durationExpired(life(i)!.duration,now):life(i)?.expires!==undefined&&life(i)!.expires!<=now;}).map(i=>i.id!);
+  const items=actor.items.filter(i=>{const marker=timedMarker(actor,i);return marker?durationExpired(marker.duration,now):life(i)?.duration?durationExpired(life(i)!.duration,now):false;}).map(i=>i.id!);
   if(items.length){await actor.deleteEmbeddedDocuments("Item",items,{pneumaStatusSync:true} as never);await syncActorStatuses(actor);}
   let itemEffectsChanged=false;
   for(const effect of allEffects(actor)) {
@@ -158,7 +135,7 @@ const enqueue=(run:()=>Promise<unknown>)=>{if(game.user?.id!==empGM()?.id)return
 export async function burnTurn(actor:Actor,turn:string) {
   return withActorMutation(actor,async()=>{
     const effects=allEffects(actor).filter(e=>active(e)&&fireDamage(e)>0);
-    if(!effects.length||foundry.utils.getProperty(actor,"flags."+M+".lastBurnTurn")===turn||effects.some(e=>life(e)?.lastTurn===turn))return;
+    if(!effects.length||foundry.utils.getProperty(actor,"flags."+M+".lastBurnTurn")===turn)return;
     // Persist the turn before HP writes so duplicate combat updates cannot burn twice.
 
     const hp=Number(foundry.utils.getProperty(actor,"system.derivedStats.hp.value"));
@@ -190,7 +167,7 @@ export function registerInstantLifetimes() {
   const refresh=()=>{
     for(const a of actors())rememberHP(a);
     for(const c of game.combats??[])rememberCombat(c);
-    enqueue(async()=>{await reconcileEndedEffects();for(const a of actors()){await migrateInstantActor(a);await expireInstantActor(a);}});
+    enqueue(async()=>{await reconcileEndedEffects();for(const a of actors()){await expireInstantActor(a);}});
   };
   Hooks.once("ready",refresh);Hooks.on("canvasReady",refresh);
   Hooks.on("createActor",rememberHP);Hooks.on("createToken",(t:TokenDocument)=>{if(t.actor)rememberHP(t.actor);});
@@ -202,12 +179,12 @@ export function registerInstantLifetimes() {
     for(const a of candidates)if(!inCombat.has(a.uuid))await expireInstantActor(a);
   }));
   // preUpdate is local to the initiating client. Cached values also cover remote writes received by the elected GM.
-  Hooks.on("preUpdateActor",rememberHP);
+  Hooks.on("preUpdateActor",actor=>{rememberHP(actor);});
   Hooks.on("updateActor",(a:Actor)=>{const before=hpValues.get(a.uuid),after=Number(foundry.utils.getProperty(a,"system.derivedStats.hp.value"));hpValues.set(a.uuid,after);if(before!==undefined&&after<before)enqueue(()=>clearInstantCondition(a,"sleep"));});
-  const timed=(e:ActiveEffect)=>hasDuration(e.duration)||life(e)?.expires!==undefined;
+  const timed=(e:ActiveEffect)=>hasDuration(e.duration);
   const timeCandidates=registerExpiryIndex(actor=>actor.effects.some(timed)||actor.items.some(item=>
-    !!life(item)?.duration||life(item)?.expires!==undefined||item.effects.some(timed)));
-  Hooks.on("createCombat",rememberCombat);Hooks.on("preUpdateCombat",rememberCombat);
+    !!life(item)?.duration||item.effects.some(timed)));
+  Hooks.on("createCombat",rememberCombat);Hooks.on("preUpdateCombat",combat=>{rememberCombat(combat);});
   const finish=(c:Combat,lastRound=c.round??0)=>{
     const summary=captureCombatSummary(c,lastRound);
     const affected=[...new Set([...Array.from(c.combatants??[]).flatMap(p=>p.actor?[p.actor.uuid]:[]),...actors().filter(a=>allEffects(a).some(e=>{return effectCombat(e)===c.id;})).map(a=>a.uuid)])];

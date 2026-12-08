@@ -1,11 +1,13 @@
+import {cprModuleURL} from "./cpr-module-url.js";
+import {refreshChatMessage, bindCardAction} from "./card-structure.js";
 import { escapeHTML as escape } from "./shared.js";
 import {requireParticipants,resolveEncounter,encounterRef,tokenEncounter,type EncounterRef} from "./encounter.js";
 import {renderDamageEditor} from "./damage-editor.js";
 import {weaponArmor} from "./close-armor.js";
-import {ablateArmorSelected, interactArmorSelected, halfArmorSelected, halfArmorControl, armorIgnorePercent} from "./half-armor.js";
+import {damageCardOptions, halfArmorControl, armorIgnorePercent} from "./half-armor.js";
 import {reportExposure} from "./effect-events.js";
 import {instantId} from "./instant-catalog.js";
-import {createInstantCard} from "./instant-effects.js";
+import {concealedAreaTarget,createInstantCard} from "./instant-effects.js";
 import { thrownRollItem } from "./thrown-weapons.js";
 import { captureDamageApplication } from "./damage-application.js";
 import { rollCriticalInjury, criticalInjuryRow, injuryKey, injuryResult, damageSixes, hasCriticalInjury, type InlineInjury } from "./critical-injury.js";
@@ -45,7 +47,12 @@ function configureAreaAmmo(roll:NativeRoll,data:Exchange):void {
   }
 }
 export function configureDamage(roll: NativeRoll, data: Exchange): void {
-  if (data.damageFormula) roll.formula = data.damageFormula;
+  if (data.damageFormula && data.damageFormula !== roll.formula) {
+    // CPR’s v13 formula setter is display-only. Retain any native damage modifier
+    // already captured with the fired ammunition, and mark old plain d6 formulas.
+    const terms = Roll.parse(data.damageFormula.replace(/(\d*d6)(?!\w)/i, "$1dmg"), {});
+    roll.terms = terms;
+  }
   configureAreaAmmo(roll,data);
   roll.location = data.location ?? "body";
   roll.isAimed = data.attackMode === "aimed";
@@ -71,26 +78,6 @@ export function damageValues(html: string): DamageValues {
     location: ["head", "brain"].includes(location) ? location : "body",
     ablation: number("ablation"), ammo: get("ammo-variety"), ignorePercent: number("ignore-armor-percent", false),
     ignoreBelow: number("ignore-below-sp"), lethal: /true/i.test(get("damage-lethal")) };
-}
-// Bounded presentation cache: legacy receipts need parsing once, not on every card save.
-const applicationHTML = new Map<string, {targets: string; html: string}>();
-function damageApplications(data: Exchange): string {
-  const damage = data.damage!;
-  const targets = new Map(damage.selectedTargets?.map(target => [target.id, target.uuid]));
-  const signature = JSON.stringify([data.defender, [...targets]]);
-  return (damage.applications ?? []).map(application => {
-    const cached = applicationHTML.get(application);
-    if (cached?.targets === signature) return cached.html;
-    const doc = new DOMParser().parseFromString(application, "text/html");
-    for (const card of Array.from(doc.querySelectorAll<HTMLElement>(".pneuma-damage-applied[data-damage-instance]"))) {
-      const match = /^(.*)-\d+$/.exec(card.dataset.damageInstance!);
-      card.dataset.damageTarget = (match && targets.get(match[1]!)) || data.defender;
-    }
-    const html = doc.body.innerHTML;
-    applicationHTML.set(application, {targets: signature, html});
-    if (applicationHTML.size > 256) applicationHTML.delete(applicationHTML.keys().next().value!);
-    return html;
-  }).join("");
 }
 export function damageContent(data: Exchange, mode: "full" | "roll" = "full"): string {
   const damage = data.damage;
@@ -121,7 +108,7 @@ export function damageContent(data: Exchange, mode: "full" | "roll" = "full"): s
   const history = targets ? '<div class="pneuma-damage-targets"><strong>Applied to</strong><ol class="pneuma-damage-target-history" aria-label="Applied to selected tokens">'+targets+'</ol></div>' : "";
   const actions = mode === "full" && damage.result ? resolutionSection("damage-apply",
     '<div class="rollcard-bottom pneuma-damage-application"><div class="cpr-block pneuma-damage-application-box"></div></div>'
-      + history + '<div class="pneuma-damage-applications">' + damageApplications(data) + '</div>') : "";
+      + history + '<div class="pneuma-damage-applications">' + (damage.applications ?? []).join("") + '</div>') : "";
   return '<div class="pneuma-damage-result">' + resolutionSection("damage-roll", html + status + (damage.result ? (mode === "full" ? '<div class="pneuma-damage-effects-slot"></div>' : '<div class="pneuma-aoe-effects-picker"></div>') : ""))
     + actions + (mode === "full" ? resolutionSection("effects", '<div class="pneuma-damage-effect-results"></div>') : "") + (mode === "full" ? '<div class="pneuma-resolution-recovery-slot"></div>' : "") + "</div>";
 }
@@ -174,15 +161,18 @@ export async function handleDamage(request: DamageRequest, user: User, data: Exc
       return;
     }
     if (injury?.applied && !injury.allowReroll) return;
+    const linkedId=foundry.utils.getProperty(sourceMessage,"flags.pneuma-combattools.aoePrivate.source");
+    const originalUuid=typeof linkedId==="string" ? game.messages?.get(linkedId)?.uuid??"ChatMessage."+linkedId : sourceMessage.uuid;
+    const receiptBase=originalUuid+":"+target;
     if (!injury || injury.allowReroll) {
-      const replacesReceipt = injury ? injury.receipt ?? sourceMessage.uuid + ":" + target : undefined;
+      const replacesReceipt = injury ? injury.receipt ?? receiptBase : undefined;
       injury = {...await rollCriticalInjury(data,target,replacesReceipt),target,replacesReceipt,
-        receipt:sourceMessage.uuid + ":" + target + ":" + foundry.utils.randomID()};
+        receipt:receiptBase + ":" + foundry.utils.randomID()};
       injuries[injuryKey(target)] = injury;
       await save();
     }
     // An interrupted message update can be retried without creating another injury.
-    const receipt = injury.receipt ?? sourceMessage.uuid + ":" + target;
+    const receipt = injury.receipt ?? receiptBase;
     if (!recipient.items.some(item => foundry.utils.getProperty(item,"flags.pneuma-combattools.injuryReceipt")===receipt)) {
       const source = await fromUuid(injury.item) as Item|null;
       if (!source || String(source.type)!=="criticalInjury") throw Error("The rolled injury item is unavailable.");
@@ -285,8 +275,9 @@ export async function handleDamage(request: DamageRequest, user: User, data: Exc
     const token = await fromUuid(destination) as TokenDocument | null;
     const summaries = await captureDamageApplication(actor, token?.name ?? actor.name ?? "", v.location, damage.applicationId!,
       view => target._applyDamage.call(view, v.total+(damage.result!.flatBonus??0), v.bonus, v.location, (interact===false || data.coverUp || !ablates) ? 0 : v.ablation, v.ammo, data.coverUp?2*ignorePercent-100:ignorePercent, data.coverUp?v.ignoreBelow/2:v.ignoreBelow, v.lethal, always===undefined?request.options:{...request.options,pneumaAlwaysAblate:always}),
-      data.coverUp?{ablation:interact===false||!ablates?0:2*v.ablation,ignorePercent:ignorePercent,ignoreBelow:v.ignoreBelow}:undefined, native=>{damage.penetrated=Number(native.rawDamageDealt)>0&&native.hpReduction>0;},data.attackMode==="aimed"&&v.location==="head");
-    if(damage.penetrated) {
+      data.coverUp?{ablation:interact===false||!ablates?0:2*v.ablation,ignorePercent:ignorePercent,ignoreBelow:v.ignoreBelow}:undefined, native=>{damage.penetrated=Number(native.rawDamageDealt)>0&&native.hpReduction>0;},data.attackMode==="aimed"&&v.location==="head",destination);
+    const areaFlags=foundry.utils.getProperty(sourceMessage??{},"flags.pneuma-combattools") as {aoe?:unknown;aoePrivate?:unknown}|undefined;
+    if(damage.penetrated && !concealedAreaTarget(sourceMessage,destination)) {
       const ammo=damage.result.ammoType;
       if(ammo&&ammo!=="incendiary")await reportExposure(actor,ammo);
     }
@@ -295,9 +286,9 @@ export async function handleDamage(request: DamageRequest, user: User, data: Exc
       id:damage.applicationId!, uuid:destination, name:token?.name ?? actor.name ?? "Target"
     }];
     const fire = canonicalDamageStatus("instant:incendiary");
-    const area = !!foundry.utils.getProperty(sourceMessage??{},"flags.pneuma-combattools.aoe");
+    const area = !!(areaFlags?.aoe || areaFlags?.aoePrivate);
     const followups=effects.filter(id=>!(canonicalDamageStatus(id)===fire && damage.result!.ammoType==="incendiary" && (!damage.penetrated || area)));
-    if(damage.penetrated&&damage.result.ammoType==="incendiary"&&!foundry.utils.getProperty(sourceMessage??{},"flags.pneuma-combattools.aoe")&&!followups.includes(fire))followups.push(fire);
+    if(damage.penetrated&&damage.result.ammoType==="incendiary"&&!area&&!followups.includes(fire))followups.push(fire);
     const visibility={blind:data.rollMode==="blindroll",whisper:["gmroll","blindroll"].includes(data.rollMode??"")?game.users!.filter(u=>u.isGM).map(u=>u.id!):data.rollMode==="selfroll"?[user.id!]:[]} as ChatMessage;
     for (const id of followups) {
       const instant=id.startsWith("instant:")?id.slice(8):"";
@@ -356,13 +347,18 @@ export async function rollDamage(id: string, data: Exchange, send: Send, modifyD
   }
 }
 export function selectedDamageTarget(): string {
-  const tokens = canvas.tokens?.controlled ?? [];
+  const tokens = canvas!.tokens?.controlled ?? [];
   if (tokens.length !== 1) throw new Error("Select exactly one token to apply damage.");
   const token = tokens[0]!;
   if (!token.actor?.isOwner) throw new Error("Only the selected actor’s owner or GM can apply damage.");
   return token.document.uuid;
 }
-export async function applyFromCard(data: Exchange, send: Send, shiftKey: boolean, targetUuid = data.defender, application: "recorded" | "selected" = "recorded", halfArmor?: boolean, interactArmor?: boolean, ablateArmor?: boolean): Promise<void> {
+type DamageCardApplication = ReturnType<typeof damageCardOptions> & {
+  targetUuid?: string;
+  application?: "recorded" | "selected";
+};
+export async function applyFromCard(data: Exchange, send: Send, selection: DamageCardApplication): Promise<void> {
+  const {shiftKey, targetUuid = data.defender, application = "recorded", halfArmor, interactArmor, ablateArmor} = selection;
   const token=await fromUuid(targetUuid) as TokenDocument|null;
   const encounter=data.combatId!==undefined?encounterRef(resolveEncounter(data),data.combatScene,[...(data.combatTokens??[]),...(data.areaTarget?[]:[targetUuid])]):encounterRef(tokenEncounter(token?.parent?.id,[targetUuid]),token?.parent?.id,[targetUuid]);
   resolveEncounter(encounter);
@@ -370,12 +366,12 @@ export async function applyFromCard(data: Exchange, send: Send, shiftKey: boolea
   if (!actor.isOwner) throw new Error("Only the selected actor’s owner or GM can apply damage.");
   let options: DamageOptions = { useShield: true, damageReductionRole: true, damageReductionAE: true, brainDamageReduction: true };
   if (shiftKey) {
-    const path = "/systems/cyberpunk-red-core/modules/dialog/cpr-dialog-application.js";
-    const Dialog = (await import(path)).default as { showDialog(data: object, options: object): Promise<DamageOptions | undefined> };
+    const path = cprModuleURL("modules/dialog/cpr-dialog.js");
+    const { cprFormPrompt } = await import(path) as { cprFormPrompt(config: {data: object; title: string; template: string}): Promise<DamageOptions | null> };
     const location = data.damage!.result!.values.location;
-    const chosen = await Dialog.showDialog({ ...options, allowedActors: [actor], forbiddenActors: [], count: 0,
+    const chosen = await cprFormPrompt({ data: { ...options, allowedActors: [actor], forbiddenActors: [], count: 0,
       showBrainDamageReduction: location === "brain",
-      allowedTypesMessage: game.i18n!.format("CPR.chat.damageApplication.prompt.allowedTypes", { location }) }, {
+      allowedTypesMessage: game.i18n!.format("CPR.chat.damageApplication.prompt.allowedTypes", { location }) },
       title: game.i18n!.localize("CPR.chat.damageApplication.prompt.title"),
       template: "systems/cyberpunk-red-core/templates/dialog/cpr-damage-application-prompt.hbs",
     }).catch(() => undefined);
@@ -386,32 +382,31 @@ export async function applyFromCard(data: Exchange, send: Send, shiftKey: boolea
   await send("damageApply", { encounter, halfArmor, interactArmor, ablateArmor, targetUuid, application, applicationId: foundry.utils.randomID(), options,
     statusEffects: (data.damage?.statusEffects ?? inherentDamageStatuses(data.damage?.result?.ammoType)).slice(0, 3) });
 }
-export async function renderDamage(message: ChatMessage, data: Exchange, html: JQuery, send: Send, manual?: {canEditEffects: boolean; recordedOnly?: boolean}): Promise<void> {
-  if (!manual && !data.weaponId || html.find(".pneuma-damage-controls, .pneuma-damage-recovery-controls").length) return;
+export async function renderDamage(message: ChatMessage, data: Exchange, html: HTMLElement, send: Send, manual?: {canEditEffects: boolean; recordedOnly?: boolean}): Promise<void> {
+  if (!manual && !data.weaponId || html.querySelector(".pneuma-damage-controls, .pneuma-damage-recovery-controls")) return;
+  const missed = !manual && data.hit === false && !data.damageAllowedOnMiss;
+  if (missed) html.querySelectorAll('[data-action="pneumaRollDamage"]').forEach(control => control.remove());
   const attacker = manual ? {isOwner:false} : await damageActor(data.attacker);
   const defender = manual ? {isOwner:true} : await damageActor(data.defender);
   const panel = document.createElement("div"); panel.className = "pneuma-damage-controls";
   const recoveryPanel = document.createElement("div"); recoveryPanel.className = "pneuma-damage-recovery-controls";
-  const button = (label: string, run: (event: MouseEvent) => Promise<unknown>, destination?: "recorded" | "selected", gmOnly = false) => {
-    const node = document.createElement(destination ? "a" : "button");
+  const button = (label: string, run: (event: MouseEvent) => Promise<unknown>, destination?: "recorded" | "selected", gmOnly = false, container: HTMLElement = recoveryPanel) => {
+    const node = document.createElement("button");
+    node.type="button";
     node.dataset.gmOnly = String(gmOnly);
     if (destination) {
       node.className = "pneuma-apply-damage";
       node.dataset.pneumaDamageTarget = destination;
       node.title = (destination === "recorded" ? "Apply damage to " + data.defenderName : "Apply damage to the selected token") + " (Shift-click for options)";
       node.setAttribute("aria-label", node.title);
-      node.setAttribute("role", "button"); node.tabIndex = 0;
       const icon = document.createElement("i"); icon.className = "fas fa-bolt"; icon.setAttribute("aria-hidden", "true");
       node.append(icon);
       const row = document.createElement("div"); row.className = "pneuma-damage-recipient";
       row.dataset.damageRecipient=destination;
       panel.append(row);
       const recipientLabel=document.createElement("span"); recipientLabel.className="pneuma-damage-recipient-label"; recipientLabel.textContent=label; row.append(recipientLabel,node);
-      node.addEventListener("keydown", event => {
-        if ((event as KeyboardEvent).key === "Enter" || (event as KeyboardEvent).key === " ") { event.preventDefault(); node.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: (event as KeyboardEvent).shiftKey })); }
-      });
     } else {
-      (node as HTMLButtonElement).type = "button"; node.textContent = label; recoveryPanel.append(node);
+      (node as HTMLButtonElement).type = "button"; node.textContent = label; container.append(node);
     }
     const locked = destination === "recorded" && recordedDamageApplied(data);
     if (locked) node.setAttribute("aria-disabled", "true");
@@ -421,27 +416,50 @@ export async function renderDamage(message: ChatMessage, data: Exchange, html: J
       if (busy || locked) return;
       busy = true; node.setAttribute("aria-disabled", "true");
       if (node instanceof HTMLButtonElement) node.disabled = true;
-      try { await run(event as MouseEvent); } catch (error) { ui.notifications!.error((error as Error).message); ui.chat?.updateMessage(message); }
+      try { await run(event as MouseEvent); } catch (error) { ui.notifications!.error((error as Error).message); refreshChatMessage(message); }
       finally {
         busy = false; node.removeAttribute("aria-disabled");
         if (node instanceof HTMLButtonElement) node.disabled = false;
       }
     });
+    return node;
   };
   const effectsPanel = document.createElement("div"); effectsPanel.className = "pneuma-damage-effects-picker";
-  const drop = html.find('[data-action="pneumaRollDamage"]');
+  const drops = html.querySelectorAll<HTMLElement>('[data-action="pneumaRollDamage"]');
 
-  const missed = !manual && data.hit === false && !data.damageAllowedOnMiss;
-  if (missed && game.user!.isGM) button("Allow damage on miss", () => send("damageAllowMiss"), undefined, true);
+  const outcome = html.querySelector<HTMLElement>(".pneuma-combat-outcome");
+  if (missed && outcome && game.user!.isGM && !html.querySelector('[data-chat-action="allowDamageOnMiss"]')) {
+    const allowDamage = button("Allow damage on miss", () => send("damageAllowMiss"), undefined, true, outcome);
+    allowDamage.dataset.chatAction = "allowDamageOnMiss";
+    allowDamage.dataset.chatIcon = "fa-wrench";
+  }
 
-  if (!missed && attacker.isOwner && !data.damage && (!data.improvised || data.improvisedDice)) drop.on("click", event => {
-    event.preventDefault(); event.stopPropagation();
-    void rollDamage(message.id!, data, send, !!event.shiftKey).catch(error => { ui.notifications!.error(error.message); ui.chat?.updateMessage(message); });
-  });
-  else drop.prop("disabled", true).attr("aria-disabled", "true").attr("title", missed ? "Attack missed — a GM can allow damage" : data.damage ? "Damage already started or resolved" : data.improvised && !data.improvisedDice ? "This older improvised attack has no damage choice. Start a new attack" : "Only the attacker owner or GM can roll damage");
+  for (const drop of Array.from(drops)) {
+    if (data.damage?.result) {
+      if (!manual && game.user!.isGM && data.damage.status==="rolled" && canResetDamage(data.damage)) {
+        const reset=button("Reset Damage",()=>send("damageReset",{nonce:data.damage!.nonce}),undefined,true);
+        reset.dataset.pneumaControl="reset-damage-roll";reset.dataset.chatAction="damageReset";
+        reset.className="pneuma-result-reset";drop.replaceWith(reset);
+      } else drop.remove();
+      continue;
+    }
+    if (attacker.isOwner && !data.damage && (!data.improvised || data.improvisedDice)) {
+      bindCardAction(drop, event => {
+        event.stopPropagation();
+        return rollDamage(message.id!, data, send, event.shiftKey).catch(error => {
+          ui.notifications!.error(error.message);
+          void refreshChatMessage(message);
+        });
+      });
+    } else {
+      if (drop instanceof HTMLButtonElement) drop.disabled = true;
+      drop.setAttribute("aria-disabled", "true");
+      drop.title = data.damage ? "Damage already started or resolved" : data.improvised && !data.improvisedDice ? "This older improvised attack has no damage choice. Start a new attack" : "Only the attacker owner or GM can roll damage";
+    }
+  }
   const status = data.damage?.status;
   if (attacker.isOwner && status === "rolling" && retry.has(message.id!))
-    button("Finish damage roll", () => rollDamage(message.id!, data, send));
+    button("Finish damage roll", () => rollDamage(message.id!, data, send)).dataset.pneumaControl = "finish-damage-roll";
   if (data.damage?.result && (attacker.isOwner || defender.isOwner || game.user!.isGM)) {
 
     const statusBox = document.createElement("div"); statusBox.className = "pneuma-damage-status-effects";
@@ -450,14 +468,13 @@ export async function renderDamage(message: ChatMessage, data: Exchange, html: J
       manual?.canEditEffects===false||!["rolled","applied"].includes(status!),
       statusEffects=>send("damageStatuses",{statusEffects}));
     if (!manual?.recordedOnly || manual.canEditEffects) effectsPanel.append(statusBox);
-    if (!manual || manual.recordedOnly) button(data.defenderName, event => applyFromCard(data, send, event.shiftKey, data.defender, "recorded", halfArmorSelected(event), interactArmorSelected(event), ablateArmorSelected(event)), "recorded");
-    if (!manual?.recordedOnly) button("Selected Token", event => applyFromCard(data, send, event.shiftKey, selectedDamageTarget(), "selected", halfArmorSelected(event), interactArmorSelected(event), ablateArmorSelected(event)), "selected");
+    if (!manual || manual.recordedOnly) button(data.defenderName, event => applyFromCard(data, send, damageCardOptions(event)), "recorded");
+    if (!manual?.recordedOnly) button("Selected Token", event => applyFromCard(data, send, {...damageCardOptions(event), targetUuid:selectedDamageTarget(), application:"selected"}), "selected");
   }
-  if (!manual && game.user!.isGM && status==="rolled" && canResetDamage(data.damage)) button("Reset damage roll", () => send("damageReset",{nonce:data.damage!.nonce}), undefined, true);
-  if (!manual && game.user!.isGM && status === "rolling") button("Release unfinished damage roll", () => send("damageReset"), undefined, true);
+  if (!manual && game.user!.isGM && status === "rolling") button("Release unfinished damage roll", () => send("damageReset"), undefined, true).dataset.pneumaControl = "release-damage-roll";
   if (!manual && game.user!.isGM && (status === "review" || status === "applying"))
-    button("Mark resolved after GM review", () => send("damageResolved"), undefined, true);
-  const actions = html.find(".pneuma-damage-application-box");
+    button("Mark resolved after GM review", () => send("damageResolved"), undefined, true).dataset.pneumaControl = "mark-damage-resolved";
+  const actions = html.querySelector(".pneuma-damage-application-box");
   const injuryPanel = document.createElement("div");
   injuryPanel.className = "pneuma-damage-injuries";
   if (!manual && hasCriticalInjury(data) && (attacker.isOwner || defender.isOwner || game.user!.isGM)) {
@@ -501,9 +518,9 @@ export async function renderDamage(message: ChatMessage, data: Exchange, html: J
       }
       if (result || !recipient) {
         const application = target
-          ? html.find('.pneuma-resolution-damage-apply .pneuma-damage-applied[data-damage-target="'+CSS.escape(target)+'"]').last()
+          ? Array.from(html.querySelectorAll('.pneuma-resolution-damage-apply .pneuma-damage-applied[data-damage-target="'+CSS.escape(target)+'"]')).at(-1)
           : undefined;
-        if (result && application?.length) application.append(wrapper.firstElementChild!);
+        if (result && application) application.append(wrapper.firstElementChild!);
         else {
           if (result) {
             const heading = document.createElement("strong");
@@ -521,24 +538,24 @@ export async function renderDamage(message: ChatMessage, data: Exchange, html: J
     }
     addInjury(undefined,"Selected Token");
   }
-  if (panel.childElementCount) (actions.length ? actions : html.find(".message-content")).append(panel);
+  if (panel.childElementCount) (actions ?? html.querySelector(".message-content") ?? html).append(panel);
   if (injuryPanel.childElementCount) {
-    const applications = html.find(".pneuma-resolution-damage-apply .pneuma-damage-applications");
-    if (applications.length) applications.after(injuryPanel);
-    else html.find(".message-content").append(injuryPanel);
+    const applications = html.querySelector(".pneuma-resolution-damage-apply .pneuma-damage-applications");
+    if (applications) applications.after(injuryPanel);
+    else (html.querySelector(".message-content") ?? html).append(injuryPanel);
   }
-  if (!manual && data.damage?.result && html[0]) {
-    renderDamageEditor(html[0],message,data,effectsPanel,canResetDamage(data.damage)&&(attacker.isOwner||game.user!.isGM),send);
+  if (!manual && data.damage?.result && html) {
+    renderDamageEditor(html,message,data,effectsPanel,canResetDamage(data.damage)&&(attacker.isOwner||game.user!.isGM),send);
   } else if (effectsPanel.childElementCount) {
-    const effectSlot = html.find(".pneuma-damage-effects-slot");
-    (effectSlot.length ? effectSlot : html.find(".message-content")).append(effectsPanel);
+    const effectSlot = html.querySelector(".pneuma-damage-effects-slot");
+    (effectSlot ?? html.querySelector(".message-content") ?? html).append(effectsPanel);
   }
   if (recoveryPanel.childElementCount) {
     const recovery = document.createElement("div");
     recovery.innerHTML = resolutionSection("recovery", "");
     if(recoveryPanel.querySelector('button[data-gm-only="true"]'))recovery.querySelector(".pneuma-resolution-label")?.remove();
     recovery.querySelector(".pneuma-resolution-body")!.append(recoveryPanel);
-    const slot = html.find(".pneuma-resolution-recovery-slot");
-    (slot.length ? slot : html.find(".message-content")).append(recovery.firstElementChild!);
+    const slot = html.querySelector(".pneuma-resolution-recovery-slot");
+    (slot ?? html.querySelector(".message-content") ?? html).append(recovery.firstElementChild!);
   }
 }

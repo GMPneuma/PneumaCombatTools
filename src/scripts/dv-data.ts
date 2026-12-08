@@ -3,15 +3,15 @@ export type RangeItem = EquipmentItem;
 
 export interface WeaponRange { name: string; table: string; autofire: boolean }
 
-export function equippedRanges(items: RangeItem[], showAutofire: boolean): WeaponRange[] {
+export function equippedRanges(items: RangeItem[]): WeaponRange[] {
   const rows: WeaponRange[] = [];
   for (const item of availableWeapons(items)) {
     const data = item.system;
     if (!data.isRanged || !data.dvTable?.trim()) continue;
     rows.push({ name: item.name ?? "", table: data.dvTable, autofire: false });
-    // RED v12 accepts these standard weapon types as well as the explicit flag.
-    if (showAutofire && (data.fireModes?.suppressiveFire ||
-      ["smg", "heavySmg", "assaultRifle"].includes(data.weaponType ?? ""))) {
+    // RED accepts these standard weapon types as well as the explicit flag.
+    if (data.fireModes?.suppressiveFire ||
+      ["smg", "heavySmg", "assaultRifle"].includes(data.weaponType ?? "")) {
       rows.push({ name: item.name ?? "", table: `${data.dvTable} (Autofire)`, autofire: true });
     }
   }
@@ -30,4 +30,9 @@ export function parseDV(text: string | undefined): number | undefined {
 
 export function dvTone(dv: number): "green" | "yellow" | "red" {
   return dv < 17 ? "green" : dv <= 20 ? "yellow" : "red";
+}
+
+/** CPR writes numeric range DVs in the v13 result description. */
+export function tableResultDV(result?: Pick<TableResult, "description">): number | undefined {
+  return parseDV(result?.description?.replace(/<[^>]*>/g, ""));
 }

@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 import assert from 'node:assert/strict';
@@ -31,7 +32,7 @@ function setup(){
  const messages=collection();const hooks={};const replies=[];
  globalThis.CONST={ACTIVE_EFFECT_MODES:{ADD:2}};
  globalThis.foundry={utils:{getProperty:get,randomID:()=>String(++uid)}};
- globalThis.game={scenes:collection([scene]),combats:collection([combat]),combat,user:gm,users,messages,i18n:{localize:x=>x},socket:{on:(_c,f)=>hooks.socket=f,emit:(_c,v)=>replies.push(v)}};
+ globalThis.game={scenes:collection([scene]),combats:collection([combat]),combat,user:gm,users:mockUsers(users),messages,i18n:{localize:x=>x},socket:{on:(_c,f)=>hooks.socket=f,emit:(_c,v)=>replies.push(v)}};
  globalThis.ChatMessage={applyRollMode:()=>{},getSpeaker:()=>({}),async create(data){const m={...structuredClone(data),id:String(++uid),visible:true,isContentVisible:true,async update(c){update(this,c);},async delete(){messages.delete(this.id);}};messages.set(m.id,m);return m;}};
  globalThis.Hooks={on:(k,f)=>(hooks[k]??=[]).push(f),once:(k,f)=>(hooks[k]??=[]).push(f)};
  globalThis.ui={notifications:{warn:()=>{},error:()=>{}},chat:{updateMessage:()=>{}}};
@@ -170,13 +171,17 @@ test('A manually supplied native grapple penalty is reused and retained on relea
  await f.hold();assert.deepEqual(f.actors[0].effects.map(e=>e.id),['manual']);
  await f.request('release');assert.deepEqual(f.actors[0].effects.map(e=>e.id),['manual']);
 });
-test('Socket authority serializes simultaneous Chokes and non-GM defender movement is blocked',async()=>{
+test('Socket authority serializes simultaneous Chokes and independent defender movement is blocked',async()=>{
  const f=setup();await f.hold();registerGrapple();f.hooks.ready.forEach(fn=>fn());
  const rev=f.read().revision;for(const id of ['one','two'])f.hooks.socket({grappleType:'request',request:id,user:'a',scene:'scene',id:'g',revision:rev,action:'choke'});
  for(let n=0;n<30&&f.replies.length<2;n++)await new Promise(r=>setTimeout(r,5));
  assert.equal(f.replies.length,2);assert.equal(f.replies.filter(r=>r.error).length,1);assert.equal(f.actors[1].system.derivedStats.hp.value,24);
  assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{x:200},{},'b'),false);
- assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{x:200},{},'gm'),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{x:200},{},'gm'),false);
+ assert.equal(f.hooks.preMoveToken[0](f.tokens[1],{},{}),false);
+ assert.equal(f.hooks.preMoveToken[0](f.tokens[0],{},{}),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{elevation:3},{pneumaGrappleFollow:'g'},'gm'),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{elevation:3},{pneumaGrappleFollow:'g'},'b'),false);
  assert.equal(f.hooks.preUpdateToken[0](f.tokens[0],{x:200},{},'a'),undefined);
 });
 test('Card names are escaped and pending cards do not expose roll HTML',async()=>{
@@ -261,31 +266,31 @@ test('HUD Release, Choke and Throw execute without any roll or opposed response'
  }
 });
 
-test('Grab, Escape and Break save native main/critical dice and replay both sides only after resolution',async()=>{
+test('Grab, Escape and Break save native dice and legacy replays and replay both sides only after resolution',async()=>{
  for(const action of ['grab','escape','break']){
   const f=setup();globalThis.grappleAnimations=[];globalThis.Roll={fromJSON:JSON.parse};
   if(action!=='grab')await f.hold();
   const source=action==='escape'?f.tokens[1]:action==='break'?f.tokens[2]:f.tokens[0];
   const target=action==='grab'?f.tokens[1]:f.tokens[0];
   source.actor.system.stats.luck={value:5};game.settings={get:()=> 'selfroll'};
-  globalThis.renderTemplate=async()=>'<div class="rollcard">native Brawling</div>';
-  const {nativeAPI}=await import('../dist/scripts/native-combat.js');const {Dice}=await nativeAPI();
+  foundry.applications={handlebars:{renderTemplate:async()=>'<div class="rollcard">native Brawling</div>'}};
+  game.dice3d={async showForRoll(roll,user,_sync,whisper){grappleAnimations.push({roll,user,whisper});}};
   const item={type:'skill',name:'Brawling',system:{stat:'dex'},
-   createRoll(){return {luck:0,resultTotal:15,rollCard:'native',wasCritical:()=>true,handleRollDialog:async()=>true,
-    async roll(){this._roll={toJSON:()=>({total:10})};await Dice.handle3dDice(this._roll);this._critRoll={toJSON:()=>({total:5})};await Dice.handle3dDice(this._critRoll);}};},confirmRoll:async roll=>roll};
+   createRoll(){return {render:async()=>'<div>dice</div>',toJSON:()=>({total:15}),luck:0,resultTotal:15,rollCard:'native',wasCritical:()=>true,handleRollDialog:async()=>true,
+    async roll(){}};},confirmRoll:async roll=>roll};
   source.actor.items=[item];
   await useGrapple(source.object,target.object,action,true);
   assert.equal(grappleAnimations.length,0,'initial roll is withheld');
   const message=[...f.messages.values()].at(-1),g=message.flags[M].grapple;
-  assert.equal(g.state,'waiting');assert.deepEqual(g.attack.dice,[JSON.stringify({total:10}),JSON.stringify({total:5})]);
+  assert.equal(g.state,'waiting');assert.deepEqual(g.attack.dice,[JSON.stringify({total:15})]);
   assert.equal(g.attack.roller,'gm');assert.equal(g.rollMode,'selfroll');
   const claim=await f.request('claim',g.id);
   await f.request('respond',g.id,{claim,result:{total:11,html:'<div>Defense</div>',dice:[JSON.stringify({total:1}),JSON.stringify({total:4})]}});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(grappleAnimations.map(entry=>entry.roll.total),[10,5,1,4]);assert(grappleAnimations.every(entry=>entry.mode==='selfroll'));
+  assert.deepEqual(grappleAnimations.map(entry=>entry.roll.total),[15,1,4]);assert(grappleAnimations.every(entry=>entry.whisper?.join()==='gm'));
   assert.match(message.content,/native Brawling/);assert.match(message.content,/Defense/);
   await assert.rejects(f.request('respond',g.id,{claim,result:f.result(11)}));
-  assert.equal(grappleAnimations.length,4,'retry cannot replay a resolved exchange');
+  assert.equal(grappleAnimations.length,3,'retry cannot replay a resolved exchange');
  }
 });
 
@@ -327,7 +332,7 @@ test('initial chat render ignores the reference until the complete grapple is sa
  await f.start();assert.equal(initialRenders,1);
  const g=f.read(),message=f.messages.get(g.message);assert.ok(g.source.token);assert.ok(g.target.token);
  game.user={id:'observer',isGM:false};let renderedState;
- const html={find(){return this},attr(_key,v){renderedState=v;return this},text(){return this},empty(){return this}};
+ const html={querySelector:selector=>selector===".pneuma-grapple-card"?{dataset:{set state(value){renderedState=value;}},querySelector:()=>null}:null};
  assert.doesNotThrow(()=>renderGrapple(message,html));assert.equal(renderedState,'waiting');
  game.user=f.users.get('gm');await f.respond();assert.equal(f.read().state,'choice');
 });

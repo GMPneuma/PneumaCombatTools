@@ -8,9 +8,7 @@ Jack-In and QuickHack combine the native Interface dice and outcome into one cha
 
 Jack-In and QuickHack require wall-based line of sight from the attacker center to at least one of nine inset target points. QuickHack requires an active tracked connection. Losing sight blocks actions but never ejects the connection; restored sight permits actions again. Outside combat, Jack-In remains roll/chat-only and QuickHack is blocked because no connection is tracked. No migrations are added.
 
-Content is organized under the Item directory: `CombatTools/Quickhacks` contains all eleven native program items; the QuickHack launcher weapon is directly in `CombatTools`. Drag the launcher onto an actor to use Jack In through its attack control and QuickHack Target through its damage control. Both are blocked when the master switch is off. Reload as GM with the standalone QuickHack module disabled to initialize missing this content. Legacy folders and retained gear stay in place; cleanup is deferred until at least v0.8.0.
-
-Disable the standalone **Pneuma Quickhack** module before using Combat Tools QuickHack. If both are active, Combat Tools leaves its own QuickHack functions off and warns the GM to prevent duplicate handling. Its master switch cannot disable another module’s scripts.
+Content is organized under the Item directory: `CombatTools/Quickhacks` contains all eleven native program items; the QuickHack launcher weapon is directly in `CombatTools`. Drag the launcher onto an actor to use Jack In through its attack control and QuickHack Target through its damage control. Both are blocked when the master switch is off. Reload as GM to initialize missing content.
 
 ## GM setup
 
@@ -24,7 +22,7 @@ Disable the standalone **Pneuma Quickhack** module before using Combat Tools Qui
 | Must Buy QuickHack | A recognized corresponding gear/program item must exist in the acting character’s inventory. Names may be changed; identity uses flags. |
 | Must Be Loaded in Equipped Cyberdeck | A corresponding program owned by that character must occur in an equipped Cyberdeck’s native `system.installedItems.list`. Merely owning/equipping the program is insufficient. REZ is not required. If multiple decks are equipped, a program in any equipped deck qualifies. |
 
-The message settings form preserves all six prior options: detected NPC Jack-In audience, totals and attacker identity; NPC QuickHack audience and attacker identity; player-to-NPC Jack-In awareness audience. Configure these options directly in Combat Tools; old settings are not imported.
+The message settings form preserves all six prior options: detected NPC Jack-In audience, totals and attacker identity; NPC QuickHack audience and attacker identity; player-to-NPC Jack-In awareness audience. Configure these options directly in Combat Tools.
 
 ## Player workflow
 
@@ -40,11 +38,11 @@ An active GM is required to record combat connections, resolve Force Out resista
 
 The primary active GM creates missing world programs named `Quickhack: <name>` in `CombatTools/Quickhacks` and the launcher in `CombatTools`. Programs retain the native Booster class and one-slot size. Use CPR's native Cyberdeck installation controls.
 
-Existing items are not renamed, moved, converted, marked or otherwise repaired. Actor and scene inventories are not scanned. Old settings are not migrated. Existing development content must be edited manually when needed. No legacy cleanup or migration code is included.
+Existing items are not renamed, moved, converted, marked or otherwise repaired. Actor and scene inventories are not scanned. Existing development content must be edited manually when needed.
 
 ## Automation boundaries and compatibility
 
-The rules, catalog, detection, message routing and effect behavior were inspected in `PneumaQuickHack/scripts/src`. Damaged Ear is imported without injury damage; System Reset adds native Unconscious/Prone statuses. Overheat produces a reusable GM damage card, and Synapse Burnout provides a native damage-card action. Armor is bypassed through CPR’s brain damage workflow and critical damage is suppressed, matching the reference implementation. Movement changes, cyberware choices, chipware ejection, Puppet/Lure decisions, duration expiry and restoration remain guided/manual, as in that module. Net Action spending, Neuroport inventory requirements and Self-ICE/Passwall automation remain outside the prior implementation. RAW selects the reference rules without inventory restrictions; it does not claim complete automation of those manual requirements.
+Damaged Ear is imported without injury damage; System Reset adds native Unconscious/Prone statuses. Overheat produces a reusable GM damage card, and Synapse Burnout provides a native damage-card action. Armor is bypassed through CPR’s brain damage workflow and critical damage is suppressed. Movement changes, cyberware choices, chipware ejection, Puppet/Lure decisions, duration expiry and restoration remain guided/manual. Net Action spending, Neuroport inventory requirements and Self-ICE/Passwall automation remain outside the prior implementation. RAW selects the reference rules without inventory restrictions; it does not claim complete automation of those manual requirements.
 
 Connection loss from movement, line of sight or death is not automatically tracked. Each execution rechecks current range and token validity. Sight is checked with Foundry’s native sight-wall collision backend; this does not simulate lighting, special senses or 3D elevation.
 

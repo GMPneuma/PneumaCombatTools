@@ -1,3 +1,4 @@
+import {cprModuleURL} from "./cpr-module-url.js";
 import {nativeCriticalTable} from "./native-lookup.js";
 import type { Exchange } from "./combat-resolution.js";
 import {nativeCard, diceJSON, type NativeRoll} from "./native-combat.js";
@@ -16,7 +17,7 @@ export function criticalMethod(data: Exchange): CriticalMethod {
   return data.attackMode === "autofire" ? "Autofire" : data.category === "Unarmed" ? "Unarmed" : data.ranged ? "Ranged" : "Melee";
 }
 export function damageSixes(roll: NativeRoll): number {
-  return (roll._roll?.dice ?? []).filter(die => die.faces === 6)
+  return (roll.dice ?? []).filter(die => die.faces === 6)
     .reduce((total, die) => total + die.results.filter(result => result.result === 6 && result.active !== false && !result.discarded).length, 0);
 }
 export function criticalLocation(data: Exchange): "head" | "body" {
@@ -30,29 +31,44 @@ export interface InlineInjury { name:string; targetName:string; target?:string; 
 // Foundry expands dotted update keys. Token UUIDs must not be used as raw flag keys.
 export const injuryKey = (target:string):string => encodeURIComponent(target).replaceAll(".","%2E");
 export function injuryResult(injuries:Record<string,InlineInjury>|undefined,target:string):InlineInjury|undefined {
-  return injuries?.[injuryKey(target)] ?? injuries?.[target] ?? foundry.utils.getProperty(injuries ?? {},target) as InlineInjury|undefined;
+  return injuries?.[injuryKey(target)];
 }
-/** Keep native table probabilities, but fetch each injury once and yield during long rerolls. */
+type InjuryRow = Pick<TableResult, "documentUuid" | "name" | "description">;
+const injuryRowName = (row: InjuryRow) => row.name?.trim() || row.description?.replace(/<[^>]*>/g, "").trim();
+export async function resolveInjuryRow(row: InjuryRow, lookup: (name:string)=>Promise<Item>): Promise<Item> {
+  const name = injuryRowName(row);
+  const item = row.documentUuid ? await foundry.utils.fromUuid(row.documentUuid) as Item | null : name ? await lookup(name) : null;
+  if (!item || String(item.type) !== "criticalInjury") throw Error("The rolled injury item is unavailable.");
+  return item;
+}
+type InjuryResolver = (row: InjuryRow) => Promise<Item>;
+export async function allInjuriesOwned(table: RollTable, lookup: (name:string)=>Promise<Item>, hasInjury:(name:string)=>boolean,
+  resolve: InjuryResolver = row => resolveInjuryRow(row,lookup)) {
+  for (const row of table.results.contents) {
+    if (!hasInjury((await resolve(row)).name!)) return false;
+  }
+  return table.results.contents.length > 0;
+}
+/** Keep native probabilities, reusing resolved items from the availability check. */
 export async function drawCriticalInjury(table: RollTable, lookup: (name: string) => Promise<Item>, hasInjury: (name: string) => boolean, duplicate: unknown) {
   const items = new Map<string, Item>();
+  const resolve = async (row: InjuryRow) => {
+    const key = row.documentUuid || injuryRowName(row) || "";
+    let item = items.get(key);
+    if (!item) {
+      item = await resolveInjuryRow(row, lookup);
+      items.set(key, item);
+    }
+    return item;
+  };
+  if (duplicate === "reroll" && await allInjuriesOwned(table, lookup, hasInjury, resolve))
+    throw Error("This character already has every injury on this table.");
   for (let attempt = 0; attempt < 1000; attempt++) {
     if (attempt && attempt % 16 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
     const result = await table.draw({displayChat:false} as Parameters<RollTable["draw"]>[0]);
     if (result.results.length !== 1) throw Error("The injury table must return one injury.");
-    const name = result.results[0]!.text!;
-    let item = items.get(name);
-    if (!item) {
-      item = await lookup(name);
-      if (!item || String(item.type) !== "criticalInjury") throw Error("The rolled injury item is unavailable.");
-      items.set(name, item);
-    }
-    if (duplicate === "reroll" && hasInjury(item.name!)) {
-      if (table.results.contents.every(row => {
-        const known = items.get(row.text ?? ""); return known && hasInjury(known.name!);
-      })) throw Error("This character already has every injury on this table.");
-      continue;
-    }
-    return {result, item};
+    const item = await resolve(result.results[0]!);
+    if (duplicate !== "reroll" || !hasInjury(item.name!)) return {result, item};
   }
   throw Error("No unused injury found. Check the actor's existing injuries.");
 }
@@ -62,7 +78,7 @@ export async function rollCriticalInjury(data: Exchange, targetUuid: string, rep
   const token = await fromUuid(targetUuid) as TokenDocument | null;
   const actor = token?.actor;
   if (!actor?.isOwner) throw new Error("Only the recipient's owner or GM can apply an injury.");
-  const utilsPath = "/systems/cyberpunk-red-core/modules/utils/cpr-systemUtils.js";
+  const utilsPath = cprModuleURL("modules/utils/cpr-systemUtils.js");
   const utils = (await import(utilsPath)).default as {
     GetCompendiumDoc(pack: string, name: string): Promise<RollTable | Item>;
     GetCompendiumIdByLabel(label: string): string | null;
@@ -76,30 +92,35 @@ export async function rollCriticalInjury(data: Exchange, targetUuid: string, rep
     throw new Error("The configured compendium has no " + tableName + " table.");
   const table = native ?? await utils.GetCompendiumDoc(tablePack, tableName) as RollTable;
   const injuryPack = native ? "cyberpunk-red-core.core_critical-injuries-" + criticalLocation(data) : utils.GetCompendiumIdByLabel(tableName);
-  if (!table || !injuryPack) throw new Error("The native " + tableName + " table or injury compendium is unavailable.");
-  await game.packs!.get(injuryPack)?.getIndex();
+  if (!table) throw new Error("The configured critical injury table is unavailable.");
   const duplicate = game.settings!.get("cyberpunk-red-core", "preventDuplicateCriticalInjuries" as never);
   const hasInjury = (name:string) => actor.items.some(item => String(item.type)==="criticalInjury" && item.name===name
     && (!replacesReceipt || foundry.utils.getProperty(item,"flags.pneuma-combattools.injuryReceipt")!==replacesReceipt));
-  if (duplicate === "reroll" && table.results.contents.every(result => hasInjury(result.text ?? "")))
-    throw Error("This character already has every injury on this table.");
-  const {result, item} = await drawCriticalInjury(table, name => utils.GetCompendiumDoc(injuryPack, name) as Promise<Item>, hasInjury, duplicate);
+  const lookup = (name:string) => {
+    if (!injuryPack) throw Error("The configured injury compendium is unavailable.");
+    return utils.GetCompendiumDoc(injuryPack, name) as Promise<Item>;
+  };
+  const {result, item} = await drawCriticalInjury(table, lookup, hasInjury, duplicate);
   if (hasInjury(item.name!)) {
     if (duplicate === "warn") ui.notifications!.warn(actor.name + " already has " + item.name + ".");
   }
-  const path = "/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";
-  const {CPRTableRoll} = await import(path) as {CPRTableRoll:new(name:string,roll:Roll,template:string)=>NativeRoll & {rollCardExtraArgs:Record<string,unknown>}};
-  const roll = new CPRTableRoll(item.name!,result.roll,"systems/cyberpunk-red-core/templates/chat/cpr-critical-injury-rollcard.hbs");
+  const path = cprModuleURL("modules/rolls/cpr-rolls.js");
+  const {CPRTableRoll} = await import(path) as {CPRTableRoll:{create:(name:string,roll:Roll,template:string)=>NativeRoll & {rollCardExtraArgs:Record<string,unknown>}}};
+  const roll = CPRTableRoll.create(item.name!,result.roll,"systems/cyberpunk-red-core/templates/chat/cpr-critical-injury-rollcard.hbs");
   roll.resultTotal = result.roll.total!;
   roll.rollCardExtraArgs = {tableName:table.name,itemName:item.name,itemImg:item.img};
   const description = await TextEditor.enrichHTML(String(foundry.utils.getProperty(item,"system.description") ?? ""));
+  return {name:item.name!,targetName:actor.name!,item:item.uuid,total:result.roll.total!,html:await criticalInjuryCard(roll,item)+description,dice:diceJSON(roll)};
+}
+
+export async function criticalInjuryCard(roll: NativeRoll, item: Item): Promise<string> {
   const card = new DOMParser().parseFromString(await nativeCard(roll),"text/html");
-  for (const link of Array.from(card.querySelectorAll<HTMLElement>('[data-action="itemEdit"]'))) {
+  for (const link of Array.from(card.querySelectorAll<HTMLElement>('[data-action="displayInjury"], [data-action="itemEdit"]'))) {
     link.removeAttribute("data-action");
     link.className = "content-link";
     link.dataset.uuid = item.uuid;
   }
-  return {name:item.name!,targetName:actor.name!,item:item.uuid,total:result.roll.total!,html:card.body.innerHTML+description,dice:diceJSON(roll)};
+  return card.body.innerHTML;
 }
 
 export function criticalInjuryRow(result:InlineInjury|undefined, label:string):string {

@@ -1,3 +1,4 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.Hooks={on(){},once(){}};

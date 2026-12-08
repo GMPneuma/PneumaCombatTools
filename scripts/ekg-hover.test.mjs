@@ -23,18 +23,19 @@ try{
  const panel=page.locator('.pneuma-hover-ekg'),state=page.locator('.pneuma-hover-ekg .pneuma-eye-vitals');
  await panel.waitFor();assert.equal(await state.getAttribute('data-state'),'normal');
  assert((await panel.boundingBox()).y>=300);assert.equal(await panel.innerText(),'');
- assert.equal(await page.locator('.pneuma-hover-ekg .pneuma-eye-trace-dot').evaluate(n=>getComputedStyle(n).animationName),'pneuma-ekg');
+ const trace=page.locator('.pneuma-hover-ekg .pneuma-eye-ekg');
+ const image=()=>trace.evaluate(n=>getComputedStyle(n,'::before').backgroundImage);
+ assert.match(await image(),/normal\.png/);
  await page.evaluate(()=>setEKGPaused(true));
- const traceDot=page.locator('.pneuma-hover-ekg .pneuma-eye-trace-dot');
- assert.equal(await traceDot.evaluate(n=>getComputedStyle(n).animationPlayState),'paused');
+ assert.match(await image(),/-still\.png/);
  await page.evaluate(()=>{hooks.hoverToken.forEach(fn=>fn(target,false));hooks.hoverToken.forEach(fn=>fn(target,true));});
- assert.equal(await traceDot.evaluate(n=>getComputedStyle(n).animationPlayState),'paused','New hover traces inherit pause');
+ assert.match(await image(),/-still\.png/,'New hover traces inherit pause');
  for(const [hp,expected]of [[30,'wounded'],[15,'serious'],[5,'critical'],[0,'flatline']]){
   await page.evaluate(hp=>{target.actor.system.derivedStats.hp.value=hp;hooks.updateActor.forEach(fn=>fn(target.actor));},hp);assert.equal(await state.getAttribute('data-state'),expected);
  }
- assert.equal(await traceDot.evaluate(n=>getComputedStyle(n).animationPlayState),'paused','Health changes retain pause');
+ assert.match(await image(),/-still\.png/,'Health changes retain pause');
  await page.evaluate(()=>setEKGPaused(false));
- assert.equal(await traceDot.evaluate(n=>getComputedStyle(n).animationPlayState),'running');
+ assert.match(await image(),/flatline\.png/);
  await page.evaluate(()=>{
   const original=viewer.items.some.bind(viewer.items);window.eligibilityScans=0;
   viewer.items.some=(...args)=>{eligibilityScans++;return original(...args);};

@@ -9,8 +9,8 @@ Use **Animated Turn Indicator → Configure** in Module Settings or the token HU
 | Control/profile | Effect |
 | --- | --- |
 | Use Turn Indicator | Personal master visibility switch. |
-| Animated Turn Indicator Display | Personal Animated or Static presentation. |
-| Use Default for Everyone | Displays your default instead of token/personal custom profiles. |
+| Disable all animation of turn indicators | Keep current and next turn indicators still on this client. |
+| Override Custom indicators with default | Displays your default instead of token/personal custom profiles. |
 | Default Indicator — GM | Edits the world's fallback appearance. |
 | Default Indicator — player | Saves that player's default preference; Use GM Default removes it. |
 | My Indicator | Shared personal appearance associated with the character's owner. |
@@ -19,7 +19,7 @@ Use **Animated Turn Indicator → Configure** in Module Settings or the token HU
 
 Two tokens using the same actor can have different GM token overrides. Assigned-character ownership takes priority when choosing an owner profile; otherwise a stable eligible owner is used. Going offline does not switch the profile.
 
-Normal rendering prioritizes token override, owner's explicit My Indicator, owner's saved default, then the viewer/world fallback. The viewer's master switch and Use Default for Everyone can override their own display without editing anyone else's settings. A player's default can therefore be seen by others when that player's My Indicator inherits it.
+Normal rendering prioritizes token override, owner's explicit My Indicator, owner's saved default, then the viewer/world fallback. The viewer's master switch and Override Custom indicators with default can override their own display without editing anyone else's settings. A player's default can therefore be seen by others when that player's My Indicator inherits it.
 
 ## Appearance options
 

@@ -1,3 +1,4 @@
+import {GMRequests} from "../dist/scripts/gm-request.js";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -50,7 +51,7 @@ test('completed fire cards do not subscribe to condition refresh; sleep keeps it
 
 test('movement injury controls follow the injury, encounter and ownership',()=>{
  let controls;const actor={isOwner:true,injured:true},combat={started:true};
- const ctx=fixture('injury-mechanics',{registerConditionCardRefresh:(_scope,key)=>{controls=key;},
+ const ctx=fixture('injury-mechanics',{GMRequests, registerConditionCardRefresh:(_scope,key)=>{controls=key;},
    Hooks:{on(){},once(){}},fromUuidSync:()=>actor,hasInjury:a=>a.injured,game:{user:{isGM:false},combats:new Map([['c',combat]])},foundry:{utils:{getProperty:get}}});
  ctx.registerInjuryMechanics();
  const card={flags:{'pneuma-combattools':{brokenRibs:{actor:'Actor.a',combat:'c',epoch:'',distance:5}}}};

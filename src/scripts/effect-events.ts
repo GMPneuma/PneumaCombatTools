@@ -21,7 +21,7 @@ async function receive(event:Exposure) {
   received.add(event.id);if(received.size>200)received.delete(received.values().next().value!);
   Hooks.callAll?.("pneumaCombatToolsExposure",event.actor,event.kind);
   // One active GM owns combat writes, including reports originating on a player.
-  const gm=game.users?.filter(user=>user.active&&user.isGM).sort((a,b)=>a.id!.localeCompare(b.id!))[0];
+  const gm=game.users?.activeGM;
   const combat=(event.combatId?game.combats?.get(event.combatId):undefined) as Combat|undefined;
   if(gm?.id!==game.user?.id||!combat?.started||encounterEpoch(combat)!==event.epoch)return;
   const index=combat.turns.findIndex(member=>member.actor?.uuid===event.actor);

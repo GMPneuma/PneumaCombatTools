@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier,context,next){
  if(context.parentURL?.endsWith('/attack-menu.js') && specifier==='./combat-resolution.js') return {shortCircuit:true,url:'data:text/javascript,export const startCombatExchange=(...a)=>globalThis.exchange(...a)'};
@@ -18,7 +19,7 @@ function setup(){
  const source=token('a'),target=token('b',{uuid:'Actor.b'});
  const placeables=[source,target];
  globalThis.canvas={tokens:{placeables,controlled:[],get:id=>placeables.find(t=>t.id===id)}};
- globalThis.game={settings:{get:()=>true},user:{id:'u',targets:new Set([target])},users:[{id:'gm',active:true,isGM:true}]};
+ globalThis.game={settings:{get:()=>true},user:{id:'u',targets:new Set([target])},users:mockUsers([{id:'gm',active:true,isGM:true}])};
  globalThis.ui={notifications:{error:m=>calls.errors.push(m)}};
  globalThis.exchange=async(...a)=>calls.exchange.push(a);
  globalThis.area=async(...a)=>calls.area.push(a);
@@ -26,9 +27,9 @@ function setup(){
  installSheetAttackRouting(Sheet,{GetEventDatum:(e)=>e.rollType});
  return {calls,item,actor,source,target,token,sheet:new Sheet(),event:{rollType:'attack',itemId:'gun',ctrlKey:true}};
 }
-test('sheet routing is registered off by default',()=>{
+test('sheet routing is registered on by default',()=>{
  let config;globalThis.game={settings:{register:(m,k,c)=>{assert.equal(k,'routeSheetAttacks');config=c;}}};globalThis.Hooks={once(){}};
- registerSheetAttacks();assert.equal(config.default,false);assert.equal(config.scope,'world');
+ registerSheetAttacks();assert.equal(config.default,true);assert.equal(config.name,"Apply Combat Tools to attacks made from character sheet");assert.equal(config.scope,'world');
 });
 test('scene-device attack API requires a GM and reuses the existing exchange',async()=>{
  const f=setup(),module={};game.modules=new Map([['pneuma-combattools',module]]);game.settings.register=()=>{};globalThis.Hooks={once(){}};

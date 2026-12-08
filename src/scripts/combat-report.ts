@@ -19,7 +19,7 @@ export function buildCombatReport(summary:CombatSummarySnapshot):CombatReport {
   const injuryItems=Array.from(actor.items).filter(item=>String(item.type)==="criticalInjury");
   const injuries=injuryItems.map(item=>(item.name??"Critical injury")+(get(item,"flags.pneuma-combattools.quickFix")?" (QuickFix suppression active)":""));
   for(const status of masterStatuses.filter(status=>status.binding?.kind==="injury"&&effects(actor).some(effect=>!effect.disabled&&!effect.isSuppressed&&effect.statuses?.has(status.id)))) {
-    const present=injuryItems.some(item=>item.name===status.name||item.name===status.binding!.itemName||get(item,"flags.pneuma-combattools.statusId")===status.id||String(get(item,"_stats.compendiumSource")??get(item,"flags.core.sourceId")??"").endsWith("."+status.binding!.itemId));
+    const present=injuryItems.some(item=>item.name===status.name||item.name===status.binding!.itemName||get(item,"flags.pneuma-combattools.statusId")===status.id||String(get(item,"_stats.compendiumSource")??"").endsWith("."+status.binding!.itemId));
     if(!present)injuries.push(status.name+" (status marker; no injury item)");
   }
   return {name:actor.name??"Character",player:!!actor.hasPlayerOwner,...(actor.hasPlayerOwner?{hp,maxHP:max,wound:hp!==undefined&&max!==undefined?(conditions.includes("Dead")?"Dead":hp<1?"Mortally Wounded":hp<Math.ceil(max/2)?"Seriously Wounded":hp<max?"Lightly Wounded":"Full HP"):undefined}:{}),conditions,injuries};

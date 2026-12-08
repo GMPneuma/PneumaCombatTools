@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {barCombat,barEntries,canEndTurn,movementMode,movementBlocked,registerBarMovement} from '../dist/scripts/combat-bar-state.js';
@@ -29,7 +30,7 @@ function fixture(){
  const hooks={},configs={},warnings=[];
  globalThis.canvas={ready:true,scene,tokens:{placeables:[token]}};
  const writes=[];
- globalThis.game={user:player,users:collection([gm,player,offline]),combats:collection([combat]),settings:{get:(_m,k)=>settings[k],register:(_m,k,v)=>configs[k]=v,set:async(_m,k,v)=>{writes.push([k,v]);settings[k]=v;}}};
+ globalThis.game={user:player,users:mockUsers(collection([gm,player,offline])),combats:collection([combat]),settings:{get:(_m,k)=>settings[k],register:(_m,k,v)=>configs[k]=v,set:async(_m,k,v)=>{writes.push([k,v]);settings[k]=v;}}};
  globalThis.foundry={utils:{getProperty}};
  globalThis.Hooks={on:(h,fn)=>(hooks[h]??=[]).push(fn)};
  globalThis.ui={notifications:{warn:message=>warnings.push(message)}};
@@ -90,6 +91,29 @@ test('selected sidebar encounter cannot redirect the bar or movement of another 
  assert.equal(movementBlocked(f.token.document,{x:50},'p'),true);
  f.settings.combatBarMovement='free';assert.equal(movementBlocked(offscene,{x:50},'p'),false);
 });
+test('NET view follows only the active encounter on its linked meatspace scene',()=>{
+ const f=fixture();
+ f.scene.uuid='Scene.scene';
+ const netScene={id:'net',uuid:'Scene.net'};
+ canvas.scene=netScene;
+ const local={...f.combat,id:'local',scene:netScene};
+ game.combats.push(local);
+ const context={meatspaceSceneUuid:f.scene.uuid,combatId:f.combat.id};
+ const module={active:true,api:{getCombatContext:scene=>scene===netScene?context:undefined}};
+ game.modules=new Map([['pneuma-nettools',module]]);
+ game.combat=local;
+ assert.equal(barCombat(),f.combat);
+ assert.equal(barEntries()[0].token,undefined);
+ assert.equal(canEndTurn(barCombat()),true);
+ for (const id of [null,'deleted',local.id]) {
+  context.combatId=id;
+  assert.equal(barCombat(),undefined,'never substitutes another fight');
+ }
+ context.combatId=f.combat.id;
+ f.combat.active=false; assert.equal(barCombat(),undefined);
+ f.combat.active=true; f.combat.started=false; assert.equal(barCombat(),undefined);
+ module.active=false; assert.equal(barCombat(),local);
+});
 test('End Turn shows for the current actor owner even without Combat document update permission',()=>{
  const f=fixture();assert.equal(canEndTurn(f.combat),true);
  f.combat.canUserModify=()=>false;
@@ -115,14 +139,38 @@ test('Combat Move allows only the current token, not another token of the same a
  f.combat.combatant=undefined;assert.equal(movementBlocked(f.token.document,{x:0},'p'),true);
  f.combat.started=false;assert.equal(movementBlocked(twin,{x:0},'p'),false);
 });
-test('Default and Free-Move leave native movement unchanged; disabling bar does not lift a lock',()=>{
+test('Combat Move honors only the connected NET avatar on the body owner’s active turn', () => {
+ const f = fixture(), change = {x: 99};
+ const avatar = {...f.token.document, uuid: 'Scene.net.Token.avatar', parent: {id: 'net'}};
+ f.participant.parent = f.combat;
+ const integration = {active: true, api: {getAvatarCombatant: doc => doc === avatar ? f.participant : undefined}};
+ game.modules = new Map([['pneuma-nettools', integration]]);
+ f.settings.combatBarMovement = 'combat';
+ assert.equal(movementBlocked(avatar, change, 'p'), false);
+ assert.equal(movementBlocked({...avatar, uuid: 'Scene.net.Token.copy'}, change, 'p'), true);
+ assert.equal(movementBlocked(avatar, change, 'off'), true, 'a non-owner does not gain movement');
+ f.combat.combatant = {id: 'solo'};
+ assert.equal(movementBlocked(avatar, change, 'p'), true);
+ f.settings.combatBarMovement = 'default';
+ assert.equal(movementBlocked(avatar, change, 'p'), false);
+ f.combat.combatant = f.participant;
+ f.settings.combatBarMovement = 'none';
+ assert.equal(movementBlocked(avatar, change, 'p'), true);
+ assert.equal(movementBlocked(avatar, change, 'gm'), false);
+ f.settings.combatBarMovement = 'combat';
+ integration.active = false;
+ assert.equal(movementBlocked(avatar, change, 'p'), true);
+ assert.equal(movementBlocked(f.token.document, change, 'p'), false);
+});
+test('legacy Free-Move resolves to Default; disabling bar does not lift a lock',()=>{
  const f=fixture();f.combat.combatant=undefined;
- for(const mode of ['default','free']){f.settings.combatBarMovement=mode;assert.equal(movementBlocked(f.token.document,{x:0},'p'),false);}
+ for(const mode of ['default','free']){f.settings.combatBarMovement=mode;assert.equal(movementMode(),'default');assert.equal(movementBlocked(f.token.document,{x:0},'p'),false);}
  f.settings.combatBar=false;f.settings.combatBarMovement='none';assert.equal(movementBlocked(f.token.document,{x:0},'p'),true);
 });
 test('successful combat start applies GM default once; manual modes survive settings changes and combat end',()=>{
  const f=fixture();game.user=f.gm;registerBarMovement(()=>{});
  assert.equal(f.configs.combatBarDefaultMovement.scope,'world');assert.equal(f.configs.combatBarDefaultMovement.default,'default');
+ assert.deepEqual(Object.keys(f.configs.combatBarDefaultMovement.choices),['default','none','combat']);
  f.settings.combatBarDefaultMovement='combat';f.combat.started=false;
  const changes={round:1,turn:0},options={};f.hooks.preUpdateCombat[0](f.combat,changes,options);assert.equal(options.pneumaBarCombatStarted,true);assert.equal(f.writes.length,0,'Uncommitted start does not change movement');
  f.combat.started=true;game.user=f.player;f.hooks.updateCombat[0](f.combat,changes,options);assert.equal(f.writes.length,0,'Player client never writes world setting');
@@ -131,4 +179,6 @@ test('successful combat start applies GM default once; manual modes survive sett
  f.settings.combatBarMovement='none';assert.equal(f.hooks.preUpdateToken[0](f.token.document,{x:0},{},'p'),false);assert.match(f.warnings[0],/paused/);
  f.combat.started=false;assert.equal(movementMode(),'none');assert.equal(movementBlocked(f.token.document,{x:0},'p'),true);
  f.settings.combatBarMovement='combat';assert.equal(movementMode(),'default');
+ const restart={};f.hooks.preUpdateCombat[0](f.combat,changes,restart);f.combat.started=true;
+ f.hooks.updateCombat[0](f.combat,changes,restart);assert.deepEqual(f.writes.at(-1),['combatBarMovement','default']);
 });

@@ -36,7 +36,7 @@ export function registerEmpRefresh(report: (error: unknown) => void): void {
   };
   Hooks.once("ready", seed);
   Hooks.on("canvasReady", seed);
-  for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"])
+  for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] as const)
     Hooks.on(hook, (doc: Item | ActiveEffect) => {
       const parent = doc.parent;
       const actor = parent instanceof Actor ? parent : parent instanceof Item ? parent.parent : undefined;

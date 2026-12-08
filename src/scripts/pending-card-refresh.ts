@@ -1,3 +1,4 @@
+import {refreshChatMessage, chatMessageMounted} from "./card-structure.js";
 /** Track workflow-selected cards and batch each affected card once per frame. */
 type PendingScope = { actors: string[]; combat?: string | null };
 function exchangeScope(message: ChatMessage): PendingScope | undefined {
@@ -99,7 +100,7 @@ export class PendingCardRefresh {
         const displayed = this.displayed.get(card.message);
         if (this.controls && displayed !== undefined && displayed === this.controls(card.message, card)) continue;
         // Native updateMessage inserts missing messages. Invalidation must only refresh mounted cards.
-        if (ui.chat?.element?.find(`[data-message-id="${id}"]`).length) {
+        if (chatMessageMounted(id)) {
           globalThis.pneumaPerformance?.metric(["chat.pendingRedraw",id]);
           const result = this.update(card.message);
           if (result && typeof (result as PromiseLike<unknown>).then === "function") {
@@ -119,15 +120,15 @@ export class PendingCardRefresh {
 /** Shared actor/combat invalidation for condition-dependent card controls. */
 export function registerConditionCardRefresh(scope:(message:ChatMessage)=>PendingScope|undefined,
   controls:(message:ChatMessage,scope:PendingScope)=>string):void {
-  const index=new PendingCardRefresh(message=>ui.chat?.updateMessage(message,false),scope,controls);
+  const index=new PendingCardRefresh(message=>refreshChatMessage(message),scope,controls);
   Hooks.once("ready",()=>index.seed(game.messages));
-  for(const hook of ["createChatMessage","updateChatMessage"])Hooks.on(hook,(message:ChatMessage)=>index.remember(message));
-  Hooks.on("renderChatMessage",(message:ChatMessage)=>{index.remember(message);index.recordDisplay(message);});
+  for(const hook of ["createChatMessage","updateChatMessage"] as const)Hooks.on(hook,(message:ChatMessage)=>index.remember(message));
+  Hooks.on("renderChatMessageHTML",(message:ChatMessage)=>{index.remember(message);index.recordDisplay(message);});
   Hooks.on("deleteChatMessage",(message:ChatMessage)=>index.forget(message.id!));
   Hooks.on("updateActor",(actor:Actor)=>index.refresh(actor.uuid));
-  for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,(doc:Item|ActiveEffect)=>{
+  for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,(doc:Item|ActiveEffect)=>{
     const actor=doc.parent instanceof Actor?doc.parent:doc.parent?.parent instanceof Actor?doc.parent.parent:undefined;
     if(actor)index.refresh(actor.uuid);
   });
-  for(const hook of ["updateCombat","deleteCombat"])Hooks.on(hook,(combat:Combat)=>index.refresh(undefined,combat.id!));
+  for(const hook of ["updateCombat","deleteCombat"] as const)Hooks.on(hook,(combat:Combat)=>index.refresh(undefined,combat.id!));
 }

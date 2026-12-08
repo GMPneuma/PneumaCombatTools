@@ -6,7 +6,6 @@
 - Assign player Characters and verify ownership on the actual scene tokens.
 - Keep a GM connected for cross-owner writes, coordinated responses and turn advancement.
 - Review ranged evasion, area profiles, critical eligibility, EMP selection, QuickHack availability and movement defaults. Existing saved world settings can differ from current defaults.
-- If using integrated QuickHack, disable standalone Pneuma Quickhack.
 
 ## Start an encounter
 

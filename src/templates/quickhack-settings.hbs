@@ -1,4 +1,5 @@
-<form autocomplete="off">
+<div class="pneuma-form-content">
+  <div class="pneuma-form-body">
   <div class="form-group"><label for="qh-require-neuroport">Hide QuickHack menu without installed Neuroport</label><div class="form-fields"><input id="qh-require-neuroport" type="checkbox" name="requireNeuroport" {{checked requireNeuroport}}></div></div>
   <p class="notes">Hide the target QuickHack menu unless the target has installed Neuroport cyberware. Applies to all players and GMs.</p>
   <div class="form-group"><label>Rules mode <i class="fas fa-beer-mug-empty pneuma-homebrew-rule-icon" role="img" aria-label="Homebrew options" title="Homebrew options"></i></label><div class="form-fields"><select name="mode">{{selectOptions modes selected=mode}}</select></div></div>
@@ -10,5 +11,6 @@
   {{/each}}
   </fieldset>
   {{/each}}
+    </div>
   <footer class="sheet-footer pneuma-combat-save-footer flexrow"><button type="submit"><i class="fas fa-save"></i> {{localize 'Save'}}</button></footer>
-</form>
+</div>

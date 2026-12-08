@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'msedge',headless:true});
+import {chromium} from 'playwright';
+const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage();
  await page.route('http://sheet.test/**',async route=>{
@@ -11,7 +11,7 @@ try {
  });
  await page.goto('http://sheet.test/');
  const result=await page.evaluate(async()=>{
-   window.FormApplication=class {};
+   window.foundry={applications:{api:{ApplicationV2:class {},HandlebarsApplicationMixin:Base=>Base}}};
    let hook;window.Hooks={on:(_name,fn)=>{hook=fn;}};
    let enabled=true;
    window.game={system:{id:'cyberpunk-red-core'},settings:{get:()=>enabled},modules:new Map()};
@@ -21,7 +21,7 @@ try {
    root.innerHTML='<div class="weapon-grid" data-item-id="launcher"><a data-roll-type="attack"><i></i></a><a data-roll-type="damage"><i></i></a></div>';
    const actor={uuid:'Actor.a',items:new Map([['launcher',{type:'weapon',flags:{'pneuma-combattools':{action:'quickhack'}}}]])};
    let native=0;root.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>native++));
-   hook({actor},{0:root});root.querySelector('[data-roll-type="attack"] i').click();root.querySelector('[data-roll-type="damage"]').click();
+   hook({actor},root);hook({actor},root);root.querySelector('[data-roll-type="attack"] i').click();root.querySelector('[data-roll-type="damage"]').click();
    enabled=false;root.querySelector('a').click();
    return {actions,native};
  });

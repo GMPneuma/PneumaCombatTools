@@ -14,4 +14,4 @@ Implementation: [self-cth.ts](../src/scripts/self-cth.ts), [main.ts](../src/scri
 
 Self Close Combat and thrown menus use compact 240px absolute flyouts beside the icon column, sharing target attack-menu button styling. Opening a menu does not move the HUD controls; action labels stay on one line and disabled actions retain muted readable text.
 
-Self-CTH Close Combat and Thrown Weapons & Grenades flyouts now use the shared `.combat-heading` and list rows, with grapple icons, item artwork and the native improvised-weapon icon. Enabled CTH menu buttons share hover/focus background and inset outline tokens (`--pneuma-menu-hover-background`, `--pneuma-menu-hover-outline`) without changing layout; disabled actions remain dim. Existing action selectors are unchanged.
+V13 self and medical flyouts use flat action rows with hover and keyboard focus cues. Visual Tools can override the shared menu surface with `--pneuma-hud-menu-background`, `--pneuma-hud-menu-color`, `--pneuma-hud-menu-border-color` and `--pneuma-hud-menu-radius` on `#token-hud .pneuma-combat-menu`.

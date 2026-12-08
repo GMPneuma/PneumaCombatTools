@@ -1,9 +1,13 @@
 import {registerNativeWrapper} from "./native-wrappers.js";
-import {registerSelfOperationCapture,selfOperationUser,selfUserFromContent} from "./self-chat-operation.js";
+import {registerSelfOperationCapture,selfUserFromContent} from "./self-chat-operation.js";
 
 const MODULE="pneuma-combattools";
 const pressed=new Set<string>();
 export const selfChatHeld=():boolean=>pressed.size>0;
+function isPrivateAreaMessage(row:object):boolean {
+  const state=(row as {flags?:Record<string,{aoePrivate?:{source?:string};aoePrivateRequest?:unknown}>}).flags?.[MODULE];
+  return !!(state?.aoePrivate?.source || state?.aoePrivateRequest);
+}
 
 function display():void {
   document.getElementById("pneuma-self-chat-held")?.remove();
@@ -50,12 +54,14 @@ export function registerSelfChatKey():void {
     window.addEventListener("keyup",event=>{if(pressed.delete(event.code))display();},true);
     window.addEventListener("blur",clear);
     document.addEventListener("visibilitychange",()=>{if(document.hidden)clear();});
-    registerNativeWrapper(game.settings!,"get",function(wrapped,namespace:string,key:string){
-      return selfChatHeld()&&namespace==="core"&&key==="rollMode"?"selfroll":wrapped(namespace,key);
+    registerNativeWrapper(game.settings!,"get",function(wrapped,namespace:string,key:string,options?:{document?:boolean}){
+      if (!options?.document && selfChatHeld() && namespace === "core" && key === "rollMode") return "selfroll";
+      return wrapped(namespace, key, options);
     },"MIXED");
     registerNativeWrapper(CONFIG.ChatMessage.documentClass,"createDocuments",function(wrapped,rows:object[]=[],options:object={}){
       const heldUser=selfChatHeld()?game.user?.id:undefined;
       const captured=rows.map(row=>{
+        if(isPrivateAreaMessage(row))return row;
         const user=selfUserFromContent((row as {content?:unknown}).content)??heldUser;
         if(!user)return row;
         const copy=foundry.utils.deepClone(row) as Record<string,unknown>;
@@ -65,22 +71,16 @@ export function registerSelfChatKey():void {
         return copy;
       });
       // Explicit audiences survive native creation even if ALT was released.
-      return wrapped(captured,heldUser?{...options,rollMode:"selfroll"}:options);
+      return wrapped(captured,heldUser&&!rows.some(isPrivateAreaMessage)?{...options,rollMode:"selfroll"}:options);
     },"WRAPPER");
-    Hooks.on("preCreateChatMessage",(message:ChatMessage,_data:unknown,_options:unknown,userId:string)=>{
+    Hooks.on("preCreateChatMessage",(message:ChatMessage,data:unknown,_options:unknown,userId:string)=>{
+      if(isPrivateAreaMessage(message)) {
+        const addressed=data as {whisper?:string[];blind?:boolean}|null;
+        if(addressed?.whisper?.length)message.updateSource({whisper:addressed.whisper,blind:!!addressed.blind});
+        return;
+      }
       const recipient=selfUserFromContent(message.content)??(selfChatHeld()&&userId===game.user?.id?userId:undefined);
       if(recipient)message.updateSource({whisper:[recipient],blind:false});
     });
-    const installed=new WeakSet<object>();
-    const installDice=()=>{
-      const dice=(game as unknown as {dice3d?:object}).dice3d;
-      if(!dice||installed.has(dice))return;
-      registerNativeWrapper(dice,"showForRoll",function(wrapped,roll:unknown,user:User|undefined,synchronize:unknown,whisper:unknown,blind:unknown,...rest:unknown[]){
-        const recipient=selfOperationUser(roll)??(selfChatHeld()&&user?.id===game.user?.id?game.user?.id:undefined);
-        return recipient?wrapped(roll,user,false,[recipient],false,...rest):wrapped(roll,user,synchronize,whisper,blind,...rest);
-      },"WRAPPER");
-      installed.add(dice);
-    };
-    installDice();Hooks.on("diceSoNiceReady",installDice);
   });
 }

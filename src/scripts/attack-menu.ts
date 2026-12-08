@@ -18,8 +18,7 @@ export function canShowQuickhack(items: MenuWeapon[]) {
   return !!findNativeItem(items,"Netrunner");
 }
 export function attackEntries(items: MenuWeapon[]) {
-  const weapons=availableWeapons(items).filter(item => !isQuickhackLauncher(item)
-    && item.name?.trim().toLowerCase() !== "quickhack")
+  const weapons=availableWeapons(items).filter(item => !isQuickhackLauncher(item))
     .filter(item => item.system.weaponType !== "thrownWeapon")
     ;
   const nameKey=(item:MenuWeapon)=>(item.name??"").trim().toLowerCase();
@@ -58,10 +57,10 @@ export function grenadeEntries(items: MenuWeapon[]) {
 
 const rolling = new Set<string>();
 export async function attackFromHUD(attacker: Token, target: Token, itemId: string, mode: AttackMode,
-  event: JQuery.ClickEvent, count=1) {
+  event: Pick<MouseEvent, "type" | "shiftKey" | "ctrlKey" | "metaKey">, count=1) {
   const actor = attacker.actor;
   if (!actor?.isOwner || ["container", "blackIce", "demon"].includes(String(actor.type)) || !target.isVisible || !target.actor || ["container", "blackIce", "demon"].includes(String(target.actor.type))
-    || canvas.tokens?.get(attacker.id) !== attacker || canvas.tokens.get(target.id) !== target
+    || canvas!.tokens?.get(attacker.id) !== attacker || canvas!.tokens.get(target.id) !== target
     || !attacker.can(game.user!, "control")) return;
   const items = Array.from(actor.items) as unknown as MenuWeapon[];
   const item = [...attackEntries(items), ...thrownEntries(items).map(row => ({...row, autofire:false, deferred:false})),
@@ -84,7 +83,7 @@ export async function attackFromHUD(attacker: Token, target: Token, itemId: stri
     // Recheck state after the first native workflow; it may consume ammo or change tokens.
     if(shot){
       const current=Array.from(actor.items).find(entry=>entry.id===itemId) as unknown as MenuWeapon|undefined;
-      if(!actor.isOwner||!target.isVisible||!target.actor||canvas.tokens?.get(attacker.id)!==attacker||canvas.tokens.get(target.id)!==target||!attacker.can(game.user!,"control")
+      if(!actor.isOwner||!target.isVisible||!target.actor||canvas!.tokens?.get(attacker.id)!==attacker||canvas!.tokens.get(target.id)!==target||!attacker.can(game.user!,"control")
         ||!current||Number(current.system.rof)!==2||!attackEntries(Array.from(actor.items) as unknown as MenuWeapon[]).some(entry=>entry.id===itemId)||ammoBlocks(current,mode))return;
       if(grappleWeaponBlocked(actor,current))throw Error("Grappled characters cannot use weapons requiring two hands.");
     }

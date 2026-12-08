@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {masterStatuses} from '../dist/scripts/status-catalog.js';
@@ -7,12 +9,12 @@ const get=(object,path)=>path.split('.').reduce((value,key)=>value?.[key],object
 function fixture(){
  const hooks={},gm={id:'gm',isGM:true,active:true};
  globalThis.Hooks={on:(name,fn)=>(hooks[name]??=[]).push(fn),once:(name,fn)=>(hooks[name]??=[]).push(fn)};
- globalThis.foundry={utils:{getProperty:get}};
+ globalThis.foundry=mockFoundry({utils:{getProperty:get}});
  const player={uuid:'Actor.player',name:'Player <one>',hasPlayerOwner:true,items:[],effects:[]};
  const npc={uuid:'Actor.npc',name:'Guard',hasPlayerOwner:false,items:[],effects:[]};
  const old={uuid:'Actor.player.Item.old',name:'Old injury',type:'criticalInjury',parent:player};player.items.push(old);
  const combat={id:'combat',name:'Encounter',started:false,round:0,flags:{},combatants:[{actor:player,name:player.name,isDefeated:false},{actor:npc,name:npc.name,isDefeated:true}],async update(changes){for(const [path,value]of Object.entries(changes)){const parts=path.split('.');let object=this;for(const key of parts.slice(0,-1))object=object[key]??={};object[parts.at(-1)]=value;}}};
- globalThis.game={user:gm,users:[gm],combats:Object.assign([combat],{get:id=>id===combat.id?combat:undefined}),actors:[player,npc],scenes:[]};
+ globalThis.game={user:gm,users:mockUsers([gm]),combats:Object.assign([combat],{get:id=>id===combat.id?combat:undefined}),actors:[player,npc],scenes:[]};
  globalThis.ui={notifications:{error:error=>{throw Error(error)}}};
  const fire=(name,...args)=>{for(const fn of hooks[name]??[])fn(...args);};registerCombatSummary();
  const start=async()=>{const changes={round:1};fire('preUpdateCombat',combat,changes);await combat.update(changes);combat.started=true;fire('updateCombat',combat);await waitCombatSummary();};
@@ -52,9 +54,9 @@ test('public review removes only the cleanup control on player clients',async()=
  globalThis.FormApplication=class{};const {registerStatusCleanup}=await import('../dist/scripts/status-cleanup.js');
  game.settings={registerMenu(){}};registerStatusCleanup();
  const message={flags:{'pneuma-combattools':{statusCleanup:{combat:f.combat.id,actors:[f.player.uuid]}}}};
- let removed=false;const html={0:{querySelectorAll:()=>[]},find:()=>({remove:()=>{removed=true;}})};
- game.user={id:'player',isGM:false};f.fire('renderChatMessage',message,html);assert.equal(removed,true);
- game.user={id:'gm',isGM:true};removed=false;f.fire('renderChatMessage',message,html);assert.equal(removed,false,'GM keeps the cleanup control');
+ let removed=false;const html={querySelectorAll:()=>[{remove:()=>{removed=true;},addEventListener(){}}]};
+ game.user={id:'player',isGM:false};f.fire('renderChatMessageHTML',message,html);assert.equal(removed,true);
+ game.user={id:'gm',isGM:true};removed=false;f.fire('renderChatMessageHTML',message,html);assert.equal(removed,false,'GM keeps the cleanup control');
 });
 
 test('snapshot excludes cyberware, includes current injuries and stabilization, saves player HP only, and Markdown stays frozen',async()=>{
@@ -80,8 +82,8 @@ test('public Copy Discord Markdown uses persisted report data and survives repea
  let handler,copied;const copy={addEventListener:(_name,fn)=>{handler=fn;},removeEventListener:()=>{}};
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async value=>{copied=value;}}}});
  ui.notifications.info=()=>{};game.user={id:'player',isGM:false};
- const html={0:{querySelectorAll:selector=>selector==='[data-copy-combat-summary]'?[copy]:[]},find:()=>({remove(){}})};
- f.fire('renderChatMessage',message,html);f.fire('renderChatMessage',message,html);await handler({});
+ const html={querySelectorAll:selector=>selector==='[data-copy-combat-summary]'?[copy]:[]};
+ f.fire('renderChatMessageHTML',message,html);f.fire('renderChatMessageHTML',message,html);await handler({});
  assert.equal(copied,combatReportMarkdown(report));
 });
 

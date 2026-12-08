@@ -22,9 +22,12 @@ export async function prepareBowAttack(actor:Actor,item:RollItem):Promise<boolea
   if(!ammo.length){ui.notifications!.warn("No compatible arrows remain in this character’s inventory.");return false;}
   const previous=bow.getInstalledItems("ammo")[0];
   const remembered=ammo.some(i=>i.id===previous?.id)?previous?.id:undefined;
-  const selected=await new Promise<string|null>(resolve=>{
-    new Dialog({title:"Load Bow",content:'<p>Choose ammunition for '+escape(bow.name)+'. Loading is retained if the attack roll is canceled.</p><div class="form-group"><label for="pneuma-bow-ammo">Ammunition</label><select id="pneuma-bow-ammo" name="ammo"><option value=""'+(!remembered?' selected':'')+'>Choose ammunition</option>'+ammo.map(i=>'<option value="'+escape(i.id)+'"'+(i.id===remembered?' selected':'')+'>'+escape(i.name)+' (×'+Number(value(i,"amount"))+')</option>').join('')+'</select></div>',buttons:{load:{label:"Load & Continue",callback:html=>resolve((html as JQuery).find<HTMLSelectElement>('[name="ammo"]').val() as string||null)},cancel:{label:"Cancel",callback:()=>resolve(null)}},default:"load",close:()=>resolve(null)}).render(true);
+  const selection=await foundry.applications.api.DialogV2.input({
+    window:{title:"Load Bow"}, classes:["pneuma-combat-dialog"], rejectClose:false,
+    content:'<p>Choose ammunition for '+escape(bow.name)+'. Loading is retained if the attack roll is canceled.</p><div class="form-group"><label for="pneuma-bow-ammo">Ammunition</label><select id="pneuma-bow-ammo" name="ammo"><option value=""'+(!remembered?' selected':'')+'>Choose ammunition</option>'+ammo.map(i=>'<option value="'+escape(i.id)+'"'+(i.id===remembered?' selected':'')+'>'+escape(i.name)+' (×'+Number(value(i,"amount"))+')</option>').join('')+'</select></div>',
+    ok:{label:"Load & Continue"}, buttons:[{action:"cancel",label:"Cancel",callback:()=>null}],
   });
+  const selected=selection?.ammo;
   if(!selected)return false;
   if(actor.items.get(item.id!)!==item)throw Error("The bow is no longer in this character’s inventory.");
   // Another action may have loaded the bow while this dialog was open. Do not replace its arrow.

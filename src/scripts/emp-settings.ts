@@ -1,13 +1,11 @@
-import {markHomebrew} from "./homebrew-badge.js";
+import {CombatForm} from "./combat-form.js";
 import {empBehavior,normalizeEmpBehavior} from "./emp-behavior.js";
 const MODULE="pneuma-combattools";
-export class EmpSettingsForm extends FormApplication {
+export class EmpSettingsForm extends CombatForm {
   constructor(){super({});}
-  static override get defaultOptions(){return foundry.utils.mergeObject(super.defaultOptions,{
-    title:"EMP Effect behavior",id:"pneuma-emp-settings",width:530,height:"auto",resizable:false,
-    template:"modules/pneuma-combattools/templates/emp-settings.hbs",closeOnSubmit:true,
-  }) as typeof FormApplication.defaultOptions;}
-  override getData(){
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-emp-settings", window: { title: "EMP Effect behavior", resizable: false }, position: { width: 530, height: "auto" }, form: { closeOnSubmit: true } }; }
+  static override PARTS = { content: { template: "modules/pneuma-combattools/templates/emp-settings.hbs", scrollable: [".pneuma-form-body"] } };
+  protected override async _prepareContext(){
     const values=empBehavior();
     const immunity=String(game.settings!.get(MODULE,"empImmunity")??"");
     return {...values,frameConfigured:values.frameNoMove||values.frameReduceMove||values.frameActionPenalty,protectionConfigured:values.hardened!=="exclude"||!!immunity.trim(),foundationWeights:{equal:"Standard Weight","foundation-more":"2× Weight","foundation-less":"½ Weight"},hardenedMethods:{exclude:"Exclude from selection",consume:"Include; use pick with no effect"},profiles:(["gm","player"] as const).map(side=>({
@@ -15,13 +13,8 @@ export class EmpSettingsForm extends FormApplication {
       methods:side==="gm"?{manual:"GM chooses",random:"Random"}:{manual:"Choose from all items",shortlist:"Choose from shortlist",random:"Random"},
     })),immunity};
   }
-  override activateListeners(html:JQuery){
-    super.activateListeners(html);
-    const root=html[0];if(!root)return;
-    const biowareLabel=root.querySelector<HTMLElement>("[data-bioware-label]");
-    if(biowareLabel)markHomebrew(biowareLabel);
-    const frameLabel=root.querySelector<HTMLElement>("[data-frame-label]");
-    if(frameLabel)markHomebrew(frameLabel);
+  protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
     const update=()=>{
       const checked=(name:string)=>!!root.querySelector<HTMLInputElement>(`[name="${name}"]`)?.checked;
       for(const [selector,visible] of [["[data-frame-movement]",!checked("frameNoMove")],["[data-frame-reduction]",checked("frameReduceMove")],["[data-frame-penalty]",checked("frameActionPenalty")]] as const){
@@ -37,7 +30,7 @@ export class EmpSettingsForm extends FormApplication {
     };
     root.addEventListener("change",update);update();
   }
-  protected override async _updateObject(_event:Event,data:Record<string,unknown>){
+  protected override async saveForm(_event:Event,data:Record<string,unknown>){
     if(!game.user?.isGM)throw Error("Only the GM can configure EMP behavior.");
     const expanded=foundry.utils.expandObject(data);
     await game.settings!.set(MODULE,"empBehavior",normalizeEmpBehavior(expanded));
@@ -45,9 +38,9 @@ export class EmpSettingsForm extends FormApplication {
   }
 }
 export function registerEmpSettings(){
-  game.settings!.register(MODULE,"empBehavior",{scope:"world",config:false,
-    // @ts-expect-error Foundry v12 supports ObjectField settings; pinned typings omit it.
-    type:new foundry.data.fields.ObjectField(),default:normalizeEmpBehavior({})});
+  const empBehaviorField = new foundry.data.fields.ObjectField();
+  game.settings!.register<typeof empBehaviorField, typeof MODULE, "empBehavior">(MODULE,"empBehavior",{scope:"world",config:false,
+    type:empBehaviorField,default:{...normalizeEmpBehavior({})}});
   game.settings!.registerMenu(MODULE,"empBehaviorMenu",{name:"EMP Effect behavior",label:"Configure",
     hint:"GM and player selection methods, random weighting, and limited player shortlists.",
     icon:"fas fa-beer-mug-empty pneuma-homebrew-rule-icon",type:EmpSettingsForm,restricted:true});

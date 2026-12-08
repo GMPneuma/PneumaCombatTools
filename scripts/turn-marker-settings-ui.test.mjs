@@ -21,8 +21,8 @@ try{
  await page.evaluate(async template=>{window.template=template;window.editor=new Editor();window.show=async()=>{document.querySelector('#pneuma-turn-marker-settings').innerHTML=Handlebars.compile(template)(await editor.getData());editor.activateListeners([document.querySelector('#pneuma-turn-marker-settings form')]);};await show();},await readFile('dist/templates/turn-marker-settings.hbs','utf8'));
  assert.equal(await page.locator('[data-indicator-mode]').allTextContents().then(a=>a.join(',')),'Default Indicator,My Indicator');
  assert.equal(await page.locator('[data-use-default]').isChecked(),true);
- for(const key of ['turnMarkerEnabled','turnMarkerForceDefault','turnMarkerDisplay'])assert.equal(await page.locator(`[name$="${key}"]`).count(),0);
- assert.deepEqual(await page.evaluate(()=>[...configs].filter(([,c])=>c.config).map(([k])=>k.split('.').at(-1))),['turnMarkerEnabled','turnMarkerForceDefault','turnMarkerDisplay']);
+ for(const key of ['turnMarkerEnabled','turnMarkerForceDefault','turnMarkerDisableAnimation'])assert.equal(await page.locator(`[name$="${key}"]`).count(),0);
+ assert.deepEqual(await page.evaluate(()=>[...configs].filter(([,c])=>c.config).map(([k])=>k.split('.').at(-1))),['turnMarkerEnabled','turnMarkerForceDefault','turnMarkerDisableAnimation']);
  assert.equal(await page.locator('[data-use-default]').isChecked(),true);
  await page.locator('[data-indicator-mode="default"]').click();await page.waitForFunction(()=>editor.mode==='default');await page.evaluate(()=>renderPending);
  assert.equal(await page.locator('[name$="turnMarkerStyle"]').isDisabled(),false);

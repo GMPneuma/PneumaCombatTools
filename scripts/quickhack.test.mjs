@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 globalThis.Hooks ??= {once(){},on(){}};
@@ -9,7 +11,7 @@ registerHooks({resolve(specifier,context,next){
  return next(specifier,context);
 }});
 globalThis.FormApplication = class {};
-const { availableQuickhacks, MODULE, LEGACY_MODULE } = await import("../dist/scripts/quickhack/availability.js");
+const { availableQuickhacks, MODULE } = await import("../dist/scripts/quickhack/availability.js");
 const { QUICKHACKS } = await import("../dist/scripts/quickhack/catalog.js");
 const { initializeQuickhackContent } = await import("../dist/scripts/quickhack/content.js");
 const { connectionFor, activeConnection, establishConnection, ejectConnection, resultConnectionValid, jackOut, registerConnections } = await import("../dist/scripts/quickhack/connections.js");
@@ -23,7 +25,7 @@ const { isQuickhackSuccessful, isNetrunnerEjected, isTargetAware } = await impor
 const get = (obj, path) => path.split('.').reduce((value, key) => value?.[key], obj);
 function put(obj,path,value) { const parts=path.split('.'); const last=parts.pop(); for(const key of parts) obj=obj[key]??={}; obj[last]=value; }
 const collection = rows => Object.assign(rows,{get(id){return this.find(row=>row.id===id);}});
-const hack = (id="h",extra={}) => ({id,uuid:`Item.${id}`,type:"gear",name:"Renamed",system:{},flags:{[LEGACY_MODULE]:{quickhackId:"overheat"}},...extra});
+const hack = (id="h",extra={}) => ({id,uuid:`Item.${id}`,type:"gear",name:"Renamed",system:{},flags:{[MODULE]:{quickhackId:"overheat"}},...extra});
 function contentDocuments() {
  let serial=0;
  globalThis.Folder={create:async data=>{
@@ -57,10 +59,10 @@ function fixture({combat=true,mode="raw"}={}) {
   create(origin,options){assert.deepEqual(options,{type:"sight",useThreshold:true});return {contains:(x,y)=>!this.testCollision(origin,{x,y},{type:"sight",mode:"any"})};},
   applyThresholdAttenuation:polygon=>polygon}}}};
  const state={enabled:true,mode,rolls:0,total:1,onDialog:()=>{},writes:0,routing:{},messageUpdates:[]};
- globalThis.foundry={utils:{getProperty:get,randomID:()=>String(++serial),mergeObject:(a,b)=>({...a,...b})}};
+ globalThis.foundry=mockFoundry({utils:{getProperty:get,randomID:()=>String(++serial),mergeObject:(a,b)=>({...a,...b})}});
  globalThis.ui={notifications:{warn:t=>notices.push(t),error:t=>notices.push(t),info:t=>notices.push(t)}};
  const gm={id:"gm",isGM:true,active:true};
- globalThis.game={system:{id:"cyberpunk-red-core"},user:gm,users:collection([gm]),modules:new Map(),time:{worldTime:0},
+ globalThis.game={system:{id:"cyberpunk-red-core"},user:gm,users:mockUsers(collection([gm])),modules:new Map(),time:{worldTime:0},
  settings:{get:(_scope,key)=>key==="quickhackEnabled"?state.enabled:key==="quickhackMode"?state.mode:key==="quickhackRouting"?state.routing:false},
  i18n:{format:(key,data)=>key+JSON.stringify(data??{}),localize:key=>key},messages:collection(cards),items:collection([]),actors:collection([]),scenes:[],folders:collection([])};
  globalThis.fromUuid=async uuid=>docs.get(uuid)??null;
@@ -70,7 +72,7 @@ function fixture({combat=true,mode="raw"}={}) {
    const message={...data,id:`message${++serial}`,timestamp:serial,author:gm,async update(changes,options){state.messageUpdates.push({changes,options});for(const [key,value] of Object.entries(changes))put(this,key,value);}};
    cards.push(message);return message;
  }};
- const role={id:"role",type:"role",name:"Netrunner",system:{rank:4},createRoll(){return {rollTitle:"",rollCard:"native",resultTotal:state.total,async handleRollDialog(){await state.onDialog();return true;},async roll(){state.rolls++;},wasCritical:()=>false};},async confirmRoll(roll){return roll;}};
+ const role={id:"role",type:"role",name:"Netrunner",system:{rank:4},createRoll(){return {render:async()=>"<div>dice</div>",toJSON:()=>({total:state.total}),rollTitle:"",rollCard:"native",resultTotal:state.total,async handleRollDialog(){await state.onDialog();return true;},async roll(){state.rolls++;},wasCritical:()=>false};},async confirmRoll(roll){return roll;}};
  const source={id:"source",uuid:"Actor.source",name:"Source",hasPlayerOwner:true,items:collection([role]),flags:{},testUserPermission:()=>true};
  const target={id:"target",uuid:"Actor.target",name:"Target",hasPlayerOwner:true,items:collection([]),system:{stats:{will:{value:5}}},flags:{},testUserPermission:()=>true};
  const token=(id,actor)=>({id,name:id,actor,isVisible:true,w:100,h:100,center:{x:0,y:0},document:{id,parent:{id:"scene"},uuid:`Scene.scene.Token.${id}`}});
@@ -183,7 +185,7 @@ test("ending/starting combat during untracked Jack-In cannot redirect it into an
 });
 
 
-test("initialization leaves existing world, actor and legacy documents unchanged",async()=>{
+test("initialization leaves existing world and actor documents unchanged",async()=>{
  const f=fixture();contentDocuments();
  const old=await Folder.create({name:"Old folder",type:"Item"});
  const program=await Item.create({type:"program",name:"Custom name",folder:old.id,system:{class:"booster"},flags:{[MODULE]:{quickhackId:"overheat"}}});
@@ -399,6 +401,8 @@ test('detection HUD notice reaches only the target owner and announces a connect
  const before=listHUDMessages().length;announceDetection(message);assert.equal(listHUDMessages().length,before,'GM gets no personal detection notice');
  game.user={id:'player',isGM:false};f.target.isOwner=false;announceDetection(message);assert.equal(listHUDMessages().length,before);
  f.target.isOwner=true;announceDetection(message);const notice=listHUDMessages().at(-1);assert.equal(notice.text,'NETRUNNER DETECTED — NEURAL LINK COMPROMISED');assert(!notice.text.includes(f.source.name));
+ game.messages={[Symbol.iterator](){assert.fail('Repeated detection scanned history');}};
+ Object.defineProperty(canvas.tokens,'placeables',{get(){assert.fail('Duplicate detection looked up the target');},configurable:true});
  announceDetection(message);assert.equal(listHUDMessages().length,before+1);
  const {dismissHUDMessage}=await import('../dist/scripts/hud-messages.js');dismissHUDMessage(notice.source,notice.id);
 });
@@ -472,26 +476,7 @@ test('QuickHack LUCK cancellation spends nothing; over-pool bonuses roll and con
  f.role.createRoll=()=>({...create(),luck:3});await executeQuickhack(f.a,f.b,'jack-in');assert.equal(f.state.rolls,1);assert.equal(f.source.system.stats.luck.value,0);assert.equal(updates.length,1);
 });
 
-test('legacy QuickHack image paths are corrected in menus and stored items without changing custom artwork',async()=>{
- const f=fixture();contentDocuments();
- const {repairQuickhackAssetPaths}=await import('../dist/scripts/quickhack/content.js');
- const {quickhackAssetPath}=await import('../dist/scripts/quickhack/asset-paths.js');
+test('every built-in QuickHack has packaged artwork',async()=>{
  const {stat}=await import('node:fs/promises');
- for(const hack of QUICKHACKS){
-  const url=quickhackAssetPath('modules/pneuma-quickhack/icons/quickhacks/'+hack.id+'-gray.png');
-  assert.equal(url,'modules/pneuma-combattools/styles/quickhacks/'+hack.id+'-gray.png');
-  assert.ok((await stat('dist/'+url.split('/').slice(2).join('/'))).isFile());
- }
- const world=await Item.create({...hack('world'),img:'modules/pneuma-quickhack/icons/quickhacks/overheat-gray.png'});
- const owned=hack('owned',{img:'modules/pneuma-quickhack/icons/quickhacks/overheat-gray.png'});
- let writes=0;owned.update=async data=>{writes++;Object.assign(owned,data);};f.source.items.push(owned);game.actors.push(f.source);
- const custom=await Item.create({...hack('custom'),img:'custom/art.png'});
- const launcher=await Item.create({type:'weapon',img:'modules/pneuma-quickhack/icons/quickhack-gray.png',system:{},flags:{[LEGACY_MODULE]:{action:'quickhack'}}});
- const tokenItem={img:'modules/pneuma-quickhack/icons/quickhacks/lure-gray.png',update:async function(data){Object.assign(this,data);}};
- game.scenes.push({tokens:[{actorLink:false,actor:{items:[tokenItem]}}]});
- assert.equal(actorQuickhacks(f.source).find(h=>h.id==='overheat').img,'modules/pneuma-combattools/styles/quickhacks/overheat-gray.png');
- await repairQuickhackAssetPaths();await repairQuickhackAssetPaths();
- assert.equal(writes,1,'Repair is idempotent');assert.equal(owned.img,world.img);
- assert.equal(custom.img,'custom/art.png');assert.equal(launcher.img,'modules/pneuma-combattools/styles/quickhack-gray.png');
- assert.equal(tokenItem.img,'modules/pneuma-combattools/styles/quickhacks/lure-gray.png');
+ for(const hack of QUICKHACKS) assert.ok((await stat('dist/styles/quickhacks/'+hack.id+'-gray.png')).isFile());
 });

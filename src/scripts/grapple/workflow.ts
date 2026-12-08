@@ -1,3 +1,5 @@
+import {createSerialQueue} from "../serial-queue.js";
+import {confirmCombatDialog} from "../combat-dialog.js";
 import {findNativeItem} from "../native-lookup.js";
 import {withActorMutation} from "../actor-mutation.js";
 import { primaryGM as gm, escapeHTML } from "../shared.js";
@@ -5,7 +7,7 @@ import {tokenEncounter,encounterRef,resolveEncounter,requireParticipants,type En
 import {updateTouchesPath} from "../update-path.js";
 import { requireCombatSocket } from "../socket-health.js";
 import {GMRequests} from "../gm-request.js";
-import { rollOutcomeClass, styleOpposedRolls } from "../card-structure.js";
+import {refreshChatMessage,  rollOutcomeClass } from "../card-structure.js";
 import { nativeCard, rollHidden, diceJSON, showSavedDice, messageDiceAudience, spendBonusLuck, type RollItem } from "../native-combat.js";
 import { masterStatuses } from "../status-catalog.js";
 import { chokeDamage, nextChoke, visibleChoke, winsGrab } from "./rules.js";
@@ -23,10 +25,7 @@ export interface GrappleRequest {
 interface Reply { grappleType: "reply"; request: string; user: string; gm: string; error?: string; claim?: string }
 const requests=new GMRequests<string|undefined>();
 const claims = new Map<string, { user: string; id: string; expires: number }>();
-let queue: Promise<unknown> = Promise.resolve();
-function serialized<T>(operation: () => Promise<T>): Promise<T> {
-  const next = queue.catch(() => {}).then(operation); queue = next; return next;
-}
+const serialized = createSerialQueue();
 function sceneFor(id: string): Scene {
   const scene = game.scenes?.get(id) as Scene | undefined; if (!scene) throw new Error("Grapple scene no longer exists."); return scene;
 }
@@ -316,7 +315,7 @@ export async function useGrapple(source: Token, target: Token, action: string, s
       const opponent = action === "escape" && own ? tokenFor(scene,own.source.token) : target.document;
       validatePair(scene,source.document,opponent);
       const encounter=encounterRef(tokenEncounter(scene.id,[source.document.uuid,opponent.uuid]),scene.id,[source.document.uuid,opponent.uuid]);
-      if (!skipDialog && !await Dialog.confirm({title:action === "grab" ? "Grab" : action === "escape" ? "Escape" : "Break Grapple",content:action === "grab" ? "<p>This costs an Action. Confirm you have a free hand to attempt this Grab.</p>" : "<p>This costs an Action. Attempt to break the grapple?</p>"})) return;
+      if (!skipDialog && !await confirmCombatDialog(action === "grab" ? "Grab" : action === "escape" ? "Escape" : "Break Grapple",action === "grab" ? "<p>This costs an Action. Confirm you have a free hand to attempt this Grab.</p>" : "<p>This costs an Action. Attempt to break the grapple?</p>")) return;
       const result = await brawling(source.actor,skipDialog); if (!result) return;
       resolveEncounter(encounter);
       await request({encounter,scene:scene.id!,id:foundry.utils.randomID(),revision:0,action:action === "grab" ? "start" : "startBreak",source:source.document.uuid,target:opponent.uuid,result,rollMode:game.settings!.get("core","rollMode") ?? "roll"});
@@ -345,31 +344,32 @@ async function respond(g: Grapple, skipDialog = false) {
     throw error;
   }
 }
-export function renderGrapple(message: ChatMessage, html: JQuery) {
+export function renderGrapple(message: ChatMessage, html: HTMLElement) {
   const reference = property<{scene:string;id:string}>(message,"grapple");
   if (!reference || !message.visible || !message.isContentVisible) return;
   const scene = game.scenes?.get(reference.scene) as Scene | undefined;
   const g = scene ? findRecord(scene,reference.id) : undefined;
   if (!g) return;
-  const card = html.find(".pneuma-grapple-card");
+  const card = html.querySelector<HTMLElement>(".pneuma-grapple-card");
+  if (!card) return;
   // Preserve native roll nodes already decorated by Chat Dice and other render hooks.
   // Roll markup changes through message.update, before the normal render hook sequence.
   const history=property<Grapple>(message,"grappleHistory")??g;
-  card.attr("data-state",history.state);
-  card.find(".pneuma-grapple-note").text(history.note);
-  const cardNode = card[0];
+  card.dataset.state = history.state;
+
+  const cardNode = card;
   const noteNode = cardNode?.querySelector<HTMLElement>(".pneuma-grapple-note");
+  if (noteNode) noteNode.textContent = history.note;
   const explanation = grappleExplanation(history.note);
   if (noteNode) noteNode.hidden = !!explanation;
   const previousExplanation = cardNode?.nextElementSibling;
   if (previousExplanation?.classList.contains("pneuma-grapple-explanation")) previousExplanation.remove();
   if (explanation) cardNode?.insertAdjacentHTML("afterend", explanation);
 
-  // Also decorate older saved cards in place; ties belong to the responding Brawling roll.
-  const rolls = card[0]?.querySelector<HTMLElement>(".pneuma-grapple-rolls");
-  if (history.lastAction) rolls?.remove();
-  else if (rolls) styleOpposedRolls(rolls,g.defense ? winsGrab(g.attack.total,g.defense.total) : undefined);
-  const controls = html.find(".pneuma-grapple-controls").empty();
+  if (history.lastAction) card.querySelector(".pneuma-grapple-rolls")?.remove();
+  const controls = html.querySelector(".pneuma-grapple-controls");
+  if (!controls) return;
+  controls.replaceChildren();
   const source = scene?.tokens.find(t => t.uuid === g.source.token), target = scene?.tokens.find(t => t.uuid === g.target.token);
   const canSource = !!source?.actor && owns(source.actor,game.user!);
   const canTarget = !!target?.actor && owns(target.actor,game.user!);
@@ -400,14 +400,14 @@ export function registerGrapple() {
       } else if (wire?.grappleType === "reply") requests.reply({...wire,id:wire.request},wire.claim);
     });
   });
-  Hooks.on("renderChatMessage",renderGrapple);
+  Hooks.on("renderChatMessageHTML",renderGrapple);
   const refresh = (owner: Scene | Combat,changes: object) => {
     if (!updateTouchesPath(changes, "flags.pneuma-combattools.grapples")) return;
     for (const g of Object.values(property<Record<string,Grapple>>(owner,"grapples") ?? {})) {
       const message = game.messages?.get(g.message ?? "");
-      if (message) void ui.chat?.updateMessage(message as ChatMessage,false);
+      if (message) void refreshChatMessage(message as ChatMessage);
     }
-    canvas.tokens?.hud?.render();
+    canvas!.tokens?.hud?.render();
   };
   Hooks.on("updateScene",refresh);
   Hooks.on("updateCombat",refresh);
@@ -428,8 +428,8 @@ export function registerGrapple() {
       }
     }).catch(report);
   };
-  Hooks.on("updateCombat",(combat: Combat,changes: {round?:number}) => {if (changes.round === 0) finishCombat(combat);});
-  Hooks.on("updateCombat",(combat: Combat,changes: {round?:number}) => {
+  Hooks.on("updateCombat",(combat: Combat,changes) => {if (changes.round === 0) finishCombat(combat);});
+  Hooks.on("updateCombat",(combat: Combat,changes) => {
     if(gm()?.id!==game.user?.id||changes.round===undefined||changes.round===0)return;
     void serialized(async()=>{
       for(const g of Object.values(property<Record<string,Grapple>>(combat,"grapples")??{})){
@@ -442,31 +442,38 @@ export function registerGrapple() {
   Hooks.on("deleteCombat",(combat: Combat) => finishCombat(combat,true));
   // Foundry sends update options from the initiating client to the GM with the document update.
   // Capture before mutation, then move the held token only after the grappler's update succeeds.
-  type MoveOptions = { grapplePrevious?: { id: string; x: number; y: number; elevation: number } };
+  type MoveOptions = { pneumaGrappleFollow?: string; grapplePrevious?: { id: string; x: number; y: number; elevation: number } };
   // One GM moves cross-owner tokens. Re-read current state inside the same queue as release/throw.
-  Hooks.on("updateToken",(token: TokenDocument,changes: {x?:number;y?:number;elevation?:number},options: MoveOptions) => {
+  Hooks.on("updateToken",(token: TokenDocument,changes,options) => {
     if (gm()?.id !== game.user?.id || !["x","y","elevation"].some(key => key in changes)) return;
     const g = grappleFor(token);
-    const previous = options.grapplePrevious;
+    const previous = (options as MoveOptions).grapplePrevious;
     if (!g || g.source.token !== token.uuid || previous?.id !== g.id) return;
     void serialized(async () => {
       const current = grappleFor(token);
       if (current?.id !== g.id) return;
       const target = (token.parent as Scene).tokens.find(t => t.uuid === current.target.token);
       if (!target) return;
-      await target.update({x:previous.x,y:previous.y,elevation:previous.elevation});
+      await target.update({x:previous.x,y:previous.y,elevation:previous.elevation}, {pneumaGrappleFollow:current.id} as MoveOptions & NonNullable<Parameters<typeof target.update>[1]>);
     }).catch(report);
   });
-  // Players cannot move the defender independently; GM corrections remain available.
-  Hooks.on("preUpdateToken",(token: TokenDocument,changes: {x?:number;y?:number;elevation?:number},options: MoveOptions,userId: string) => {
-    delete options.grapplePrevious;
+  function blockHeldMovement(token:TokenDocument, g:Grapple|undefined, options:MoveOptions, isGM:boolean) {
+    if (!g || g.target.token!==token.uuid || (isGM && options.pneumaGrappleFollow===g.id)) return;
+    ui.notifications!.warn("Grappled: this token moves with the grappler.");
+    return false;
+  }
+  Hooks.on("preMoveToken",(token:TokenDocument,_movement,operation) =>
+    blockHeldMovement(token,grappleFor(token),operation as MoveOptions,!!game.user?.isGM));
+  Hooks.on("preUpdateToken",(token: TokenDocument,changes,options,userId: string) => {
+    delete (options as MoveOptions).grapplePrevious;
     if (changes.x === undefined && changes.y === undefined && changes.elevation === undefined) return;
     const g = grappleFor(token);
-    if (g?.source.token === token.uuid && (["x","y","elevation"] as const).some(key => changes[key] !== undefined && changes[key] !== token[key])) {
-      options.grapplePrevious = {id:g.id,x:token.x,y:token.y,elevation:token.elevation};
+    const from=token._source ?? token;
+    if (!(["x","y","elevation"] as const).some(key => changes[key] !== undefined && changes[key] !== from[key])) return;
+    if (g?.source.token === token.uuid) {
+      (options as MoveOptions).grapplePrevious = {id:g.id,x:from.x,y:from.y,elevation:from.elevation};
     }
-    if (game.users?.get(userId)?.isGM) return;
-    if (g?.target.token === token.uuid) {ui.notifications!.warn("Grappled: this token moves with the grappler.");return false;}
+    return blockHeldMovement(token,g,options as MoveOptions,!!game.users?.get(userId)?.isGM);
   });
   Hooks.on("deleteScene",(scene: Scene) => {
     if (gm()?.id !== game.user?.id) return;

@@ -1,5 +1,4 @@
-import {registerNativeWrapper} from "./native-wrappers.js";
-
+import type {NativeSettingScope} from "./user-scope.js";
 const MODULE = "pneuma-combattools";
 type PlayersMode = "online" | "all" | "minimized";
 declare global {interface SettingConfig {"pneuma-combattools.playersMode": PlayersMode}}
@@ -8,63 +7,38 @@ const nextMode = (value: PlayersMode): PlayersMode => value === "online" ? "all"
 const names = {online: "Online", all: "All", minimized: "Minimized"};
 const actions = {online: "Show all players", all: "Minimize players", minimized: "Show online players"};
 
-/** Extend the native v12 heading toggle; filtering and user context menus remain native. */
-export function decoratePlayers(root: HTMLElement): void {
+const bound = new WeakSet<HTMLElement>();
+let pending = false;
+
+export function decoratePlayers(app: foundry.applications.ui.Players.Any, root: HTMLElement): void {
   const current = mode();
+  const button = root.querySelector<HTMLButtonElement>("#players-expand");
+  if (!button) return;
+  app.toggleExpanded(current === "all");
   root.classList.toggle("pneuma-players-minimized", current === "minimized");
-  const heading = root.querySelector<HTMLElement>("h3");
-  if (!heading) return;
-  heading.setAttribute("role", "button");
-  heading.tabIndex = 0;
-  heading.setAttribute("aria-expanded", String(current !== "minimized"));
-  heading.setAttribute("aria-label", "Players: " + names[current] + ". " + actions[current]);
-  heading.title = actions[current];
-  let indicator = heading.querySelector<HTMLElement>(".pneuma-players-mode");
-  if (!indicator) {
-    indicator = document.createElement("span");
-    indicator.className = "pneuma-players-mode";
-    indicator.setAttribute("aria-hidden", "true");
-    heading.append(indicator);
-  }
-  indicator.textContent = names[current];
-  if (!heading.dataset.pneumaPlayersBound) {
-    heading.dataset.pneumaPlayersBound = "true";
-    heading.addEventListener("keydown", event => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      if (!event.repeat) heading.click();
-    });
-  }
+  button.setAttribute("aria-expanded", String(current !== "minimized"));
+  button.setAttribute("aria-label", "Players: " + names[current] + ". " + actions[current]);
+  button.title = actions[current];
+  if (bound.has(button)) return;
+  bound.add(button);
+  button.addEventListener("click", async event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (pending) return;
+    pending = true;
+    try { await game.settings!.set(MODULE, "playersMode", nextMode(mode())); }
+    catch (error) { ui.notifications?.error(String(error)); }
+    finally { pending = false; }
+  });
 }
 
 export function registerPlayersControl(): void {
-  game.settings!.register(MODULE, "playersMode", {
-    scope: "client", config: false, type: String, default: "online",
-    onChange: () => {ui.players?.render(false);},
+  game.settings!.register<string, typeof MODULE, "playersMode">(MODULE, "playersMode", {
+    scope: "user" as NativeSettingScope, config: false, type: String, default: "online",
+    onChange: () => {
+      const players = ui.players;
+      if (players?.element) decoratePlayers(players, players.element);
+    },
   });
-  Hooks.once("setup", () => {
-    // getData still builds and sorts the native rows, including permission/context-menu behavior.
-    registerNativeWrapper(PlayerList.prototype, "getData", function(wrapped, ...args) {
-      this._showOffline = mode() === "all";
-      return wrapped(...args);
-    }, "WRAPPER");
-    let pending = false;
-    registerNativeWrapper(PlayerList.prototype, "_onToggleOfflinePlayers", async function(_wrapped, event: Event) {
-      event.preventDefault();
-      if (pending) return;
-      pending = true;
-      const focus = this.element?.[0]?.querySelector("h3") === document.activeElement;
-      if (focus) this._pneumaPlayersFocus = true;
-      try {
-        await game.settings!.set(MODULE, "playersMode", nextMode(mode()));
-      } catch (error) {delete this._pneumaPlayersFocus;ui.notifications!.error(String(error));}
-      finally {pending = false;}
-    }, "MIXED");
-  });
-  Hooks.on("renderPlayerList", (app: PlayerList & {_pneumaPlayersFocus?: boolean}, html: JQuery) => {
-    const root = html[0];
-    if (!root) return;
-    decoratePlayers(root);
-    if (app._pneumaPlayersFocus) {delete app._pneumaPlayersFocus;root.querySelector<HTMLElement>("h3")?.focus();}
-  });
+  Hooks.on("renderPlayers", decoratePlayers);
 }

@@ -1,18 +1,16 @@
+import {CombatForm} from "../combat-form.js";
 import {MODULE} from "./availability.js";
 import {customQuickhacks, QUICKHACKS, type CustomQuickhack} from "./catalog.js";
 
-export class CustomQuickhackSettings extends FormApplication {
+export class CustomQuickhackSettings extends CombatForm {
   constructor(){super({});}
-  static override get defaultOptions(){
-    return foundry.utils.mergeObject(super.defaultOptions,{
-      id:"pneuma-custom-quickhacks", title:"Custom Quickhacks", width:640, height:440, resizable:true,
-      template:"modules/"+MODULE+"/templates/custom-quickhacks.hbs", closeOnSubmit:true,
-    });
-  }
-  override getData(){return {hacks:customQuickhacks()};}
-  override activateListeners(html:JQuery){
-    super.activateListeners(html);
-    const root=html[0]!;
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-custom-quickhacks", window: { title: "Custom Quickhacks", resizable: true }, position: { width: 640, height: 440 }, form: { closeOnSubmit: true } }; }
+  static override PARTS = { content: { template: "modules/"+MODULE+"/templates/custom-quickhacks.hbs", scrollable: [".pneuma-form-body", ".qh-workspace section"] } };
+  protected override async _prepareContext(){return {hacks:customQuickhacks()};}
+  protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
+    const form = root.closest("form");
+    if (form) form.noValidate = true;
     const list=root.querySelector<HTMLElement>("[data-hack-list]")!;
     const details=root.querySelector<HTMLElement>("[data-details]")!;
     const search=root.querySelector<HTMLInputElement>("[data-search]")!;
@@ -38,11 +36,6 @@ export class CustomQuickhackSettings extends FormApplication {
         return button;
       }));
     }
-    details.addEventListener("click",event=>{
-      const browse=(event.target as Element).closest("[data-browse-icon]");
-      const path=browse?.closest("fieldset")?.querySelector<HTMLInputElement>("[data-icon-path]");
-      if(path)new FilePicker({type:"image",current:path.value,callback:value=>{path.value=value;}}).render(true);
-    });
     search.addEventListener("input",refresh);
     details.addEventListener("input",event=>{
       if((event.target as Element).matches("[data-name]")){search.value="";refresh();}
@@ -63,7 +56,7 @@ export class CustomQuickhackSettings extends FormApplication {
     },true);
     refresh();
   }
-  protected override async _updateObject(_event:Event,data:Record<string,unknown>){
+  protected override async saveForm(_event:Event,data:Record<string,unknown>){
     if(!game.user?.isGM)return;
     const next:CustomQuickhack[]=[];
     const names=new Set(QUICKHACKS.map(h=>h.name.toLowerCase()));

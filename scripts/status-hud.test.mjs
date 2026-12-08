@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE || "playwright");
-const browser=await chromium.launch({channel:"msedge",headless:true});
+import {chromium} from 'playwright';
+const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage();
  const css=await readFile(new URL("../dist/styles/pneuma-combattools.css",import.meta.url),"utf8");
- await page.setContent('<div id="token-hud" class="pneuma-readable-hud" style="--pneuma-status-icon-size:36px"><div class="status-effects"></div></div>');
+ await page.setContent('<div id="token-hud" class="pneuma-readable-hud" style="--pneuma-status-icon-size:36px"><div class="palette status-effects" data-palette="effects"></div></div>');
  await page.addStyleTag({content:css});
  const catalog=await readFile(new URL("../dist/scripts/status-catalog.js",import.meta.url),"utf8");
  await page.addScriptTag({type:"module",content:catalog+"\nwindow.masterStatuses=masterStatuses;"});
@@ -17,7 +17,7 @@ try {
    let clicks=0,contexts=0;
    const statuses=[...masterStatuses,{id:"pneuma-in-jail",name:"In Jail",group:"custom"}];
    for(const s of statuses){
-     const icon=document.createElement("img");icon.className="effect-control";icon.dataset.statusId=s.id;icon.title=s.name;
+     const icon=document.createElement("img");icon.className="effect-control";icon.dataset.action="effect";icon.dataset.statusId=s.id;icon.title=s.name;
      icon.addEventListener("click",()=>clicks++);icon.addEventListener("contextmenu",e=>{e.preventDefault();contexts++;});
      tray.append(icon);
    }

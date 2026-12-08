@@ -1,5 +1,23 @@
 # Verification and maintenance
 
+## Current v13 checkout
+
+Run `pnpm check` and `pnpm test` from the module root. The test command builds the module before running Node fixtures. Install Chromium with `pnpm exec playwright install chromium`, then run `pnpm test:browser`. The browser fixtures exercise settings submission and footer visibility, HUD controls, chat buttons and QuickHack sheet ownership.
+
+To include native-source tests, set these environment variables before running the Node suite. Use files from the Foundry and CPR builds being validated.
+
+| Variable | Source file | Coverage |
+| --- | --- | --- |
+| `PNEUMA_FOUNDRY_V13_CHAT_SOURCE` | Foundry `client/applications/sidebar/tabs/chat.mjs` | Native ChatLog queue, duplicate insertion, sidebar and popout behavior |
+| `PNEUMA_FOUNDRY_V13_TEMPLATE_SOURCE` | Foundry `client/canvas/placeables/template.mjs` | Native template geometry and covered cells |
+| `PNEUMA_CPR_ACTOR_SOURCE` | CPR `modules/actor/cpr-actor.js` | Native damage and armor ablation |
+
+Check the skipped-test count when reporting results. For live GM/player scenarios and evidence by subsystem, use [the v13 migration checklist](../FOUNDRY_V13_MIGRATION.dm).
+
+## Historical verification records
+
+The dated results and tooling notes below describe earlier releases.
+
 Release: Combat Tools 0.8.4, reviewed 2026-09-24. Includes consistent encounter ownership, damage-status cleanup, injury/EMP corrections and persistent area-placement instructions.
 
 ## Evidence levels
@@ -72,5 +90,3 @@ Build/typecheck and full suite passed: 366 passed, four optional native-Foundry 
 ## 0.8.4 release validation
 
 Production build/typecheck passed. Automated suite: 366 passed, four optional native-Foundry checks skipped, zero failures. Bow loading, AoE, EMP settings save/reopen, and full EMP browser fixtures passed. The EMP fixture now supplies the active scene encounter and expands the optional settings sections before editing. Live Foundry multiplayer and installed-system bow behavior remain unverified.
-
-Chat duplication regression: scripts/chat-render-native.test.mjs executes native v12 ChatLog postOne/updateMessage from PNEUMA_FOUNDRY_SOURCE (a local Foundry v12 foundry.js file). These optional tests skip when the source is unavailable. Covers x2 plus later attacks behind a blocked queue, sidebar/popout, updates before posting, and the production result-delay wrapper at 0, 0.5 and 5 seconds. Rendering and document lifecycle outside these methods are fixtures, not a live multiplayer world.

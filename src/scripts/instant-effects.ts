@@ -20,6 +20,11 @@ import {masterStatuses} from "./status-catalog.js";
 import {bindCardAction,canRenderCombatCard,resolutionSection} from "./card-structure.js";
 import {arrangeInlineRollDetails} from "./inline-roll.js";
 const M="pneuma-combattools";
+export function concealedAreaTarget(source:ChatMessage|undefined,token:string|undefined):boolean {
+  if(!source)return false;
+  const state=foundry.utils.getProperty(source,"flags."+M) as {aoePrivate?:unknown;aoe?:{rows?:{uuid:string;gmOnly?:boolean}[]}}|undefined;
+  return !!(state?.aoePrivate || token && state?.aoe?.rows?.some(row=>row.uuid===token && row.gmOnly));
+}
 export interface InstantState {
   encounter?:EncounterRef; sourceMessage?:string; targetToken?:string;
   id:InstantId|"status"; statusId?:string; actor:string; name:string; state:"pending"|"rolling"|"failed"|"resisted"|"applying"|"applied"|"skipped"|"review";
@@ -31,11 +36,6 @@ export const instantDone=(s:InstantState)=>["resisted","applied","skipped"].incl
 /** Expose each row's GM actions directly, including previously saved menus. */
 export function arrangeAreaEffectControls(root:HTMLElement):void {
   arrangeInlineRollDetails(root);
-  root.querySelectorAll('details.pneuma-effect-gm-controls, details.pvt-target-controls').forEach(menu=>{
-    if(menu.parentElement?.closest('.pneuma-effect-gm-controls')){menu.replaceWith(...Array.from(menu.querySelectorAll('button')));return;}
-    const controls=document.createElement('span');controls.className='pneuma-effect-gm-controls';controls.append(...Array.from(menu.querySelectorAll('button')));menu.replaceWith(controls);
-  });
-  root.querySelectorAll('.pneuma-gm-action-label').forEach(label=>label.remove());
   for(const row of Array.from(root.querySelectorAll<HTMLElement>('.pneuma-aoe-resolution-target, .pneuma-aoe-target'))) {
     let slot=row.querySelector<HTMLElement>(':scope > .pneuma-aoe-target-gm');
     if(!slot){slot=document.createElement('div');slot.className='pneuma-aoe-target-gm';row.insertBefore(slot,row.querySelector(':scope > .pneuma-aoe-response-description'));}
@@ -46,11 +46,11 @@ export function arrangeAreaEffectControls(root:HTMLElement):void {
 }
 /** Same serialized GM path for area rows and ad-hoc effect cards. */
 const actorWork=new Map<string,Promise<unknown>>();
-export function handleInstant(s:InstantState,req:InstantRequest,user:User,save:()=>Promise<unknown>,rollMode="roll",audience?:DiceAudience):Promise<void> {
-  const next=(actorWork.get(s.actor)??Promise.resolve()).catch(()=>{}).then(()=>resolveInstant(s,req,user,save,rollMode,audience));
+export function handleInstant(s:InstantState,req:InstantRequest,user:User,save:()=>Promise<unknown>,rollMode="roll",audience?:DiceAudience,sourceMessage?:ChatMessage):Promise<void> {
+  const next=(actorWork.get(s.actor)??Promise.resolve()).catch(()=>{}).then(()=>resolveInstant(s,req,user,save,rollMode,audience,sourceMessage));
   actorWork.set(s.actor,next);void next.finally(()=>{if(actorWork.get(s.actor)===next)actorWork.delete(s.actor);}).catch(()=>{});return next;
 }
-async function resolveInstant(s:InstantState,req:InstantRequest,user:User,save:()=>Promise<unknown>,rollMode:string,audience?:DiceAudience) {
+async function resolveInstant(s:InstantState,req:InstantRequest,user:User,save:()=>Promise<unknown>,rollMode:string,audience?:DiceAudience,sourceMessage?:ChatMessage) {
   if(game.user?.id!==empGM()?.id)throw Error("An active GM is required.");
   const actor=await fromUuid(s.actor) as Actor|null;
   if(!actor||!user.isGM&&!actor.testUserPermission(user,"OWNER"))throw Error("Only the target owner or GM can resolve this effect.");
@@ -81,6 +81,9 @@ async function resolveInstant(s:InstantState,req:InstantRequest,user:User,save:(
     delete s.nonce;delete s.user;await save();return;
   }
   if(req.action!=="apply"||s.state!=="failed")throw Error("Resolve the resistance check first.");
+  const source=sourceMessage??(s.sourceMessage?game.messages?.get(s.sourceMessage) as ChatMessage|undefined:undefined);
+  if((s.id==="emp"||s.id==="microwaver")&&s.sourceMessage&&!source)throw Error("The effect's source message is unavailable.");
+  const privateArea=concealedAreaTarget(source,s.targetToken);
   if((s.id==="emp"||s.id==="microwaver")&&!combat?.started)throw Error("Start combat before applying "+instantEffects[s.id].name+".");
   if(e.damage&&s.damage===undefined) {
     const roll=await new Roll(e.damage).evaluate();s.damage=roll.total!;s.damageHTML=markRollResult(await roll.render(),roll);await save();
@@ -88,15 +91,21 @@ async function resolveInstant(s:InstantState,req:InstantRequest,user:User,save:(
   }
   s.state="applying";await save();
   try {
-    if(e.damage){await withActorMutation(actor,async()=>{const hp=Number(foundry.utils.getProperty(actor,"system.derivedStats.hp.value"));if(!Number.isFinite(hp))throw Error("Target HP unavailable.");await actor.update({"system.derivedStats.hp.value":hp-s.damage!} as never);});s.summary=s.damage+" direct HP damage; armor unchanged";await reportExposure(actor,s.id);}
-    else if(s.id==="emp"||s.id==="microwaver") {const selection=await createEmp(actor,{...(s.id==="microwaver"?{source:"microwaver",seconds:60}:{}),count:2,chooser:"gm",mode:"equal",policy:{foundational:true,cascade:true,electronics:true,immune:game.settings!.get(M,"empImmunity").split(/[\n,;]/)}},s.encounter,s.sourceMessage?game.messages?.get(s.sourceMessage) as ChatMessage|undefined:undefined);s.summary=!selection?"No eligible cyberware or carried electronics":s.id==="microwaver"?"Choose two items below — disabled for 60 seconds":"Choose two items below — disabled until combat ends";}
-    else if(s.id==="flashbang"||s.id==="teargas") {await temporaryInjury(actor,"Damaged Eye",combat??null);if(s.id==="teargas"){try{await reportFlashbang(actor,combat,"teargas");}catch(error){console.error("Tear Gas visual state failed",error);}}if(s.id==="flashbang"){await temporaryInjury(actor,"Damaged Ear",combat??null);try{await reportFlashbang(actor,combat);}catch(error){console.error('pneuma-combattools | Flashbang visual state failed',error);}}s.summary="Temporary native injury effects: 1 minute; no bonus damage";}
+    if(e.damage){await withActorMutation(actor,async()=>{const hp=Number(foundry.utils.getProperty(actor,"system.derivedStats.hp.value"));if(!Number.isFinite(hp))throw Error("Target HP unavailable.");await actor.update({"system.derivedStats.hp.value":hp-s.damage!} as never);});s.summary=s.damage+" direct HP damage; armor unchanged";if(!privateArea)await reportExposure(actor,s.id);}
+    else if(s.id==="emp"||s.id==="microwaver") {const selection=await createEmp(actor,{...(s.id==="microwaver"?{source:"microwaver",seconds:60}:{}),count:2,chooser:"gm",mode:"equal",policy:{foundational:true,cascade:true,electronics:true,immune:game.settings!.get(M,"empImmunity").split(/[\n,;]/)}},s.encounter,source);s.summary=!selection?"No eligible cyberware or carried electronics":s.id==="microwaver"?"Choose two items below — disabled for 60 seconds":"Choose two items below — disabled until combat ends";}
+    else if(s.id==="flashbang"||s.id==="teargas") {
+      await temporaryInjury(actor,"Damaged Eye",combat??null);
+      if(s.id==="flashbang")await temporaryInjury(actor,"Damaged Ear",combat??null);
+      if(!privateArea)try{await reportFlashbang(actor,combat,s.id);}catch(error){console.error("Area effect visual state failed",error);}
+      s.summary="Temporary native injury effects: 1 minute; no bonus damage";
+    }
     else if(s.id==="smoke") {
-      if(s.encounter?.combatScene&&canvas.scene?.id!==s.encounter.combatScene)throw Error("Open the target scene to place smoke.");
-      const tokens=canvas.tokens?.placeables.filter(t=>t.actor?.uuid===actor.uuid&&(!s.encounter?.combatTokens?.length||s.encounter.combatTokens.includes(t.document.uuid)))??[];
-      if(tokens.length!==1||!canvas.scene)throw Error("Open the target scene with one matching target token to place smoke.");const token=tokens[0]!;
-      const grid=canvas.scene.grid,feet=["ft","feet","foot"].includes(String(grid.units).toLowerCase()),size=10*Number(grid.size)/(Number(grid.distance)*(feet?0.3048:1));
-      await createSmoke(canvas.scene,{shape:"square",origin:canvas.grid!.getCenterPoint(token.center),direction:0,length:size,width:size},"instant:"+actor.uuid+":"+foundry.utils.randomID(),combat??null);s.summary="Smoke area created: 1 minute";
+      if(s.encounter?.combatScene&&canvas!.scene?.id!==s.encounter.combatScene)throw Error("Open the target scene to place smoke.");
+      const tokens=canvas!.tokens?.placeables.filter(t=>t.actor?.uuid===actor.uuid&&(!s.encounter?.combatTokens?.length||s.encounter.combatTokens.includes(t.document.uuid)))??[];
+      if(tokens.length!==1||!canvas!.scene)throw Error("Open the target scene with one matching target token to place smoke.");const token=tokens[0]!;
+      const grid=canvas!.scene.grid,feet=["ft","feet","foot"].includes(String(grid.units).toLowerCase()),size=10*Number(grid.size)/(Number(grid.distance)*(feet?0.3048:1));
+      const key="instant:"+(privateArea?"":actor.uuid+":")+foundry.utils.randomID();
+      await createSmoke(canvas!.scene,{shape:"square",origin:canvas!.grid!.getCenterPoint(token.center),direction:0,length:size,width:size},key,combat??null);s.summary="Smoke area created: 1 minute";
     }
     else if(s.id==="sleep"){await sleepTarget(actor,combat??null);s.summary="Prone and Unconscious: 1 minute, damage, or a touching Action";}
     else if(s.id==="status"){
@@ -143,7 +152,7 @@ export async function bindInstantControls(root:HTMLElement,state:(scope:string)=
   arrangeAreaEffectControls(root);
 }
 interface EffectCard {effect:InstantState;rollMode:string}
-export async function createInstantCard(actor:Actor,id:InstantId|"status",source?:ChatMessage,encounter=encounterRef(actorEncounter(actor),actor.isToken?actor.token?.parent?.id:canvas.scene?.id),statusId?:string,targetToken?:string) {
+export async function createInstantCard(actor:Actor,id:InstantId|"status",source?:ChatMessage,encounter=encounterRef(actorEncounter(actor),actor.isToken?actor.token?.parent?.id:canvas!.scene?.id),statusId?:string,targetToken?:string) {
   if (id === "status") {
     const name = masterStatuses.find(s=>s.id===statusId)?.name;
     if (name === "On Fire (Mild)") id = "incendiary";
@@ -152,8 +161,8 @@ export async function createInstantCard(actor:Actor,id:InstantId|"status",source
   const data:EffectCard={effect:id==="status"?{id,statusId,actor:actor.uuid,name:actor.name??"",encounter,state:"failed"}:newInstant(id,actor.uuid,actor.name??"",encounter),rollMode:source?.blind?"blindroll":source?.whisper.length?"gmroll":"roll"};
   data.effect.targetToken=targetToken;
   if(source?.id){
-    const flags=foundry.utils.getProperty(source,"flags."+M) as {exchange?:{rollMode?:string};aoe?:{exchange:{rollMode?:string}};manualRoll?:{rollMode?:string}}|undefined;
-    data.rollMode=flags?.exchange?.rollMode??flags?.aoe?.exchange.rollMode??flags?.manualRoll?.rollMode??data.rollMode;
+    const flags=foundry.utils.getProperty(source,"flags."+M) as {exchange?:{rollMode?:string};aoe?:{exchange:{rollMode?:string}};aoePrivate?:unknown;manualRoll?:{rollMode?:string}}|undefined;
+    if(!flags?.aoePrivate)data.rollMode=flags?.exchange?.rollMode??flags?.aoe?.exchange.rollMode??flags?.manualRoll?.rollMode??data.rollMode;
     const scope=foundry.utils.randomID();data.effect.sourceMessage=source.id;
     await source.update({['flags.'+M+'.attachedEffects.'+scope]:data});return source;
   }
@@ -166,9 +175,9 @@ export async function handleInstantRequest(w:Wire) {
   const message=game.messages!.get(w.message) as ChatMessage|undefined,user=game.users!.get(w.user) as User|undefined;
   const saved=message&&foundry.utils.getProperty(message,"flags."+M+(w.scope?".attachedEffects."+w.scope:".instant")) as EffectCard|undefined;
   if(w.scope&&!/^[a-zA-Z0-9]+$/.test(w.scope))throw Error("Invalid effect reference.");
-  if(message&&user&&!user.isGM&&(message.blind||message.whisper.length&&!message.whisper.includes(user.id!)&&message.author?.id!==user.id))throw Error("This card is not visible to you.");
+  if(message&&user&&!user.isGM&&(foundry.utils.getProperty(message,"flags."+M+".aoePrivate")||message.blind||message.whisper.length&&!message.whisper.includes(user.id!)&&message.author?.id!==user.id))throw Error("This card is not visible to you.");
   if(!message||!user||!saved||!(instantId(saved.effect.id)||saved.effect.id==="status"&&CONFIG.statusEffects.some(status=>status.id===saved.effect.statusId)))throw Error("Effect unavailable.");const data=foundry.utils.deepClone(saved);
-  await handleInstant(data.effect,w.request,user,()=>w.scope?message.update({["flags."+M+".attachedEffects."+w.scope]:data}):message.update({content:'<section class="rollcard pneuma-instant-card"><h3>'+esc(data.effect.name)+'</h3>'+instantContent(data.effect)+'</section>',["flags."+M+".instant"]:data} as never),data.rollMode,messageDiceAudience(message));
+  await handleInstant(data.effect,w.request,user,()=>w.scope?message.update({["flags."+M+".attachedEffects."+w.scope]:data}):message.update({content:'<section class="rollcard pneuma-instant-card"><h3>'+esc(data.effect.name)+'</h3>'+instantContent(data.effect)+'</section>',["flags."+M+".instant"]:data} as never),data.rollMode,messageDiceAudience(message),w.scope?message:undefined);
 }
 function send(message:string,request:InstantRequest,scope?:string) {
   requireCombatSocket();const gm=empGM();if(!gm)throw Error("This function does not work without an active GM logged in.");
@@ -195,8 +204,11 @@ export function registerInstantEffects() {
   const module=game.modules!.get(M) as unknown as {api?:Record<string,unknown>};
   module.api={...module.api,getFlashbangState,getTearGasState};
   registerConditionCardRefresh(message=>{
-    const flags=foundry.utils.getProperty(message,"flags."+M) as {instant?:EffectCard;attachedEffects?:Record<string,EffectCard>;aoe?:{rows:{instant?:InstantState}[]}}|undefined;
-    const states=flags?.instant?[flags.instant.effect]:flags?.aoe?.rows.map(row=>row.instant).filter((s):s is InstantState=>!!s)??[];
+    type AreaEffects={rows:{instant?:InstantState}[]};
+    const flags=foundry.utils.getProperty(message,"flags."+M) as {instant?:EffectCard;attachedEffects?:Record<string,EffectCard>;aoe?:AreaEffects;aoePrivate?:{state:AreaEffects}}|undefined;
+    if(flags?.aoePrivate&&!game.user?.isGM)return;
+    const area=flags?.aoePrivate?.state??flags?.aoe;
+    const states=flags?.instant?[flags.instant.effect]:area?.rows.map(row=>row.instant).filter((s):s is InstantState=>!!s)??[];
     states.push(...Object.values(flags?.attachedEffects??{}).map(card=>card.effect));
     // Only sleep retains a condition-dependent Wake action. Completed fire rows are receipts.
     const relevant=states.filter(s=>s.state==="applied"&&s.id==="sleep");
@@ -205,7 +217,7 @@ export function registerInstantEffects() {
     const actor=fromUuidSync(uuid as Actor["uuid"]) as Actor|null;
     return !!actor&&(game.user!.isGM||actor.isOwner)&&hasInstantCondition(actor,"sleep");
   })));
-  for(const hook of ["createChatMessage","updateChatMessage"])Hooks.on(hook,(message:ChatMessage)=>{void dispatchMicrowaver(message);});
+  for(const hook of ["createChatMessage","updateChatMessage"] as const)Hooks.on(hook,(message:ChatMessage)=>{void dispatchMicrowaver(message);});
   registerEffectEvents();
   registerInstantLifetimes();
   Hooks.once("ready",()=>{
@@ -214,11 +226,11 @@ export function registerInstantEffects() {
       else if(w?.instantType==="reply"&&w.user===game.user?.id&&w.gm===empGM()?.id){const p=pending.get(w.id);if(!p)return;clearTimeout(p.timer);pending.delete(w.id);if(w.error)p.reject(Error(w.error));else p.resolve();}
     });
   });
-  Hooks.on("renderChatMessage",renderInstantEffects);
+  Hooks.on("renderChatMessageHTML",renderInstantEffects);
 }
 
-export async function renderInstantEffects(message:ChatMessage,html:JQuery):Promise<void>{
-    const root=html[0];if(!root||!canRenderCombatCard(message))return;
+export async function renderInstantEffects(message:ChatMessage,html: HTMLElement):Promise<void>{
+    const root=html;if(!root||!canRenderCombatCard(message))return;
     const data=foundry.utils.getProperty(message,"flags."+M+".instant") as EffectCard|undefined;
     if(data)await bindInstantControls(root,()=>data.effect,(_scope,req)=>send(message.id!,req),data.rollMode,messageDiceAudience(message));
     root.querySelectorAll('.pneuma-aoe-target-gm [data-attached-effect]').forEach(node=>node.remove());

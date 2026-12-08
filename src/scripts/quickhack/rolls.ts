@@ -1,3 +1,4 @@
+import {cprModuleURL} from "../cpr-module-url.js";
 import {findNativeItem} from "../native-lookup.js";
 import {selfOperationUser} from "../self-chat-operation.js";
 import { rollHidden, nativeCard, diceJSON, showSavedDice, spendBonusLuck, type NativeRoll, type RollItem } from "../native-combat.js";
@@ -31,7 +32,7 @@ export async function nativeQuickhackRoll(actor: Actor, item: RollItem, title: s
   if (playDice && !audience.blind) await showSavedDice(dice,"roll",roller,audience);
   return { total: Number(roll.resultTotal), message, content, dice, roller };
 }
-/** Preserve the prior module's single extra d10 on 1/10, including NPC WILL. */
+/** Roll a single extra d10 on 1/10, including NPC WILL. */
 export async function criticalD10() {
   const initial = (await new Roll("1d10").evaluate()).total!;
   const adjustment = initial === 1 || initial === 10 ? (await new Roll("1d10").evaluate()).total! : 0;
@@ -43,10 +44,10 @@ interface DamageRoll extends NativeRoll {
 export async function quickhackDamage(source: Actor, sourceToken: TokenDocument | undefined,
   targetToken: TokenDocument, name: string, formula: string, automatic: boolean) {
   if (!enabled()) return;
-  const path = "/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";
-  const { CPRDamageRoll } = await import(path) as { CPRDamageRoll: new (name: string, formula: string, type: string) => DamageRoll };
-  class QuickhackDamage extends CPRDamageRoll { override wasCritSuccess() { return false; } }
-  const roll = new QuickhackDamage(name, formula, "program");
+  const path = cprModuleURL("modules/rolls/cpr-rolls.js");
+  const { CPRDamageRoll } = await import(path) as { CPRDamageRoll: {create:(name: string, formula: string, type: string) => DamageRoll} };
+  const roll = CPRDamageRoll.create(name, formula, "program");
+  roll.wasCritSuccess = () => false;
   roll.isAimed = true; roll.location = "brain"; roll.rollCardExtraArgs.ablationValue = 0;
   await rollHidden(roll);
   Object.assign(roll, { entityData: { actor: source.id!, token: sourceToken?.id ?? null, item: null, tokens: [targetToken] } });

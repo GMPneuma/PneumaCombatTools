@@ -15,7 +15,8 @@ Outside combat, players see their assigned character; GMs see the assigned chara
 | Default | Native movement and normal tracking. |
 | No Movement | Blocked; GM corrections remain available. |
 | Combat Move | Only the current token in the active scene encounter may move; GM exempt. |
-| Free-Move | Unrestricted; the independent movement counter may still track. |
+
+Hover or focus the GM heartbeat button to show a mini EKG and current/max HP beneath each visible Combat Bar token on the current map. Click to pin or hide the overlay.
 
 The GM chooses a default for newly started combats. Hiding the combat bar does not disable movement rules.
 

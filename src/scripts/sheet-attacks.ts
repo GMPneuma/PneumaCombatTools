@@ -1,3 +1,4 @@
+import {cprModuleURL} from "./cpr-module-url.js";
 import { attackFromHUD, attackEntries, thrownEntries, type AttackMode, type MenuWeapon } from "./attack-menu.js";
 import { areaKind } from "./aoe/weapon.js";
 import { registerNativeWrapper } from "./native-wrappers.js";
@@ -9,34 +10,34 @@ declare global { interface SettingConfig { "pneuma-combattools.routeSheetAttacks
 interface AttackSheet {
   actor: Actor;
   token?: TokenDocument | null;
-  _getFireCheckbox(event: JQuery.ClickEvent): string;
+  _getFireCheckbox(event: Pick<MouseEvent, "type" | "shiftKey" | "ctrlKey" | "metaKey">): string;
 }
 interface NativeSheetClass {
   prototype: object;
-  _getItemId(event: JQuery.ClickEvent): string;
+  _getItemId(event: Pick<MouseEvent, "type" | "shiftKey" | "ctrlKey" | "metaKey">): string;
 }
-interface NativeUtils { GetEventDatum(event: JQuery.ClickEvent, key: string): string; }
+interface NativeUtils { GetEventDatum(event: Pick<MouseEvent, "type" | "shiftKey" | "ctrlKey" | "metaKey">, key: string): string; }
 
 /** An explicit token sheet never silently switches to another copy of the actor. */
 export function sheetAttacker(sheet: AttackSheet): Token | undefined {
   const actor = sheet.actor;
-  if (!actor.isOwner || ["container", "blackIce", "demon"].includes(String(actor.type)) || !canvas.tokens) return;
+  if (!actor.isOwner || ["container", "blackIce", "demon"].includes(String(actor.type)) || !canvas!.tokens) return;
   const valid = (token: Token) => token.actor?.uuid === actor.uuid && token.can(game.user!, "control");
   const explicit = sheet.token ?? (actor.isToken ? actor.token : null);
   if (explicit) {
-    const token = canvas.tokens.get(explicit.id!);
+    const token = canvas!.tokens.get(explicit.id!);
     return token?.document.uuid === explicit.uuid && valid(token) ? token : undefined;
   }
-  const controlled = canvas.tokens.controlled.filter(valid);
+  const controlled = canvas!.tokens.controlled.filter(valid);
   if (controlled.length) return controlled.length === 1 ? controlled[0] : undefined;
-  const candidates = canvas.tokens.placeables.filter(valid);
+  const candidates = canvas!.tokens.placeables.filter(valid);
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 const installed = new WeakSet<object>();
 export function installSheetAttackRouting(sheetClass: NativeSheetClass, utils: NativeUtils): void {
   if (installed.has(sheetClass.prototype)) return;
-  registerNativeWrapper(sheetClass.prototype, "_onRoll", async function(this: AttackSheet, wrapped, event: JQuery.ClickEvent) {
+  registerNativeWrapper(sheetClass.prototype, "_onRoll", async function(this: AttackSheet, wrapped, event: Pick<MouseEvent, "type" | "shiftKey" | "ctrlKey" | "metaKey">) {
     if (!game.settings!.get(MODULE, "routeSheetAttacks") || utils.GetEventDatum(event, "data-roll-type") !== "attack")
       return wrapped(event);
     const attacker = sheetAttacker(this);
@@ -51,7 +52,7 @@ export function installSheetAttackRouting(sheetClass: NativeSheetClass, utils: N
     const targets = [...game.user!.targets];
     if (targets.length > 1) return wrapped(event);
     const target = targets[0];
-    if (target && (target === attacker || !target.actor || ["container", "blackIce", "demon"].includes(String(target.actor.type)) || !target.isVisible || canvas.tokens?.get(target.id) !== target))
+    if (target && (target === attacker || !target.actor || ["container", "blackIce", "demon"].includes(String(target.actor.type)) || !target.isVisible || canvas!.tokens?.get(target.id) !== target))
       return wrapped(event);
     if (!target && !areaKind(item, mode)) return wrapped(event);
     // The existing dispatcher owns ammo, rolls and placement. Never fall back after it starts.
@@ -71,18 +72,18 @@ export function registerSheetAttacks(): void {
     if (!attacker.actor?.items.has(itemId) || !target.actor || attacker === target) throw Error("Choose an existing device weapon and target.");
     const mode = options.mode ?? "attack";
     if (!["attack", "aimed", "autofire", "suppressive"].includes(mode)) throw Error("Unsupported scene attack mode.");
-    const message = await attackFromHUD(attacker, target, itemId, mode, {shiftKey: !!options.skipDialog} as JQuery.ClickEvent);
+    const message = await attackFromHUD(attacker, target, itemId, mode, {type:"pneuma-sheet-attack",shiftKey: !!options.skipDialog,ctrlKey:false,metaKey:false});
     return message ? {status: "started" as const, messageId: message.id!} : {status: "cancelled" as const};
   }}};
-  game.settings!.register(MODULE, "routeSheetAttacks", {
-    name: "Route character-sheet attacks through Combat Tools",
-    hint: "Use Combat Tools for supported sheet attacks with an unambiguous scene token and target. Area weapons open placement without a target. Otherwise use the normal system roll.",
-    scope: "world", config: true, type: Boolean, default: false,
+  game.settings!.register<boolean, typeof MODULE, "routeSheetAttacks">(MODULE, "routeSheetAttacks", {
+    name: "Apply Combat Tools to attacks made from character sheet",
+    hint: "Roll supported attacks from the character sheet using Combat Tools.",
+    scope: "world", config: true, type: Boolean, default: true,
   });
   Hooks.once("ready", async () => {
     try {
-      const sheetPath = "/systems/cyberpunk-red-core/modules/actor/sheet/cpr-actor-sheet.js";
-      const utilsPath = "/systems/cyberpunk-red-core/modules/utils/cpr-systemUtils.js";
+      const sheetPath = cprModuleURL("modules/actor/sheet/cpr-actor-sheet.js");
+      const utilsPath = cprModuleURL("modules/utils/cpr-systemUtils.js");
       const [sheet, utils] = await Promise.all([import(sheetPath), import(utilsPath)]);
       installSheetAttackRouting(sheet.default as NativeSheetClass, utils.default as NativeUtils);
       await installHazardAttackGuard();

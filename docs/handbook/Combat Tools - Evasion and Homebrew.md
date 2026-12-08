@@ -14,7 +14,7 @@ Awareness, injuries, cyberware disablement and attack-specific restrictions can 
 
 The GM selects Homebrew beside Ranged Evasion and opens its configuration form. Main settings and the form save separately.
 
-REF, Reflex Co-Processor and Solo Threat Detection can be configured to qualify, grant a free evasion, and allow that grant to stack. Non-stacking grants share one free allowance; stacking grants add individually. After free attempts, use the configured flat penalty, cumulative penalty, LUCK cost or no-additional-evasions rule. With no free grants, the extra-attempt policy starts on the first attempt.
+REF, Reflex Co-Processor and Solo Threat Detection can be configured to qualify, grant a free evasion, and allow that grant to stack. Non-stacking grants share one free allowance, and stacking grants add individually. After free attempts, choose a flat penalty, a cumulative -1 or -2 per additional evasion, a LUCK cost, or no further evasions. With one free grant and cumulative -2, the penalties are 0, -2, -4, and -6. With no free grants, the extra-attempt rule starts on the first attempt.
 
 The native dialog identifies applicable penalties and mandatory LUCK separately. Saved encounter accounting supports recovery without paying twice. These rules do not replace general Action adjudication.
 

@@ -22,7 +22,7 @@ function fixture(){
  const tokens=['a','b'].map(id=>Object.assign(new Container(),{id,w:100,h:100,document:{id},isPreview:false}));
  for(const token of tokens)Object.defineProperty(token.document,'actor',{get:()=>token.actor});
  const scene={id:'scene',grid:{size:100}};
- const combat={active:true,started:true,scene,combatant:{tokenId:'a',sceneId:'scene',visible:true}};
+ const combat={active:true,started:true,turn:0,turns:[],scene,combatant:{tokenId:'a',sceneId:'scene',visible:true}};
  const ticker={add:fn=>ticks.add(fn),remove:fn=>ticks.delete(fn)};
  Object.assign(canvas,{ready:true,scene,tokens:{get:id=>tokens.find(t=>t.id===id)},app:{ticker}});
  globalThis.game={user:{isGM:false},combat:{scene:{id:'unrelated'}},combats:new Map([['combat',combat]]),settings:{register:(_m,key,config)=>{configs.set(key,config);values.set(key,config.default)},get:(_m,key)=>values.get(key)}};
@@ -47,9 +47,9 @@ test('hidden, secret, unseen and foreign-scene tokens never expose a player mark
  f.tokens[0].visible=false;f.emit('refreshToken',f.tokens[0]);assert.equal(f.tokens[0].children.length,0);assert.equal(f.ticks.size,0);
 });
 test('static, off, speed zero and background tabs stop animation; legacy low opacity clamps to 50%',()=>{
- const f=fixture();refreshTurnMarker();f.set('turnMarkerDisplay','static');assert.equal(f.ticks.size,0);assert.equal(f.tokens[0].children.length,1);
- f.set('turnMarkerDisplay','off');assert.equal(f.tokens[0].children.length,0);
- f.set('turnMarkerDisplay','animated');f.set('turnMarkerSpeed',0);assert.equal(f.ticks.size,0);
+ const f=fixture();refreshTurnMarker();f.set('turnMarkerDisableAnimation',true);assert.equal(f.ticks.size,0);assert.equal(f.tokens[0].children.length,1);
+ f.set('turnMarkerEnabled',false);assert.equal(f.tokens[0].children.length,0);
+ f.set('turnMarkerEnabled',true);f.set('turnMarkerDisableAnimation',false);f.set('turnMarkerSpeed',0);assert.equal(f.ticks.size,0);
  f.set('turnMarkerSpeed',1);document.hidden=true;refreshTurnMarker();assert.equal(f.ticks.size,0);
  document.hidden=false;refreshTurnMarker();assert.equal(f.ticks.size,1);
  f.set('turnMarkerOpacity',0);assert.equal(f.ticks.size,1);assert.equal(f.tokens[0].children[0].alpha,.5);
@@ -67,7 +67,7 @@ test('each style caches geometry; frames do not allocate graphics or redraw path
 test('default appearance is world scoped; local display, distance, thickness 10 and blank colors remain',()=>{
  const f=fixture();assert.deepEqual(Object.keys(f.configs.get('turnMarkerStyle').choices),['off',...Object.keys(MARKER_STYLES)]);
  assert.equal(f.configs.get('turnMarkerSpeed').range.max,2);assert.equal(f.configs.get('turnMarkerOpacity').range.min,.5);assert.equal(f.configs.get('turnMarkerDistance').default,8);assert.equal(f.configs.get('turnMarkerDistance').range.max,50);assert.equal(f.configs.get('turnMarkerThickness').range.max,10);
- for(const [key,config] of f.configs)assert.equal(config.scope,['turnMarkerDisplay','turnMarkerEnabled','turnMarkerForceDefault'].includes(key)?'client':'world');
+ for(const [key,config] of f.configs)assert.equal(config.scope,['turnMarkerDisableAnimation','turnMarkerEnabled','turnMarkerForceDefault'].includes(key)?'user':'world');
  refreshTurnMarker();const old=f.tokens[0].children[0];f.set('turnMarkerDistance',30);assert.equal(old.destroyed,true);
  f.set('turnMarkerThickness',10);
  assert.equal(f.configs.get('turnMarkerColor').type.options.blank,true);
@@ -100,7 +100,7 @@ test('editor preview works outside combat, stays local, and restores the combat 
  previewTurnMarker(owner,f.tokens[1].document,profile);assert.equal(f.tokens[1].children.length,1);assert.equal(f.tokens[0].children.length,0);assert.equal(f.combat.started,false);assert.equal(f.tokens[1].document.profile,undefined);
  f.set('turnMarkerForceDefault',true);assert.equal(f.tokens[1].children[0].alpha,.8);
  f.set('turnMarkerEnabled',false);assert.equal(f.tokens[1].children.length,0);f.set('turnMarkerEnabled',true);
- f.set('turnMarkerDisplay','static');assert.equal(f.ticks.size,0);assert.equal(f.tokens[1].children.length,1);
+ f.set('turnMarkerDisableAnimation',true);assert.equal(f.ticks.size,0);assert.equal(f.tokens[1].children.length,1);
  f.combat.started=true;f.emit('updateCombat');assert.equal(f.tokens[0].children.length,0);
  endTurnMarkerPreview(owner);assert.equal(f.tokens[1].children.length,0);assert.equal(f.tokens[0].children.length,1);
  previewTurnMarker(owner,f.tokens[1].document,profile);f.emit('canvasTearDown');assert.equal(f.tokens[1].children.length,0);refreshTurnMarker();assert.equal(f.tokens[0].children.length,1);
@@ -125,15 +125,8 @@ test('viewer local default renders for NPCs and force-default; other player cust
  game.user.getFlag=()=>undefined;f.emit('updateUser');assert.equal(f.ticks.size,1);
 });
 
-test('display dropdown has only Animated/Static; legacy Off migrates to master disabled',async()=>{
- const f=fixture();assert.deepEqual(f.configs.get('turnMarkerDisplay').choices,{animated:'Animated',static:'Static'});
- game.settings.set=async(_m,key,value)=>f.set(key,value);
- f.set('turnMarkerDisplay','off');
- // Register against a hook collector to await the asynchronous native ready handler.
- const original=Hooks.on;let ready;Hooks.on=(name,fn)=>{if(name==='ready')ready=fn;return original(name,fn)};
- registerTurnMarker();f.set('turnMarkerDisplay','off');await ready();
- assert.equal(f.values.get('turnMarkerEnabled'),false);assert.equal(f.values.get('turnMarkerDisplay'),'animated');assert.equal(f.ticks.size,0);
- f.set('turnMarkerEnabled',true);assert.equal(f.ticks.size,1);
+test('motion is a checkbox and the retired dropdown is absent',()=>{
+ const f=fixture();assert.equal(f.configs.has('turnMarkerDisplay'),false);assert.equal(f.configs.get('turnMarkerDisableAnimation').type,Boolean);
 });
 
 

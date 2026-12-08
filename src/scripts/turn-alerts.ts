@@ -1,3 +1,4 @@
+import type {NativeSettingScope} from "./user-scope.js";
 import {playNotificationSound} from "./notification-sounds.js";
 import {displayedEncounter} from "./encounter.js";
 import {postHUDMessage} from "./hud-messages.js";
@@ -21,12 +22,12 @@ let watchedToken:Token|undefined;
 function clearNextMarker(){if(!marker)return;marker.ticker.remove(marker.tick);marker.art.destroy({children:true});marker=undefined;}
 export function refreshNextTurnMarker():void {
   const combat=displayedEncounter(),next=combat&&nextCombatant(combat);
-  const token=next?.tokenId?canvas.tokens?.get(next.tokenId):undefined;
+  const token=next?.tokenId?canvas!.tokens?.get(next.tokenId):undefined;
   watchedToken=token;
-  if(!canvas.ready||!canvas.app||!game.settings!.get(M,"turnMarkerEnabled")||!game.settings!.get(M,"nextTurnMarker")
-    ||game.settings!.get(M,"turnMarkerDisplay")==="off"||!next?.visible||next.sceneId!==canvas.scene?.id
+  if(!canvas?.ready||!canvas!.app||!game.settings!.get(M,"turnMarkerEnabled")||!game.settings!.get(M,"nextTurnMarker")
+    ||!next?.visible||next.sceneId!==canvas!.scene?.id
     ||!token||["container", "blackIce", "demon"].includes(String(token.actor?.type))||token.destroyed||token.isPreview||!token.visible||(!game.user?.isGM&&(token.document.hidden||token.document.isSecret))){clearNextMarker();return;}
-  const grid=Number(canvas.scene!.grid.size)||100,key=[token.w,token.h,grid].join(":");
+  const grid=Number(canvas!.scene!.grid.size)||100,key=[token.w,token.h,grid].join(":");
   if(marker?.token!==token||marker.key!==key||marker.art.destroyed){
     clearNextMarker();const art=new PIXI.Container();
     const radius=Math.max(token.w,token.h)/2+grid*.035,spread=grid*.22;
@@ -45,9 +46,9 @@ export function refreshNextTurnMarker():void {
     art.position.set(token.w/2,token.h/2);token.addChildAt(art,0);frame(.12);
     let phase=.12;
     const tick=(delta:number)=>{if(document.hidden||!token.visible||!token.renderable)return;phase=(phase+Math.min(delta/60,.1)/5)%1;frame(phase);};
-    marker={token,art,frame,ticker:canvas.app.ticker,tick,key,running:false};
+    marker={token,art,frame,ticker:canvas!.app.ticker,tick,key,running:false};
   }
-  const animate=game.settings!.get(M,"turnMarkerDisplay")==="animated"&&!document.hidden;
+  const animate=!game.settings!.get(M,"turnMarkerDisableAnimation")&&!document.hidden;
   if(animate!==marker.running){marker.running=animate;if(animate)marker.ticker.add(marker.tick);else{marker.ticker.remove(marker.tick);marker.frame(.12);}}
 }
 const seen=new Map<string,string>();
@@ -65,8 +66,8 @@ export function notifyTurnChange(combat:Combat):void {
 export function registerTurnAlerts():void {
   let frame=0;
   const refresh=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;refreshNextTurnMarker();});};
-  game.settings!.register(M,"nextTurnMarker",{name:"Next-turn indicator",hint:"Three subtle concentric rings pulse outward around the next combatant. Respects indicator visibility and static display preferences.",scope:"client",config:true,type:Boolean,default:true,onChange:refreshNextTurnMarker});
-  game.settings!.register(M,"turnPopups",{name:"Turn popups",hint:"Show popup-only alerts when your turn starts or is next. Player clients only; nothing is added to the HUD message list.",scope:"client",config:true,type:Boolean,default:true});
+  game.settings!.register<boolean, typeof M, "nextTurnMarker">(M,"nextTurnMarker",{name:"Next-turn indicator",hint:"Three subtle concentric rings pulse outward around the next combatant. Respects indicator visibility and static display preferences.",scope:"user" as NativeSettingScope,config:true,type:Boolean,default:true,onChange:refreshNextTurnMarker});
+  game.settings!.register<boolean, typeof M, "turnPopups">(M,"turnPopups",{name:"Turn popups",hint:"Show popup-only alerts when your turn starts or is next. Player clients only; nothing is added to the HUD message list.",scope:"user" as NativeSettingScope,config:true,type:Boolean,default:true});
   const remember=(combat:Combat)=>seen.set(combat.id!,turnKey(combat));
   Hooks.on("ready",()=>{for(const combat of game.combats??[])remember(combat);refresh();});
   Hooks.on("createCombat",remember);
@@ -75,11 +76,11 @@ export function registerTurnAlerts():void {
     if(["round","turn","active","scene","settings"].some(path=>updateTouchesPath(changes,path)))refresh();
   });
   Hooks.on("deleteCombat",(combat:Combat)=>{seen.delete(combat.id!);refresh();});
-  for(const hook of ["canvasReady","createCombatant","updateCombatant","deleteCombatant","updateUser"])Hooks.on(hook,refresh);
+  for(const hook of ["canvasReady","createCombatant","updateCombatant","deleteCombatant","updateUser"] as const)Hooks.on(hook,refresh);
   Hooks.on("updateSetting",(setting:{key?:string})=>{if(setting.key?.startsWith(M+".turnMarker")||setting.key===M+".nextTurnMarker")refresh();});
   Hooks.on("updateActor",(actor:Actor)=>{if(actor.uuid===watchedToken?.actor?.uuid)refresh();});
   Hooks.on("updateToken",(token:TokenDocument)=>{if(token===watchedToken?.document)refresh();});
-  for(const hook of ["drawToken","refreshToken"])Hooks.on(hook,(token:Token)=>{if(token.document===watchedToken?.document)refresh();});
+  for(const hook of ["drawToken","refreshToken"] as const)Hooks.on(hook,(token:Token)=>{if(token.document===watchedToken?.document)refresh();});
   Hooks.on("destroyToken",(token:Token)=>{if(marker?.token===token)clearNextMarker();});
   Hooks.on("canvasTearDown",()=>{cancelAnimationFrame(frame);frame=0;watchedToken=undefined;clearNextMarker();});
   document.addEventListener("visibilitychange",refresh);

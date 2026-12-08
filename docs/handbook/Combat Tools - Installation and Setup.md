@@ -30,7 +30,7 @@ https://github.com/GMPneuma/PneumaCombatTools/releases/latest/download/module.js
 - **Ranged Evasion:** RAW, disabled, or configured homebrew.
 - **Area Attacks & Suppressive Fire:** geometry, recipients' evasion, optional MOVE costs and Cover Up.
 - **EMP Effect behavior:** selection method, eligible items and limb/frame consequences.
-- **QuickHack:** enable it and choose availability/routing; disable standalone Quickhack if using the integration.
+- **QuickHack:** enable it and choose availability and routing.
 - **Movement:** choose counter behavior and starting combat movement mode.
 - **Personal display:** configure Combat Bar, Biomonitor, Token HUD, hover DVs and turn indicators.
 

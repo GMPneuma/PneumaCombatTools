@@ -1,4 +1,5 @@
-<form class="pneuma-area-editor" autocomplete="off">
+<div class="pneuma-form-content pneuma-area-editor">
+  <div class="pneuma-form-body">
   <div class="pneuma-area-editor-body">
     <section class="pneuma-area-rules" aria-labelledby="pct-area-rules-title"><h3 id="pct-area-rules-title">Evasion &amp; Cover Up</h3>
       <div class="pneuma-area-rule-fields">
@@ -12,7 +13,7 @@
           <div class="form-group"><label for="pct-evade-move">Evasion requires MOVE</label><input id="pct-evade-move" type="checkbox" name="evadeMove" {{checked evadeMove}}></div>
           <div class="form-group"><label for="pct-evade-borrow">Borrow from next turn</label><input id="pct-evade-borrow" type="checkbox" name="evadeBorrow" {{checked evadeBorrow}}></div>
           <p class="notes">Successful evaders must leave the area. MOVE costs are optional.</p>
-          <div class="form-group"><label for="pct-cover-up" data-cover-up-label>Allow Cover Up</label><input id="pct-cover-up" type="checkbox" name="coverUp" {{checked coverUp}}></div>
+          <div class="form-group"><label for="pct-cover-up" data-cover-up-label>Allow Cover Up <img class="pneuma-homebrew-badge" src="modules/pneuma-combattools/styles/pneuma-homebrew.png" alt="Pneuma’s Homebrew" tabindex="0" data-tooltip-class="pneuma-homebrew-tooltip" data-tooltip-html="&lt;div class='pneuma-homebrew-preview'&gt;&lt;img src='modules/pneuma-combattools/styles/pneuma-homebrew.png' alt=''&gt;&lt;strong&gt;Pneuma’s Homebrew&lt;/strong&gt;&lt;/div&gt;"></label><input id="pct-cover-up" type="checkbox" name="coverUp" {{checked coverUp}}></div>
         </fieldset>
       </div>
       <details class="pneuma-area-help"><summary>Rule details</summary>
@@ -52,5 +53,6 @@
     <p class="notes">Areas respect walls. These distances set the affected area, not weapon range.</p>
 
   </div>
+    </div>
   <footer class="sheet-footer pneuma-combat-save-footer flexrow"><button type="submit"><i class="fas fa-save" aria-hidden="true"></i> Save AoE settings</button></footer>
-</form>
+</div>

@@ -21,6 +21,6 @@ test('HUD sound suppression is carried through flash and queued notices and vali
  postHUDMessage({source:'test',id:'quiet',text:'Quiet',mode:'flash',suppressDefaultSound:true});assert.equal(flashes[0].suppressDefaultSound,true);
  postHUDMessage({source:'test',id:'default',text:'Normal',mode:'flash'});assert.equal(flashes[1].suppressDefaultSound,undefined);
  postHUDMessage({source:'test',id:'queue',text:'Queued',mode:'queued',suppressDefaultSound:true});assert.equal(listHUDMessages()[0].suppressDefaultSound,true);
- assert.throws(()=>postHUDMessage({source:'test',text:'Invalid',suppressDefaultSound:'yes'}),/Invalid HUD/);
+ assert.throws(()=>postHUDMessage({source:'test',text:'Invalid',mode:'timed',suppressDefaultSound:'yes'}),/Invalid HUD/);
  dismissHUDMessage('test','queue');
 });

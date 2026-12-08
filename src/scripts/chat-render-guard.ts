@@ -1,33 +1,35 @@
-import {registerNativeWrapper} from './native-wrappers.js';
+import {registerNativeWrapper} from "./native-wrappers.js";
 
-/** v12 updateMessage otherwise posts a second copy while postOne awaits getHTML. */
+/** Native ChatLog serializes renders. Wait for an earlier same-card operation before checking for duplicates. */
 export function installChatRenderGuard(prototype: object): void {
-  const states = new WeakMap<object, {posts: Map<string, Promise<unknown>>; updates: Map<string, Promise<unknown>>}>();
-  const state = (log: object) => {
-    let value = states.get(log);
-    if (!value) { value = {posts:new Map(),updates:new Map()}; states.set(log,value); }
-    return value;
+  const pending = new WeakMap<object, Map<string, Promise<unknown>>>();
+  const operations = (log: object) => {
+    let tasks = pending.get(log);
+    if (!tasks) { tasks = new Map(); pending.set(log, tasks); }
+    return tasks;
   };
-  const track = (map: Map<string, Promise<unknown>>, id: string, work: () => unknown) => {
-    const pending = Promise.resolve().then(work);
-    map.set(id,pending);
-    const clear = () => { if (map.get(id) === pending) map.delete(id); };
-    void pending.then(clear,clear);
-    return pending;
+  const track = (tasks: Map<string, Promise<unknown>>, id: string, work: Promise<unknown>) => {
+    tasks.set(id, work);
+    const clear = () => { if (tasks.get(id) === work) tasks.delete(id); };
+    void work.then(clear, clear);
+    return work;
   };
-  registerNativeWrapper(prototype,'postOne',function(wrapped,message: ChatMessage,...args) {
-    if (!message.id) return wrapped(message,...args);
-    const posts = state(this).posts;
-    return posts.get(message.id) ?? track(posts,message.id,()=>wrapped(message,...args));
-  },'MIXED');
-  registerNativeWrapper(prototype,'updateMessage',function(wrapped,message: ChatMessage,...args) {
-    if (!message.id) return wrapped(message,...args);
+  registerNativeWrapper(prototype, "postOne", function(wrapped, message: ChatMessage, ...args) {
+    const id = message.id;
+    if (!id) return wrapped(message, ...args);
+    const tasks = operations(this);
+    const prior = tasks.get(id);
+    const post = async () => {
+      await prior?.catch(() => {});
+      if (this.element?.querySelector('.chat-scroll .chat-log')?.querySelector('.message[data-message-id="' + CSS.escape(id) + '"]')) return;
+      return wrapped(message, ...args);
+    };
+    return track(tasks, id, post());
+  }, "MIXED");
+  registerNativeWrapper(prototype, "updateMessage", function(wrapped, message: ChatMessage, ...args) {
+    const id = message.id;
+    if (!id) return wrapped(message, ...args);
     globalThis.pneumaPerformance?.chatRequest(message);
-    const current = state(this), previous = current.updates.get(message.id);
-    return track(current.updates,message.id,async()=>{
-      await previous?.catch(()=>{});
-      await current.posts.get(message.id!)?.catch(()=>{});
-      return wrapped(message,...args);
-    });
-  },'WRAPPER');
+    return track(operations(this), id, wrapped(message, ...args));
+  }, "WRAPPER");
 }

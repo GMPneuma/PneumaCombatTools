@@ -6,7 +6,7 @@
 
 1. Install Combat Tools using the [manifest in the README](../README.md#install). Use Foundry **v12**, Cyberpunk RED Core and **libWrapper**.
 2. Enable the module. Keep at least one active GM connected while players use shared attack, effect and movement workflows.
-3. Disable **Condition Lab & Triggler** if using Combat Tools to manage the status list. Disable standalone **Pneuma Quickhack** before enabling the integrated QuickHack workflow.
+3. Disable **Condition Lab & Triggler** if using Combat Tools to manage the status list.
 4. Configure scenes in meters for RED range/DV tables. Movement counters require a square grid. Review walls and area placement with your actual scene.
 5. Open **Configure Settings → Module Settings → Pneuma's Combat Tools** and choose the campaign options below.
 

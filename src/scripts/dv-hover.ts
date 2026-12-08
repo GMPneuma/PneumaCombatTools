@@ -1,12 +1,12 @@
+import type {NativeSettingScope} from "./user-scope.js";
 import {displayedEncounter} from "./encounter.js";
 import {nativeDVIds} from "./native-lookup.js";
-import { distanceWithElevation, equippedRanges, parseDV, dvTone, type RangeItem } from "./dv-data.js";
+import { distanceWithElevation, equippedRanges, tableResultDV, dvTone, type RangeItem } from "./dv-data.js";
 
 declare global {
   interface SettingConfig {
     "cyberpunk-red-core.dvRollTableCompendium": string;
     "pneuma-combattools.hoverDV": boolean;
-    "pneuma-combattools.hoverAutofire": boolean;
     "pneuma-combattools.hoverDVEncounterOnly": boolean;
   }
 }
@@ -26,7 +26,7 @@ function clear() {
 }
 
 function attacker() {
-  const controlled = canvas.tokens?.controlled ?? [];
+  const controlled = canvas!.tokens?.controlled ?? [];
   return controlled.length === 1 && controlled[0]?.actor?.isOwner && !["container", "blackIce", "demon"].includes(String(controlled[0].actor.type)) ? controlled[0] : undefined;
 }
 
@@ -53,13 +53,13 @@ export async function getTable(name: string): Promise<RollTable | undefined> {
 }
 
 function position() {
-  if (!panel || !hovered || !canvas.stage || !canvas.app) return;
+  if (!panel || !hovered || !canvas!.stage || !canvas!.app) return;
   // Convert canvas coordinates to CSS pixels; the panel remains readable while zooming.
-  const view = canvas.app.view as HTMLCanvasElement;
+  const view = canvas!.app.view as HTMLCanvasElement;
   const bounds = view.getBoundingClientRect();
-  const point = canvas.stage.toGlobal(new PIXI.Point(hovered.x + hovered.w, hovered.y));
-  const x = bounds.left + point.x * bounds.width / canvas.app.screen.width;
-  const y = bounds.top + point.y * bounds.height / canvas.app.screen.height;
+  const point = canvas!.stage.toGlobal(new PIXI.Point(hovered.x + hovered.w, hovered.y));
+  const x = bounds.left + point.x * bounds.width / canvas!.app.screen.width;
+  const y = bounds.top + point.y * bounds.height / canvas!.app.screen.height;
   const width = panel.offsetWidth;
   const height = panel.offsetHeight;
   panel.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - width - 8))}px`;
@@ -75,17 +75,16 @@ async function refresh() {
   const target = hovered;
   const source = attacker();
   if (!encounterAllowsHover() || !game.settings!.get(MODULE_ID, "hoverDV") || !target?.isVisible || ["container", "blackIce", "demon"].includes(String(target.actor?.type)) || target.isPreview ||
-    !source || source === target || canvas.activeLayer !== canvas.tokens) {clear();return;}
-  const distance = distanceWithElevation(canvas.grid!.measurePath([source.center, target.center], {}).distance,
+    !source || source === target || canvas!.activeLayer !== canvas!.tokens) {clear();return;}
+  const distance = distanceWithElevation(canvas!.grid!.measurePath([source.center, target.center], {}).distance,
     source.document.elevation, target.document.elevation);
-  const weapons = equippedRanges(Array.from(source.actor!.items) as unknown as RangeItem[],
-    game.settings!.get(MODULE_ID, "hoverAutofire"));
+  const weapons = equippedRanges(Array.from(source.actor!.items) as unknown as RangeItem[]);
   const tables = new Map<string, Promise<RollTable | undefined>>();
   const lines = await Promise.all(weapons.map(async weapon => {
     try {
       if (!tables.has(weapon.table)) tables.set(weapon.table, getTable(weapon.table));
       const table = await tables.get(weapon.table);
-      const dv = parseDV(table?.getResultsForRoll(distance)[0]?.text);
+      const dv = tableResultDV(table?.getResultsForRoll(distance)[0]);
       if (dv === undefined) return;
       const suffix = weapon.autofire ? ` (${game.i18n!.localize("CPR.global.itemType.skill.autofire")})` : "";
       return { dv, name: `${weapon.name}${suffix}` };
@@ -118,10 +117,10 @@ async function refresh() {
 }
 
 export function registerHoverDV() {
-  for (const [key, defaultValue] of [["hoverDV", true], ["hoverAutofire", false], ["hoverDVEncounterOnly", true]] as const) {
-    game.settings!.register(MODULE_ID, key, {
+  for (const key of ["hoverDV", "hoverDVEncounterOnly"] as const) {
+    game.settings!.register<boolean, typeof MODULE_ID, typeof key>(MODULE_ID, key, {
       name: `PNEUMA_COMBAT_TOOLS.${key}Name`, hint: `PNEUMA_COMBAT_TOOLS.${key}Hint`,
-      scope: "client", config: true, type: Boolean, default: defaultValue,
+      scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true,
       onChange: () => { void refresh(); },
     });
   }
@@ -131,7 +130,7 @@ export function registerHoverDV() {
     else return;
     void refresh();
   });
-  for (const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "canvasReady"]) Hooks.on(hook, () => { void refresh(); });
+  for (const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "canvasReady"] as const) Hooks.on(hook, () => { void refresh(); });
   Hooks.on("controlToken", () => { void refresh(); });
   Hooks.on("canvasPan", position);
   Hooks.on("refreshToken", (token: Token) => {
@@ -143,10 +142,10 @@ export function registerHoverDV() {
   Hooks.on("updateToken", (document: TokenDocument) => {
     if (document === hovered?.document || document === attacker()?.document) void refresh();
   });
-  for (const hook of ["createItem", "updateItem", "deleteItem"]) {
+  for (const hook of ["createItem", "updateItem", "deleteItem"] as const) {
     Hooks.on(hook, (item: Item) => { if (item.parent === attacker()?.actor) void refresh(); });
   }
-  for (const hook of ["updateRollTable", "createRollTable", "deleteRollTable", "updateTableResult", "createTableResult", "deleteTableResult"]) {
+  for (const hook of ["updateRollTable", "createRollTable", "deleteRollTable", "updateTableResult", "createTableResult", "deleteTableResult"] as const) {
     Hooks.on(hook, () => { tableCache.clear(); if (hovered) void refresh(); });
   }
   Hooks.on("updateCompendium", () => {tableCache.clear();if(hovered)void refresh();});

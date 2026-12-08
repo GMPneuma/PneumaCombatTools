@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync,existsSync} from "node:fs";
-// Optional integration fixture: exercise the installed v12 algorithms without redistributing Foundry source.
-const path=process.env.PNEUMA_FOUNDRY_SOURCE;
+// Optional integration fixture: exercise the installed v13 algorithms without redistributing Foundry source.
+const path=process.env.PNEUMA_FOUNDRY_V13_TEMPLATE_SOURCE;
 const source=path&&existsSync(path)?readFileSync(path,"utf8"):null;
 function method(name){const start=source.indexOf("  "+name+"(",source.indexOf("class MeasuredTemplate extends"));assert.ok(start>0);return source.slice(start,source.indexOf("\n  }",start)+4)}
 class Polygon {
@@ -20,15 +20,31 @@ function setup(){
  getCenterPoint:p=>({x:(p.j??Math.floor(p.x/100))*100+50,y:(p.i??Math.floor(p.y/100))*100+50}),getTopLeftPoint:p=>({x:p.j*100,y:p.i*100}),
  getVertices:p=>[{x:p.x,y:p.y},{x:p.x+100,y:p.y},{x:p.x+100,y:p.y+100},{x:p.x,y:p.y+100}]};
  globalThis.canvas={grid,scene:{grid},dimensions:{distancePixels:50,rect:{x:0,y:0,width:2000,height:2000}}};
- const Native=Function("return class {"+["static getRayShape","static getConeShape","static getCircleShape","_getGridHighlightPositions"].map(method).join("\n")+"}")();
+ const Native=Function("return class {"+["static getRayShape","static getConeShape","static getCircleShape","_getGridHighlightPositions","testPoint"].map(method).join("\n")+"}")();
  globalThis.CONFIG={MeasuredTemplate:{objectClass:Native},Canvas:{polygonBackends:{move:{create:(_p,c)=>c.boundaryShapes[0]},sight:{create:(_p,c)=>c.boundaryShapes[0]}}}};
  return Native;
 }
-const {areaCoverage,clippedPoints,templateData}=await import("../dist/scripts/aoe/placement.js");
-test("native v12 diagonal ray highlights and recipients agree",{skip:!source},()=>{
+const {areaCoverage,clippedPoints,coveredTokenDocuments,templateData}=await import("../dist/scripts/aoe/placement.js");
+test("off-screen coverage uses native document sizes and requires positive footprint overlap",()=>{
+ const token=(x,y,width,height,hidden=false)=>({x,y,hidden,getSize:()=>({width,height})});
+ const hidden=token(40,55,15,10,true);
+ const straddles=token(49,60,80,12);
+ const touchesEdge=token(100,50,20,30);
+ const outside=token(80,101,30,50);
+ const scene={tokens:[hidden,straddles,touchesEdge,outside]};
+ const cells=[
+   [50,50,75,50,75,100,50,100],
+   [75,50,100,50,100,100,75,100]
+ ];
+ assert.deepEqual(coveredTokenDocuments(scene,cells),[hidden,straddles]);
+ assert.deepEqual(coveredTokenDocuments(scene,[]),[]);
+});
+
+test("native v13 diagonal ray highlights and recipients agree",{skip:!source},()=>{
  const Native=setup();const area={shape:"ray",origin:{x:150,y:150},direction:Math.PI/4,length:600,width:100};
  const d=templateData(area),points=clippedPoints(area);
- const cells=Native.prototype._getGridHighlightPositions.call({document:d,shape:new Polygon(points.map((n,i)=>n-(i%2?d.y:d.x)))});
+ const template=Object.assign(new Native(),{document:d,shape:new Polygon(points.map((n,i)=>n-(i%2?d.y:d.x)))});
+ const cells=template._getGridHighlightPositions();
  const covered=areaCoverage(area);
  for(let x=0;x<900;x+=100)for(let y=0;y<900;y+=100)assert.equal(covered({x,y,width:100,height:100}),cells.some(p=>p.x===x&&p.y===y),x+","+y);
  assert.equal(covered({x:300,y:300,width:100,height:100}),true);assert.equal(covered({x:600,y:100,width:100,height:100}),false);

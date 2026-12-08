@@ -1,13 +1,16 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 import { overlaps } from "./aoe-geometry-fixture.mjs";
+globalThis.CSS={escape:String};
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {registerHooks} from "node:module";
 globalThis.FormApplication=class {}; globalThis.Hooks={once(){},on(){}};
 registerHooks({resolve(specifier,context,next){
- if(specifier==="/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js")return {shortCircuit:true,url:'data:text/javascript,export const CPRRoll=globalThis.SmartRoll'};
- if(specifier==="./placement.js"&&context.parentURL?.endsWith("/aoe/workflow.js"))return {shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent('export const templateData=area=>({t:area.shape,x:area.origin.x,y:area.origin.y}); export const areaCoverage=area=>box=>globalThis.testCoverage(area,box) && !globalThis.CONFIG.Canvas.polygonBackends.move.testCollision(area.origin,{x:box.x+1,y:box.y+1},{type:"move",mode:"any"}); export const areaCells=()=>[]; export const clippedPoints=()=>[]; export const placeArea=async(make,p)=>globalThis.previewCancel?null:make(p);')};
+ if(specifier==="/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js")return {shortCircuit:true,url:'data:text/javascript,export const CPRRoll={create:(...args)=>globalThis.SmartRoll.create(...args)}'};
+ if(specifier==="./placement.js"&&context.parentURL?.endsWith("/aoe/workflow.js"))return {shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent('export const templateData=area=>({t:area.shape,x:area.origin.x,y:area.origin.y}); export const areaCoverage=area=>box=>globalThis.testCoverage(area,box) && !globalThis.CONFIG.Canvas.polygonBackends.move.testCollision(area.origin,{x:box.x+1,y:box.y+1},{type:"move",mode:"any"}); export const coveredTokenDocuments=(scene,cells)=>globalThis.testCoveredTokenDocuments(scene,cells); export const areaGridPositions=()=>[]; export const areaCells=area=>globalThis.testAreaCells?.(area)??[]; export const clippedPoints=()=>[]; export const placeArea=async(make,p)=>globalThis.previewCancel?null:make(p);')};
  if(specifier==="/systems/cyberpunk-red-core/modules/extern/cpr-dice-handler.js")return {shortCircuit:true,url:"data:text/javascript,export default {handle3dDice:async(roll,mode)=>{globalThis.diceShown.push({roll,mode})}}"};
  if(specifier==="./damage-application.js"&&context.parentURL?.endsWith("/damage-flow.js"))return {shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent('export async function captureDamageApplication(actor,n,l,id,apply){globalThis.testCoverUp=arguments[5];await apply(actor);arguments[6]?.({rawDamageDealt:globalThis.testPenetrated?5:0,hpReduction:globalThis.testPenetrated?5:0});return ["<div>applied</div>"]}')};
  return next(specifier,context);
@@ -21,14 +24,14 @@ const M="pneuma-combattools",get=(o,p)=>p.split(".").reduce((v,k)=>v?.[k],o);
 const collection=rows=>Object.assign(rows,{get(id){return this.find(r=>r.id===id)},has(id){return !!this.get(id)}});
 function fixture(kind="explosive",total=20){
  let serial=0;const messages=[],docs=new Map(),calls=[];
- globalThis.previewCancel=false;globalThis.diceShown=[];globalThis.Roll={fromJSON:JSON.parse};
- globalThis.foundry={utils:{getProperty:get,deepClone:structuredClone,randomID:()=>String(++serial)}};
+ globalThis.previewCancel=false;globalThis.diceShown=[];globalThis.Roll={fromJSON:JSON.parse,parse:formula=>[formula]};
+ globalThis.foundry=mockFoundry({utils:{getProperty:get,deepClone:structuredClone,randomID:()=>String(++serial)}});
  globalThis.ui={notifications:{info(){},warn(){},error(){}}};
  const users=collection([{id:"gm",isGM:true,active:true},{id:"att",isGM:false,active:true},{id:"def",isGM:false,active:true},{id:"stranger",isGM:false,active:true}]);
- globalThis.game={i18n:{localize:key=>key},user:users[0],users,messages:collection(messages),modules:new Map([["pneuma-combattools",{}]]),settings:{get:(_m,k)=>k==="areaSettings"?defaults:k==="rollMode"?"roll":false},tables:{getName:()=>({getResultsForRoll:()=>[{text:"13"}]})}};
+ globalThis.game={dice3d:{async showForRoll(roll,user,sync,whisper){diceShown.push({roll,whisper});}},i18n:{localize:key=>key},user:users[0],users:mockUsers(users),messages:collection(messages),modules:new Map([["pneuma-combattools",{}]]),settings:{get:(_m,k)=>k==="areaSettings"?defaults:k==="rollMode"?"roll":false},tables:{getName:()=>({getResultsForRoll:()=>[{description:"13"}]})}};
  const mkActor=(id,owner)=>({id,uuid:"Actor."+id,type:"character",items:collection([]),effects:[],async createEmbeddedDocuments(_type,rows){this.effects.push(...rows.map(r=>({...r,statuses:new Set(r.statuses)})));},system:{stats:{ref:{value:8},luck:{value:5}}},testUserPermission:u=>u.id===owner,update:async()=>{},_applyDamage:async()=>{calls.push("apply:"+id)}});
  const a=mkActor("a","att"),b=mkActor("b","def"),c=mkActor("c","def");for(const actor of [a,b,c])docs.set(actor.uuid,actor);
- const token=(id,actor,x)=>{const document={id,uuid:"Scene.s.Token."+id,actor,name:id,texture:{src:"icon.png"},parent:{id:"s"}};docs.set(document.uuid,document);const token={id,document,actor,name:id,x,y:0,w:100,h:100,center:{x:x+50,y:50},checkCollision:()=>false};document.object=token;document.update=async change=>{token.x=change.x;token.y=change.y;token.center={x:change.x+50,y:change.y+50};Object.assign(document,change);};return token;};
+ const token=(id,actor,x)=>{const document={id,_source:{x,y:0},getCenterPoint:p=>({x:p.x+50,y:p.y+50}),uuid:"Scene.s.Token."+id,actor,name:id,texture:{src:"icon.png"},parent:{id:"s"}};docs.set(document.uuid,document);const token={id,document,actor,name:id,x,y:0,w:100,h:100,center:{x:x+50,y:50},checkCollision:()=>false};document.object=token;document.update=async change=>{document._source={x:change.x,y:change.y};token.x=change.x;token.y=change.y;token.center={x:change.x+50,y:change.y+50};Object.assign(document,change);document.flags??={};document.flags[M]??={};if(change["flags."+M+".aoeEscape"])document.flags[M].aoeEscape=change["flags."+M+".aoeEscape"];};return token;};
  const source=token("a",a,0),target=token("b",b,400),third=token("c",c,500),outside=token("o",c,1000);
  const templates=collection([]);
  const scene={id:"s",grid:{size:100,distance:2,units:"m"},templates,async createEmbeddedDocuments(_type,rows){const t={...rows[0],id:"template"+(++serial),update:async data=>Object.assign(t,data)};templates.push(t);return [t]}};
@@ -42,7 +45,7 @@ function fixture(kind="explosive",total=20){
  globalThis.DOMParser=class{parseFromString(html){return {querySelectorAll:()=>[],querySelector:()=>null,body:{innerHTML:html}}}};
  const weapon={id:"w",type:"weapon",name:"Weapon",system:{isRanged:true,weaponType:kind==="shell"?"shotgun":kind==="suppression"?"assaultRifle":"rocketLauncher",magazine:{value:20},dvTable:"DV Rocket Launcher",fireModes:{suppressiveFire:true}},
  _getLoadedAmmoProp:p=>p==="variety"?(kind==="shell"?"shotgunShell":"rocket"):p==="type"?"basic":undefined,
- createRoll(mode){calls.push(mode);return {formula:mode==="damage"?"8d6":"1d10",luck:0,resultTotal:total,rollCard:"native",wasCritical:()=>false,handleRollDialog:async()=>true,async roll(){calls.push("roll");this._roll={toJSON:()=>({total:7})};this._critRoll={toJSON:()=>({total:3})}}};},
+ createRoll(mode){calls.push(mode);return {render:async()=>"<div>dice</div>",dice:[],mods:[],total,toJSON:()=>({total}),formula:mode==="damage"?"8d6":"1d10",luck:0,resultTotal:total,rollCard:"native",wasCritical:()=>false,handleRollDialog:async()=>true,async roll(){calls.push("roll");}};},
  hasAmmo(roll){return this.system.magazine.value>=(kind==="suppression"?10:1)},
  async confirmRoll(roll){this.system.magazine.value-=kind==="suppression"?10:1;calls.push("consume");return roll}};
  a.items.push(weapon);
@@ -265,16 +268,16 @@ test("shell evasion also waits for relocation",async()=>{
 
  test("area attack dice reveal only after the last response and never repeat",async()=>{
   const f=fixture();await startAreaAttack(f.source,f.target,"w","attack");
-  assert.deepEqual(f.data().exchange.dice,[JSON.stringify({total:7}),JSON.stringify({total:3})]);
+  assert.deepEqual(f.data().exchange.dice,[JSON.stringify({total:20})]);
   f.data().exchange.rollMode="gmroll";
   await f.request("decline");assert.equal(diceShown.length,0);
   await f.request("claim",{target:f.third.document.uuid,nonce:"last"});assert.equal(diceShown.length,0);
   await f.request("commit",{target:f.third.document.uuid,nonce:"last",total:25,html:"defense"});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(diceShown,[{roll:{total:7},mode:"gmroll"},{roll:{total:3},mode:"gmroll"}]);
+  assert.deepEqual(diceShown,[{roll:{total:20},whisper:null}]);
   assert.equal(f.data().attackDiceRevealed,true);
   await f.request("show",{user:"gm",hidden:false});
-  await new Promise(resolve=>setImmediate(resolve));assert.equal(diceShown.length,2);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(diceShown.length,1);
  });
  test("legacy area cards do not replay dice on later saves",async()=>{
   const f=fixture();await startAreaAttack(f.source,f.target,"w","attack");
@@ -289,7 +292,7 @@ test("scatter placement stays silent until all responses resolve",async()=>{
  await f.request("show",{user:"gm",hidden:false});assert.equal(diceShown.length,0);
  await f.request("scatter",{user:"gm",area:f.data().area});assert.equal(diceShown.length,0);
  for(const row of [...f.data().rows])await f.request("decline",{target:row.uuid});
- await new Promise(resolve=>setImmediate(resolve));assert.equal(diceShown.length,2);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(diceShown.length,1);
 });
 
 test("poison grenades use per-target resistance instead of normal damage",async()=>{
@@ -314,12 +317,29 @@ test("incendiary ignition is offered only after penetrating damage",async()=>{
   assert.equal(Object.keys(f.messages[0].flags[M].attachedEffects??{}).length,0,"no duplicate incendiary followup");
  }
 });
+test("Improved Smart launcher and shells use the original DV before scatter or target responses",async()=>{
+ for(const kind of ["explosive","shell"]){
+  const f=fixture(kind,8), create=f.weapon.createRoll;
+  const ammo={type:"ammo",name:"Improved Smart Ammunition",system:{type:"smart"}};
+  f.weapon.getInstalledItems=()=>[ammo];
+  await assert.rejects(startAreaAttack(f.source,f.target,"w","attack"),/designated Smart Weapon/);
+  f.weapon.flags={[M]:{smartWeapon:true}};
+  f.weapon.createRoll=function(mode){const roll=create(mode);roll.mods=[{id:"heavilyObscured-coreBook",value:-4},{value:-2},{value:3}];
+   roll.removeMod=id=>{roll.mods=roll.mods.filter(mod=>mod.id!==id)};return roll;};
+  foundry.applications.api.DialogV2.prompt=async options=>options.ok.callback(null,null,{element:{querySelector:()=>({value:"0"})}});
+  globalThis.SmartRoll=class {static create(){return new this()}addMod(mods){assert.equal(mods[0].value,12)}
+    roll(){this.resultTotal=17}render(){return "dice"}wasCritical(){return false}toJSON(){return {total:5}}};
+  await startAreaAttack(f.source,f.target,"w","attack");
+  assert.equal(f.data().phase,"responses");assert.equal(f.data().exchange.total,17);assert.equal(f.weapon.system.magazine.value,19);
+ }
+});
 test("smart rockets cannot fire without installed Targeting Scope",async()=>{const f=fixture();f.weapon._getLoadedAmmoProp=p=>p==="type"?"smart":"rocket";await assert.rejects(startAreaAttack(f.source,f.target,"w","attack"),/Targeting Scope/);assert.equal(f.weapon.system.magazine.value,20)});
 
 test("smart second chance uses only base 10 and Luck, before scatter, with one rocket consumed",async()=>{
  const f=fixture("explosive",10);f.weapon._getLoadedAmmoProp=p=>p==="type"?"smart":"rocket";f.a.items.push({id:"scope",type:"cyberware",name:"Targeting Scope",system:{isInstalledInActor:true}});
- globalThis.SmartRoll=class {constructor(){this.luck=0;this.mods=[];this.additionalMods=[];this.resultTotal=18;this.rollCard="native"}addMod(m){this.mods.push(...m)}async handleRollDialog(){this.mods.push({value:100,source:"unrelated"});this.additionalMods.push({value:100});return true}wasCritical(){return false}async roll(){assert.deepEqual(this.mods,[{value:10,source:"Smart ammunition"}]);assert.deepEqual(this.additionalMods,[]);this._roll={toJSON:()=>({total:8})}}};
- await startAreaAttack(f.source,f.target,"w","attack");assert.equal(f.data().phase,"responses");assert.equal(f.data().exchange.total,18);assert.equal(f.weapon.system.magazine.value,19);assert.equal(f.data().exchange.dice.length,3);assert.match(f.data().exchange.html,/pneuma-smart-first/);
+ foundry.applications.api.DialogV2.prompt=async options=>options.ok.callback(null,null,{element:{querySelector:()=>({value:"0"})}});
+ globalThis.SmartRoll=class {static create(){return new this();} render(){return "<div>dice</div>";} toJSON(){return {total:8};} constructor(){this.luck=0;this.mods=[];this.additionalMods=[];this.resultTotal=18;this.rollCard="native"}addMod(m){this.mods.push(...m)}async handleRollDialog(){this.mods.push({value:100,source:"unrelated"});this.additionalMods.push({value:100});return true}wasCritical(){return false}async roll(){assert.deepEqual(this.mods,[{value:10,source:"Smart Ammunition"}]);assert.deepEqual(this.additionalMods,[]);}};
+ await startAreaAttack(f.source,f.target,"w","attack");assert.equal(f.data().phase,"responses");assert.equal(f.data().exchange.total,18);assert.equal(f.weapon.system.magazine.value,19);assert.equal(f.data().exchange.dice.length,2);assert.match(f.data().exchange.html,/pneuma-smart-first/);
 });
 
 test("leg injury blocks shell/blast evasion and late commits, but leaves Concentration available",async()=>{
@@ -337,7 +357,7 @@ test('automatic area defense skips all dialogs, rolls NPCs once and retains manu
  const {automateArea}=await import('../dist/scripts/aoe/workflow.js');const f=fixture();
  game.settings.get=(_m,k)=>k==='areaSettings'?defaults:k==='npcAutoEvasion'?true:k==='evasionEligibility'?'raw':k==='rollMode'?'roll':false;
  await startAreaAttack(f.source,f.target,'w','attack');const message=game.messages[0];let rolls=0;
- for(const token of canvas.tokens.placeables){token.actor.hasPlayerOwner=false;token.actor.items.push({id:'evade',type:'skill',name:'Evasion',createRoll(){return {luck:0,rollCard:'native',resultTotal:30,handleRollDialog(){throw Error('Unexpected GM dialog')},async roll(){rolls++},wasCritical(){return false}}},async confirmRoll(r){return r}});}
+ for(const token of canvas.tokens.placeables){token.actor.hasPlayerOwner=false;token.actor.items.push({id:'evade',type:'skill',name:'Evasion',createRoll(){return {render:async()=>'<div>dice</div>',toJSON:()=>({total:30}),luck:0,rollCard:'native',resultTotal:30,handleRollDialog(){throw Error('Unexpected GM dialog')},async roll(){rolls++},wasCritical(){return false}}},async confirmRoll(r){return r}});}
  await Promise.all([automateArea(message),automateArea(message)]);const data=message.flags[M].aoe;assert(rolls>0);assert(data.rows.every(r=>r.state==='miss'));assert(data.rows.every(r=>!r.moved));const n=rolls;await automateArea(message);assert.equal(rolls,n);
 });
 test('homebrew area defense settings and player ownership prevent NPC automation',async()=>{
@@ -406,7 +426,7 @@ test('AoE item changes refresh indexed pending cards without scanning chat histo
  globalThis.Actor=class{};globalThis.Item=class{};foundry.data={fields:{ObjectField:class{}}};game.settings.register=()=>{};game.settings.registerMenu=()=>{};game.socket={on(){}};
  const actor=Object.assign(new Actor(),{uuid:'Actor.pending'}),item=Object.assign(new Item(),{parent:actor});
  const card={id:'pending',visible:true,flags:{[M]:{aoe:{phase:'responses',rows:[{actor:actor.uuid,state:'waiting'}],exchange:{combatId:'c'}}}}};
- const frames=[],changed=[];let scans=0;globalThis.requestAnimationFrame=fn=>(frames.push(fn),frames.length);ui.chat={element:{find:()=>({length:1})},updateMessage:m=>changed.push(m.id)};
+ const frames=[],changed=[];let scans=0;globalThis.requestAnimationFrame=fn=>(frames.push(fn),frames.length);ui.chat={element:{querySelector:()=>true},updateMessage:m=>changed.push(m.id)};
  game.messages={ [Symbol.iterator](){scans++;return [card][Symbol.iterator]();} };
  const {registerAreaAttacks}=await import('../dist/scripts/aoe/workflow.js');registerAreaAttacks();
  for(const fn of hooks.ready)fn();assert.equal(scans,1);
@@ -559,18 +579,24 @@ test('RAW AoE recognizes installed functional Co-Processors; Anyone and No one r
  assert.equal(areaEvasionOffer(f.b,{...defaults,evade:'none'},f.combat).allowed,false);
  assert.equal(normalizeArea({evade:'homebrew',evadeOnce:true}).evade,'homebrew');
 });
-test('AoE shares homebrew free attempts and cumulative penalties with ranged evasion',async()=>{
- const f=trackedArea({evade:'homebrew',evadePenalty:-2});f.rules.reflex.free=true;
- await startAreaAttack(f.source,f.target,'w','attack');
- await f.request('claim',{nonce:'one'});assert.equal(f.data().rows[0].claim.offer.penalty,-2);
- await f.request('commit',{nonce:'one',total:1,html:'failed'});
- assert.equal(rangedOffer(f.b,true,f.combat).penalty,-1);
- await f.request('reset',{user:'gm'});await f.request('claim',{nonce:'two'});
- assert.equal(f.data().rows[0].claim.offer.penalty,-3);
- await f.request('commit',{nonce:'two',total:30,html:'success'});
- assert.equal(rangedOffer(f.b,true,f.combat).penalty,-2);
- f.combat.round=2;assert.equal(rangedOffer(f.b,true,f.combat).free,1);
-});
+for (const [rule, step] of [['cumulative',1],['cumulative2',2]]) {
+  test(`AoE shares free attempts and cumulative -${step} penalties with ranged evasion`,async()=>{
+    const f=trackedArea({evade:'homebrew',evadePenalty:-2},rule);
+    f.rules.reflex.free=true;
+    await startAreaAttack(f.source,f.target,'w','attack');
+    await f.request('claim',{nonce:'one'});
+    assert.equal(f.data().rows[0].claim.offer.penalty,-2);
+    await f.request('commit',{nonce:'one',total:1,html:'failed'});
+    assert.equal(rangedOffer(f.b,true,f.combat).penalty,-step);
+    await f.request('reset',{user:'gm'});
+    await f.request('claim',{nonce:'two'});
+    assert.equal(f.data().rows[0].claim.offer.penalty,-2 - step);
+    await f.request('commit',{nonce:'two',total:30,html:'success'});
+    assert.equal(rangedOffer(f.b,true,f.combat).penalty,-2 * step);
+    f.combat.round=2;
+    assert.equal(rangedOffer(f.b,true,f.combat).free,1);
+  });
+}
 test('one AoE per round counts failed attempts, preserves Cover Up, and resets next round',async()=>{
  const f=trackedArea({evadeOnce:true,coverUp:true});
  await startAreaAttack(f.source,f.target,'w','attack');await f.request('claim',{nonce:'one'});
@@ -599,4 +625,289 @@ test('round changes invalidate an outstanding AoE quote without payment',async()
  await startAreaAttack(f.source,f.target,'w','attack');await f.request('claim',{nonce:'old'});f.combat.round=2;
  await assert.rejects(f.request('commit',{nonce:'old',total:30,html:'roll'}),/round changed/);
  assert.equal(f.b.system.stats.luck.value,5);
+});
+
+async function hiddenAreaFixture({total = 20, hiddenTarget = "third", mode = "roll"} = {}) {
+  const f = fixture("explosive", total);
+  const secret = f[hiddenTarget];
+  secret.name = secret.document.name = "Hidden command specialist";
+  secret.document.texture.src = "portraits/undisclosed-command-specialist.webp";
+  secret.document.hidden = true;
+  const defenseHTML = "<p>Defense of undisclosed target</p>";
+  const secrets = [secret.name, secret.document.texture.src, secret.document.uuid, secret.actor.uuid, defenseHTML];
+  const writes = [];
+  const vetoes = new Map();
+  const capture = (data, author, payload = data) => ({
+    whisper: [...(data.whisper ?? [])], blind: !!data.blind, author,
+    payload: JSON.stringify(payload)
+  });
+  const getGMs = () => game.users.filter(user => user.isGM);
+  ChatMessage.getWhisperRecipients = () => getGMs();
+  ChatMessage.applyRollMode = (data, mode) => {
+    if (mode === "gmroll" || mode === "blindroll") data.whisper = getGMs().map(user => user.id);
+    if (mode === "selfroll") data.whisper = [game.user.id];
+    if (mode === "blindroll") data.blind = true;
+  };
+  globalThis.fromUuidSync = uuid => f.docs.get(uuid);
+  globalThis.testAreaCells = undefined;
+  f.scene.tokens = collection(canvas.tokens.placeables.map(token => token.document));
+  for (const token of canvas.tokens.placeables) {
+    Object.assign(token.document, {x: token.x, y: token.y, getSize: () => ({width: token.w, height: token.h})});
+  }
+  const previousGet = game.settings.get;
+  game.settings.get = (scope, key) => key === "rollMode" ? mode : previousGet(scope, key);
+  const hooks = {};
+  globalThis.Hooks = {on: (name, fn) => (hooks[name] ??= []).push(fn), once() {}};
+  foundry.data = {fields: {ObjectField: class {}}};
+  game.settings.register = game.settings.registerMenu = () => {};
+  game.socket = {on() {}};
+  const errors = [];
+  ui.notifications.error = text => errors.push(text);
+  const {registerAreaAttacks} = await import("../dist/scripts/aoe/workflow.js");
+  const {evasionWork} = await import("../dist/scripts/combat-resolution.js");
+  registerAreaAttacks();
+  const create = ChatMessage.create;
+  ChatMessage.create = async (data, options) => {
+    writes.push(capture(data, game.user));
+    const message = await create(structuredClone(data));
+    if (options?.keepId && data._id) message.id = data._id;
+    const update = message.update.bind(message);
+    message.update = async change => {
+      writes.push(capture({...message, ...change}, message.author, change));
+      if (vetoes.has(message.id) && Object.hasOwn(change, vetoes.get(message.id))) {
+        vetoes.delete(message.id);
+        return message;
+      }
+      await update(change);
+      for (const [key, value] of Object.entries(change)) {
+        if (key === `flags.${M}.aoePrivate`) message.flags[M].aoePrivate = structuredClone(value);
+        if (key === `flags.${M}.aoePrivate.state`) message.flags[M].aoePrivate.state = structuredClone(value);
+        if (key === `flags.${M}.rollsRevealed`) message.flags[M].rollsRevealed = value;
+      }
+      writes.push(capture(message, message.author));
+      return message;
+    };
+    return message;
+  };
+  const isGMOnly = ({whisper, blind, author}) => whisper?.length > 0
+    && whisper.every(id => game.users.get(id)?.isGM) && (blind || author.isGM);
+  function assertPrivateHistory() {
+    for (const write of writes.filter(entry => !isGMOnly(entry))) {
+      for (const value of secrets) assert.ok(!write.payload.includes(value), `Player-visible message contains ${value}`);
+    }
+  }
+  function privateCard() {
+    const card = f.messages.find(message => isGMOnly(message) && message.content.includes(secret.document.uuid));
+    assert.ok(card, "The GM has a private card for the hidden target");
+    return card;
+  }
+  const deliveredByUser = new Map();
+  async function deliverAsGM(userId = "gm") {
+    game.user = f.users.get(userId);
+    let delivered = deliveredByUser.get(userId) ?? 0;
+    while (delivered < f.messages.length) {
+      const message = f.messages[delivered++];
+      deliveredByUser.set(userId, delivered);
+      for (const fn of hooks.createChatMessage) fn(message, {}, message.author.id);
+      await evasionWork(async () => {});
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.deepEqual(errors, [], "The elected GM processed the chat message");
+  }
+  return {...f, hooks, secret, defenseHTML, privateCard, deliverAsGM, assertPrivateHistory,
+    vetoNext: (message, key) => vetoes.set(message.id, key),
+    publicCard: () => f.messages.find(message => !message.whisper?.length)};
+}
+
+for (const [author, role] of [["gm", "GM"], ["att", "player"]]) {
+  test(`hidden AoE targets stay private on ${role}-authored attacks and later responses`, async () => {
+    const f = await hiddenAreaFixture();
+    game.user = f.users.get(author);
+    const allTokens = canvas.tokens.placeables;
+    if (author === "att") canvas.tokens.placeables = allTokens.filter(token => !token.document.hidden);
+    await startAreaAttack(f.source, f.target, "w", "attack");
+    const shared = f.publicCard();
+    assert.ok(shared?.content.includes(f.target.document.uuid), "Visible target keeps its public controls");
+    f.assertPrivateHistory();
+    canvas.tokens.placeables = allTokens;
+    await f.deliverAsGM();
+    const gmCard = f.privateCard();
+    assert.ok(gmCard.content.includes(f.secret.name));
+    assert.ok(gmCard.content.includes(f.secret.document.texture.src));
+
+    await f.request("decline", {user: "def", message: shared.id});
+    assert.match(shared.content, /data-state="hit"/);
+    await f.request("claim", {user: "gm", message: gmCard.id, target: f.secret.document.uuid, nonce: "private"});
+    await f.request("commit", {user: "gm", message: gmCard.id, target: f.secret.document.uuid,
+      nonce: "private", total: 25, html: f.defenseHTML});
+    assert.ok(gmCard.content.includes(f.defenseHTML));
+    assert.equal(shared.flags[M].aoe.attackDiceRevealed, true);
+    f.assertPrivateHistory();
+    assert.equal(f.calls.filter(call => call === "consume").length, 1);
+    assert.equal(f.scene.templates.length, 2, "One aim marker and one blast footprint");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(diceShown, [{roll: {total: 20}, whisper: null}], "Reveal the shared attack once");
+  });
+}
+
+for (const action of ["scatter", "add"]) {
+  test(`hidden AoE targets acquired by ${action} stay private`, async () => {
+    const f = await hiddenAreaFixture(action === "scatter" ? {total: 5} : {hiddenTarget: "outside"});
+    // The override token and third token share actor C in the base fixture.
+    if (action === "add") {
+      canvas.tokens.placeables = canvas.tokens.placeables.filter(token => token !== f.third);
+      f.scene.tokens = collection(canvas.tokens.placeables.map(token => token.document));
+    }
+    await startAreaAttack(f.source, f.target, "w", "attack");
+    await f.deliverAsGM();
+    const shared = f.publicCard();
+    const area = shared.flags[M].aoe.area;
+    await f.request(action, {user: "gm", message: shared.id, target: f.secret.document.uuid, area});
+    await f.deliverAsGM();
+    f.assertPrivateHistory();
+    assert.ok(f.privateCard().content.includes(f.secret.name));
+    assert.ok(shared.content.includes(f.target.document.uuid));
+  });
+}
+
+for (const mode of ["gmroll", "blindroll", "selfroll"]) {
+  test(`hidden AoE targets retain the original ${mode} audience`, async () => {
+    const f = await hiddenAreaFixture({mode});
+    game.user = f.users.get("att");
+    const shared = await startAreaAttack(f.source, f.target, "w", "attack");
+    await f.deliverAsGM();
+    assert.deepEqual(shared.whisper, [mode === "selfroll" ? "att" : "gm"]);
+    assert.equal(!!shared.blind, mode === "blindroll");
+    assert.ok(f.messages.every(message => message.whisper?.length > 0));
+    f.assertPrivateHistory();
+    if (mode === "selfroll") {
+      assert.equal(f.messages.length, 1, "A self roll by a player keeps its sole recipient");
+      assert.ok(shared.content.includes(f.target.document.uuid));
+    } else {
+      assert.ok(f.privateCard().content.includes(f.secret.name));
+    }
+  });
+}
+
+test("hidden AoE targets are adjudicated on their own scene while the elected GM views another scene", async () => {
+  const f = await hiddenAreaFixture();
+  const {coveredTokenDocuments} = await import("../dist/scripts/aoe/placement.js");
+  globalThis.testCoveredTokenDocuments = coveredTokenDocuments;
+  globalThis.testAreaCells = () => [[400, 0, 500, 0, 500, 100, 400, 100], [500, 0, 600, 0, 600, 100, 500, 100]];
+  f.secret.document.x = 599;  // A one-pixel overlap on the original scene.
+  f.outside.document.x = 600; // Its edge only touches the saved footprint.
+  game.user = f.users.get("att");
+  canvas.tokens.placeables = canvas.tokens.placeables.filter(token => !token.document.hidden);
+  const shared = await startAreaAttack(f.source, f.target, "w", "attack");
+  canvas.scene = {id: "gm-scene", grid: {size: 200}};
+  canvas.tokens.placeables = [];
+  await f.deliverAsGM();
+  const gmCard = f.privateCard();
+  assert.ok(gmCard.content.includes(f.secret.name));
+  assert.ok(!gmCard.content.includes(f.outside.document.uuid));
+  assert.ok(shared.content.includes(f.target.document.uuid));
+  assert.equal(canvas.scene.id, "gm-scene");
+  f.assertPrivateHistory();
+});
+
+test("hidden AoE targets in a GM self roll keep other GMs outside its audience", async () => {
+  const f = await hiddenAreaFixture({mode: "selfroll"});
+  f.users.push({id: "other-gm", isGM: true, active: true});
+  await startAreaAttack(f.source, f.target, "w", "attack");
+  await f.deliverAsGM();
+  assert.ok(f.privateCard().content.includes(f.secret.name));
+  for (const message of f.messages) assert.deepEqual(message.whisper, ["gm"]);
+});
+
+test("hidden AoE targets use the shared damage roll and keep the GM application private on retry", async () => {
+  const f = await hiddenAreaFixture();
+  const shared = await startAreaAttack(f.source, f.target, "w", "attack");
+  await f.deliverAsGM();
+  const gmCard = f.privateCard();
+  await f.request("exclude", {user: "gm", message: shared.id});
+  await f.request("decline", {user: "gm", message: gmCard.id, target: f.secret.document.uuid});
+
+  const damage = {html: "<div>Shared damage</div>", sixes: 0, values: {total: 24, bonus: 0, location: "body",
+    ablation: 1, ammo: "basic", ignorePercent: 0, ignoreBelow: 0, lethal: true}};
+  const sharedDamage = damageRequest => f.request("damage", {user: "att", message: shared.id, target: undefined, damageRequest});
+  await sharedDamage({action: "damageClaim", nonce: "shared"});
+  await sharedDamage({action: "damageCommit", nonce: "shared", damage});
+  const application = {user: "gm", message: gmCard.id, target: f.secret.document.uuid, damageRequest: {
+    action: "damageApply", targetUuid: f.secret.document.uuid, application: "recorded", applicationId: "hidden-application",
+    options: {useShield: false, damageReductionRole: false, damageReductionAE: false, brainDamageReduction: false}
+  }};
+  await f.request("damage", application);
+  await f.request("damage", application);
+  assert.deepEqual(f.calls.filter(call => call.startsWith("apply:")), ["apply:" + f.secret.actor.id]);
+  assert.ok(gmCard.content.includes("<div>applied</div>"));
+  assert.ok(!shared.content.includes("<div>applied</div>"));
+  assert.equal(shared.flags[M].aoe.exchange.damage.result.values.total, 24);
+  f.assertPrivateHistory();
+});
+
+test("hidden AoE targets recover from vetoed private and shared writes without duplicating the defense or revealing it", async () => {
+  const f = await hiddenAreaFixture();
+  const shared = await startAreaAttack(f.source, f.target, "w", "attack");
+  await f.deliverAsGM();
+  const gmCard = f.privateCard();
+  const privateRequest = {user: "gm", message: gmCard.id, target: f.secret.document.uuid, nonce: "retry"};
+  await f.request("decline", {user: "def", message: shared.id});
+
+  f.vetoNext(gmCard, `flags.${M}.aoePrivate.state`);
+  await assert.rejects(f.request("claim", privateRequest), /could not save/i);
+  assert.equal(gmCard.flags[M].aoePrivate.state.rows.find(row => row.uuid === f.secret.document.uuid).state, "waiting");
+  f.assertPrivateHistory();
+  await f.request("claim", privateRequest);
+
+  f.vetoNext(shared, `flags.${M}.aoe`);
+  const commit = {...privateRequest, total: 25, html: f.defenseHTML};
+  await assert.rejects(f.request("commit", commit), /could not be refreshed/i);
+  assert.ok(gmCard.content.includes(f.defenseHTML));
+  assert.notEqual(shared.flags[M].aoe.gmRevision, gmCard.flags[M].aoePrivate.state.gmRevision);
+  f.assertPrivateHistory();
+  await f.request("commit", commit);
+  assert.equal(shared.flags[M].aoe.gmRevision, gmCard.flags[M].aoePrivate.state.gmRevision);
+  assert.equal(shared.flags[M].aoe.attackDiceRevealed, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(diceShown, [{roll: {total: 20}, whisper: null}]);
+  f.assertPrivateHistory();
+});
+
+test("hidden AoE targets on a secondary GM self roll are resolved locally from the chat control", async () => {
+  const f = await hiddenAreaFixture({mode: "selfroll"});
+  const owner = {id: "other-gm", isGM: true, active: true};
+  f.users.push(owner);
+  game.user = owner;
+  assert.notEqual(game.users.activeGM.id, owner.id);
+  const shared = await startAreaAttack(f.source, f.target, "w", "attack");
+  const writers = [];
+  const update = shared.update.bind(shared);
+  shared.update = async change => { writers.push(game.user.id); return update(change); };
+  await f.deliverAsGM("gm");
+  await f.deliverAsGM(owner.id);
+  assert.ok(shared.content.includes(f.secret.name), "The author can adjudicate the hidden target");
+
+  // Exercise the rendered control through send(), including its decision about socket or whisper transport.
+  const sent = [];
+  game.socket.emit = (...args) => { sent.push(args); throw Error("Unexpected socket request"); };
+  const create = ChatMessage.create;
+  ChatMessage.create = async (data, options) => {
+    if (data.whisper?.some(id => id !== owner.id)) {
+      sent.push(data);
+      throw Error("Unexpected recipient for a self roll");
+    }
+    return create(data, options);
+  };
+  let click;
+  const button = {dataset: {aoeAction: "decline", aoeTarget: f.secret.document.uuid},
+    addEventListener: (_name, handler) => { click = handler; }};
+  const html = {querySelector: () => null, querySelectorAll: selector => selector === "[data-aoe-action]" ? [button] : []};
+  shared.visible = true;
+  for (const hook of f.hooks.renderChatMessageHTML) await hook(shared, html);
+  assert.equal(typeof click, "function");
+  await click({preventDefault() {}, stopPropagation() {}});
+  assert.deepEqual(sent, [], "No GM whisper or room socket request leaves this self roll");
+  assert.equal(shared.flags[M].aoe.rows.find(row => row.uuid === f.secret.document.uuid).state, "hit");
+  assert.deepEqual([...new Set(writers)], [owner.id]);
+  for (const message of f.messages) assert.deepEqual(message.whisper, [owner.id]);
 });

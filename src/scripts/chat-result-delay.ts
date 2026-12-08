@@ -17,7 +17,7 @@ function visibleResults(message: ChatMessage): Set<string> {
 }
 
 export function registerChatResultDelay(): void {
-  game.settings!.register(MODULE, "chatResultDelay", {
+  game.settings!.register<string, typeof MODULE, "chatResultDelay">(MODULE, "chatResultDelay", {
     name: "Chat result delay", hint: "This delays the reveal of dice rolls for people who prefer that the DiceSoNice visual rolls process before being revealed in chat",
     scope: "world", config: true, type: String, default: "0.0",
     // Decimal keys retain insertion order; integer object keys sort ahead of fractions.
@@ -46,7 +46,7 @@ export function registerChatResultDelay(): void {
     if (next !== enabled) { cards.clear(); enabled = next; if (enabled) seed(); }
     return enabled;
   };
-  for (const hook of ["createChatMessage", "updateChatMessage"]) Hooks.on(hook, (message: ChatMessage) => {
+  for (const hook of ["createChatMessage", "updateChatMessage"] as const) Hooks.on(hook, (message: ChatMessage) => {
     if (active() && message.id) record(message);
   });
   Hooks.on("updateSetting", (setting: {key?: string}) => { if (setting.key === MODULE + ".chatResultDelay") active(); });
@@ -54,10 +54,10 @@ export function registerChatResultDelay(): void {
     if (active()) seed();
     ready = true;
 
-    // Foundry v12 awaits getHTML before inserting/replacing a chat card. Delay that
+    // Foundry v13 awaits renderHTML before inserting/replacing a chat card. Delay that
     // boundary so native and asynchronous module render hooks still run normally.
     const prototype = CONFIG.ChatMessage.documentClass.prototype;
-    registerNativeWrapper(prototype, "getHTML", async function (this: ChatMessage, wrapped, ...args) {
+    registerNativeWrapper(prototype, "renderHTML", async function (this: ChatMessage, wrapped, ...args) {
       if (!active() || !this.id || !this.visible || this.isContentVisible === false || (this.blind && !game.user?.isGM)) return wrapped(...args);
       while (true) {
         if (!active()) break;
@@ -67,10 +67,6 @@ export function registerChatResultDelay(): void {
       }
       return wrapped(...args);
     }, "WRAPPER");
-    // Preserve existing choices in the new dropdown; old 5.5/6-second values become 5.
-    const normalized = delay().toFixed(1);
-    if (game.user?.isGM && game.settings!.get(MODULE, "chatResultDelay") !== normalized)
-      await game.settings!.set(MODULE, "chatResultDelay", normalized);
   });
   Hooks.on("deleteChatMessage", (message: ChatMessage) => { if (message.id) cards.delete(message.id); });
 }

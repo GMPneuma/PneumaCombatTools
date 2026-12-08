@@ -1,6 +1,6 @@
 # Settings Reference
 
-Release 0.9.2 addition: **Route character-sheet attacks through Combat Tools** is under **Attack & Damage Cards** and defaults OFF. With it enabled, supported native sheet attacks use the existing flows when the scene token and target are unambiguous. Area weapons can open placement without a target. Unsupported or ambiguous actions remain native; macros are not universally intercepted. Hand grenades retain their HUD entry.
+Release 0.9.2 addition: **Apply Combat Tools to attacks made from character sheet** is under **Attack & Damage Cards** and defaults ON. With it enabled, supported native sheet attacks use the existing flows when the scene token and target are unambiguous. Area weapons can open placement without a target. Unsupported or ambiguous actions remain native; macros are not universally intercepted. Hand grenades retain their HUD entry.
 
 Open **Configure Settings → Module Settings → Pneuma's Combat Tools**. Labels below reflect current source, not a claim about a previously installed release. Existing saved values take precedence over new defaults.
 
@@ -31,10 +31,10 @@ Open **Configure Settings → Module Settings → Pneuma's Combat Tools**. Label
 | Show combat bar + Combat Bar Configure | Personal visibility, dock/layout, size and tooltip preferences. |
 | Show Biomonitor + Biomonitor Configure | Personal position, HP numbers, Crew integration, animations and flash duration. The form also contains GM world animation enforcement. |
 | Token HUD Configure | Personal right-click routing, Compact Token HUD and sizing; icon color is GM/world. Current color default amber `#ffc36a`. |
-| Hover Weapon DVs | Personal Off / Single Shot / Single Shot + Autofire. |
+| Hover Weapon DVs | Personal on/off setting. Autofire-capable weapons also show their Autofire DV. |
 | Use Turn Indicator | Personal master switch. |
-| Use Default for Everyone | Personal display override. |
-| Animated Turn Indicator Display | Personal Animated / Static. |
+| Override Custom indicators with default | Personal display override. |
+| Disable all animation of turn indicators | Keep current and next turn indicators still on this client. |
 | Animated Turn Indicator Configure | Default/My profiles and GM-only per-token appearance. Saves automatically. |
 
 Combat Bar, Biomonitor and Token HUD appearance controls are in their Configure forms rather than all appearing inline in the main settings list. Crew integration appears only when Crew Tools is active. Top-right bar plus right Biomonitor explains the temporary left-side placement.

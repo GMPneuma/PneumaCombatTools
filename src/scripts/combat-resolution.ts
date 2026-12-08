@@ -1,8 +1,10 @@
+import {eligibleSmartShot, registerSmartAmmo, rollSmartShot, smartChoice, smartRule, smartShot, type SmartShot} from "./smart-ammo.js";
+import {withActorMutation} from "./actor-mutation.js";
 import {consumeHazardAttack} from "./hazard-attacks.js";
 import {confirmAreaRoll} from "./aoe/weapon.js";
 import {findNativeItem} from "./native-lookup.js";
 import {attackTitle,attackHeading} from "./attack-title.js";
-import { allActors, primaryGM as electedGM, escapeHTML as escape } from "./shared.js";
+import { primaryGM as electedGM, escapeHTML as escape } from "./shared.js";
 import {prepareBowAttack} from "./bow-loading.js";
 import {tokenEncounter,resolveEncounter,encounterRef,type EncounterRef} from "./encounter.js";
 import {attackCrossesSmoke} from "./aoe/smoke-obscuration.js";
@@ -13,13 +15,13 @@ import { grappleWeaponBlocked } from "./grapple/state.js";
 import { PendingCardRefresh } from "./pending-card-refresh.js";
 import { setItemMarker } from "./item-markers.js";
 import type { CriticalMethod } from "./critical-injury.js";
-import { bindCardAction, resolutionSection, rollOutcomeClass } from "./card-structure.js";
+import {refreshChatMessage,  bindCardAction, resolutionSection, rollOutcomeClass } from "./card-structure.js";
 import { damageContent, handleDamage, renderDamage, type DamageState, type DamageRequest } from "./damage-flow.js";
 import { homebrew, automaticNPCEvasion } from "./evasion-settings.js";
 import { checkedLuck, evasionButtonLabel, evasionOffer, type EvasionOffer } from "./evasion-rules.js";
 import { attackDialog, registerAttackDialog, diceJSON, evasionDialog, showDiceAs, messageDiceAudience, nativeCard, registerEvasionDialog, rollHidden, spendBonusLuck,
   type RollItem } from "./native-combat.js";
-import { distanceWithElevation, parseDV } from "./dv-data.js";
+import { distanceWithElevation, tableResultDV } from "./dv-data.js";
 import { getTable } from "./dv-hover.js";
 import type { AttackMode } from "./attack-menu.js";
 
@@ -28,6 +30,7 @@ const CHANNEL = "module." + MODULE;
 declare global {
   interface SettingConfig {
     "pneuma-combattools.hideAttackWeapon": boolean;
+    "pneuma-combattools.smartAmmoHomebrew": boolean;
   }
 }
 interface Usage { round: string; used: number; lastPayment?: string }
@@ -36,6 +39,7 @@ export interface Exchange extends Partial<EncounterRef> {
   roller?: string;
   cannotEvade?: string; evasionOverride?: boolean; attackRevealed?: boolean;
   disableSource?: "microwaver";
+  smart?: SmartShot;
   areaTarget?: boolean;
   autofireMaximum?: number;
   areaAmmo?: {type:string;variety:string};
@@ -45,25 +49,21 @@ export interface Exchange extends Partial<EncounterRef> {
   combatId?: string | null; combatEpoch?: string; round?: string; hit?: boolean; damageAllowedOnMiss?: boolean;
   coverUp?:boolean; weaponType?: string; damageFormula?: string; thrownSource?: object; improvised?: boolean; improvisedDice?: number; criticalMethod?: CriticalMethod; weaponId?: string; attackMode?: AttackMode; location?: string; unaware?: boolean; damage?: DamageState;
 }
-interface Request { id: string; user: string; message: string; action: "overrideEvasion" | "claim" | "release" | "decline" | "commit" | "resume" | "cancel" | DamageRequest["action"];
+interface Request { id: string; user: string; message: string; luck?: number; action: "smartRetry" | "overrideEvasion" | "claim" | "release" | "decline" | "commit" | "resume" | "cancel" | DamageRequest["action"];
   statusEffects?: string[]; nonce?: string; defense?: Defense; damage?: DamageRequest["damage"]; options?: DamageRequest["options"]; targetUuid?: string; application?: DamageRequest["application"]; applicationId?: string }
 interface Claim { user: string; message: string; nonce: string; offer: EvasionOffer; round: string }
 const claims = new Map<string, Claim>();
 const pending = new Map<string, { resolve(value: Claim | undefined): void; reject(error: Error): void }>();
 const retry = new Map<string, { nonce: string; defense: Defense }>();
-const pendingCards = new PendingCardRefresh(message => ui.chat?.updateMessage(message), undefined, defenseControls);
+const pendingCards = new PendingCardRefresh(message => refreshChatMessage(message), undefined, defenseControls);
 let queue: Promise<unknown> = Promise.resolve();
-let trackingReady = true;
 const flag = <T>(doc: object, name: string): T | undefined =>
   foundry.utils.getProperty(doc, "flags." + MODULE + "." + name) as T | undefined;
 
 function authority(): User | undefined { return electedGM(); }
 export const defenderKey = (actor: Actor): string => encodeURIComponent(actor.uuid).replaceAll(".", "%2E");
 function exchangeCombatId(data: Exchange): string | null | undefined {
-  // Older confirmed exchanges have an unambiguous round reference; pending ones do not.
-  if (data.combatId !== undefined) return data.combatId;
-  if (data.round === "outside-combat") return null;
-  return data.round?.split(":")[0];
+  return data.combatId;
 }
 function exchangeCombat(data: Exchange): Combat | undefined {
   const id = exchangeCombatId(data);
@@ -94,7 +94,7 @@ export function offer(actor: Actor, ranged: boolean, combat?: Combat, mode = gam
   const coName = game.i18n!.localize("CPR.global.itemType.cyberware.reflexCoProcessor");
   const coprocessor = items.some(item => !empDisabled(item) && String(item.type) === "cyberware"
     && (item.name?.toLowerCase() === "reflex co-processor" || item.name === coName
-      || String(foundry.utils.getProperty(item, "flags.core.sourceId") ?? "").endsWith(".0z0v50kDAgHvMquv"))
+      || String(foundry.utils.getProperty(item, "_stats.compendiumSource") ?? "").endsWith(".0z0v50kDAgHvMquv"))
     && foundry.utils.getProperty(item, "system.isInstalledInActor") === true);
   const solo = items.some(item => String(item.type) === "role"
     && (item.name?.toLowerCase() === "solo" || foundry.utils.getProperty(item, "system.roleName") === "solo")
@@ -150,11 +150,7 @@ export function exchangeContent(data: Exchange): string {
     + '</p></div></div></div><div class="pneuma-pending-controls"></div>') + '</div>';
   const doc = new DOMParser().parseFromString(data.html, "text/html");
   doc.querySelectorAll<HTMLElement>(".rollcard-top .text-normal").forEach(node=>{node.classList.add("pneuma-attack-name");node.title=data.title;});
-  let legacyDamage = "";
-  doc.querySelectorAll('[data-action="rollDamage"]').forEach(node => {
-    if (!legacyDamage) legacyDamage = node.outerHTML;
-    node.remove();
-  });
+  doc.querySelectorAll('[data-action="rollDamage"]').forEach(node=>node.remove());
   doc.querySelectorAll(".rollcard-subtitle").forEach(node => node.classList.add("pneuma-attack-subtitle"));
   // Scope expandable defense details separately from the attack's identically named classes.
   let defense = "";
@@ -182,53 +178,106 @@ export function exchangeContent(data: Exchange): string {
   }
   const multiplier=autofireResultMultiplier(data);
   const opposed = data.unaware ? "Defender unaware — no evasion" : data.defense ? "Evasion " + data.defense.total : data.ranged ? "DV " + data.dv : "Defense declined";
-  const damageControl = data.disableSource==="microwaver" ? "" : data.weaponId
-    ? '<button type="button" class="pneuma-result-damage" data-action="pneumaRollDamage" aria-label="Roll damage" title="Roll damage (Click to roll immediately; Shift-click to modify)"><i class="fas fa-droplet" aria-hidden="true"></i></button>'
-    : legacyDamage;
+  const damageControl = data.disableSource==="microwaver" || (data.hit===false && !data.damageAllowedOnMiss) ? "" : data.weaponId
+    ? '<button type="button" class="pneuma-result-damage" data-action="pneumaRollDamage" aria-label="Roll Damage" title="Roll damage (Click to roll immediately; Shift-click to modify)"><i class="fas fa-droplet" aria-hidden="true"></i></button>'
+    : "";
   return '<div class="pneuma-resolution-card">'
     + resolutionSection("attack", doc.body.innerHTML, "pneuma-attack-result " + rollOutcomeClass(!!data.hit))
     + defense + resolutionSection("result", '<p class="pneuma-combat-outcome" title="' + escape(opposed) + '">' + damageControl + '<strong class="pneuma-result-summary">'
     + '<span class="' + (data.hit ? "pneuma-hit" : "pneuma-miss") + '">'
     + (data.hit ? "Hits" : "Misses") + '</span>'
+    + (data.smart?.used ? ' <small class="pneuma-smart-history">Second chance (first roll: '+Number(data.smart.firstTotal)+')</small>' : '')
     + (multiplier!==undefined?' <span class="pneuma-autofire-multiplier">Autofire ×'+multiplier+'</span>':'')
     + '</strong></p>' + (data.cannotEvade ? '<small class="pneuma-cannot-evade" title="' + escape(data.cannotEvade) + '">'
       + (data.evasionOverride ? 'GM allowed evasion' : 'Target cannot evade') + '</small>' : '')) + damageContent(data) + '</div>';
 }
+function canRetrySmart(data: Exchange): boolean {
+  return data.state === "resolved" && data.hit === false && !data.damage && !data.damageAllowedOnMiss
+    && eligibleSmartShot(data.smart,data.total,data.defense?.total ?? data.dv);
+}
+
+async function applySmartRetry(message: ChatMessage, data: Exchange, user: User, bonus = 0): Promise<void> {
+  const attacker = await tokenActor(data.attacker);
+  if (!user.isGM && (!attacker.testUserPermission(user,"OWNER") || message.blind ||
+    (message.whisper.length && !message.whisper.includes(user.id) && message.author?.id !== user.id)))
+    throw Error("Only the attacker or GM can reroll this attack.");
+  if (!canRetrySmart(data)) throw Error("This attack has no available second chance.");
+  currentCombat(data);
+  const shot = data.smart!;
+  const defender = await tokenActor(data.defender);
+  const cost = shot.rule === "homebrew" ? 0 : bonus;
+  const receiptKey = "smartPayments." + message.id;
+  await withActorMutation(attacker, async () => {
+    let result = flag<{total:number;html:string;dice:string[]}>(attacker,receiptKey);
+    if (!result) {
+      const available = Number(foundry.utils.getProperty(attacker,"system.stats.luck.value"));
+      if (!Number.isInteger(cost) || cost < 0 || cost > available) throw Error("Insufficient LUCK.");
+      const roll = await rollSmartShot(shot,cost);
+      roll.rollTitle = data.title;
+      roll.entityData = {actor:attacker.id!,token:data.attacker.split(".").pop()!,item:data.weaponId!,tokens:[data.defender.split(".").pop()!]};
+      result = {total:roll.resultTotal,html:await nativeCard(roll),dice:diceJSON(roll)};
+      if (cost) await attacker.update({"system.stats.luck.value":available-cost,["flags."+MODULE+"."+receiptKey]:result} as Parameters<Actor["update"]>[0]);
+    }
+    shot.used = true; shot.firstTotal = data.total;
+    Object.assign(data,result);
+    data.attackRevealed = false;
+    if (shot.rule === "standard") {
+      delete data.defense;
+      delete data.cannotEvade;
+      data.state = data.unaware ? "resolved" : "waiting";
+      data.hit = data.total > data.dv!;
+      if (!data.unaware && !data.evasionOverride) skipUnavailableEvasion(data,defender,currentCombat(data));
+    } else data.hit = data.total > (data.defense?.total ?? data.dv!);
+    await writeExchange(message,data);
+    if (flag(attacker,receiptKey)) await attacker.update({["flags."+MODULE+".smartPayments.-="+message.id]:null});
+  });
+  if (data.state === "resolved") void revealDice({...data,defense:undefined},message).catch(error => console.warn(MODULE,error));
+}
+
 async function writeExchange(message: ChatMessage, data: Exchange): Promise<void> {
   const changes: Record<string, unknown> = { ["flags." + MODULE + ".exchange"]: foundry.utils.deepClone(data), content: exchangeContent(data) };
+  const previous = flag<Exchange>(message,"exchange");
+  if (data.smart?.used && !previous?.smart?.used) changes["flags." + MODULE + ".smartRetryRevealed"] = false;
+  if (previous?.defense && !data.defense) changes["flags."+MODULE+".exchange.-=defense"] = null;
+  if (previous?.cannotEvade && !data.cannotEvade) changes["flags."+MODULE+".exchange.-=cannotEvade"] = null;
   if (!data.damage && flag<Exchange>(message, "exchange")?.damage)
     changes["flags." + MODULE + ".exchange.-=damage"] = null;
   globalThis.pneumaPerformance?.write(data,message,'exchange');
   await message.update(changes);
 }
 async function revealDice(data: Exchange, message?: ChatMessage): Promise<void> {
+  const smartRetry = data.smart?.used === true;
   await Promise.all([
     ...(data.attackRevealed ? [] : data.dice).map(json => showDiceAs(Roll.fromJSON(json) as Roll, data.rollMode, data.roller,message && messageDiceAudience(message))),
     ...(data.defense?.dice ?? []).map(json => showDiceAs(Roll.fromJSON(json) as Roll, data.rollMode, data.defense?.roller,message && messageDiceAudience(message))),
   ]);
-  if (message) await message.update({["flags." + MODULE + ".rollsRevealed"]:true});
+  if (message) await message.update({
+    ["flags." + MODULE + ".rollsRevealed"]: true,
+    ...(smartRetry ? {["flags." + MODULE + ".smartRetryRevealed"]: true} : {})
+  });
 }
 async function finish(message: ChatMessage, data: Exchange, actor: Actor): Promise<void> {
   const defense = data.defense;
+  const paymentId = data.smart?.used ? message.id + ":smart" : message.id;
   if (defense) {
     // The receipt is written atomically with native LUCK, then removed after both documents commit.
-    const paid = flag<string>(actor, "evasionPayment") === message.id
-      || flag<Usage>(actor, "evasionUsage")?.lastPayment === message.id;
+    const paid = flag<string>(actor, "evasionPayment") === paymentId
+      || flag<Usage>(actor, "evasionUsage")?.lastPayment === paymentId;
     const combat = paid ? exchangeCombat(data) : currentCombat(data);
     if (!paid) {
       const current = Number(foundry.utils.getProperty(actor, "system.stats.luck.value"));
       const luck = checkedLuck(current, defense.fee, defense.bonus);
       await actor.update({ "system.stats.luck.value": luck,
-        ["flags." + MODULE + ".evasionPayment"]: message.id } as Parameters<Actor["update"]>[0]);
+        ["flags." + MODULE + ".evasionPayment"]: paymentId } as Parameters<Actor["update"]>[0]);
     }
     // Never recreate counters on an ended/reset/deleted Combat during payment recovery.
     if (combat?.started && (flag<string>(combat, "evasionEpoch") ?? "") === (data.combatEpoch ?? "")) {
       const key = "evasionUsage." + defenderKey(actor);
       const usage = flag<Usage>(combat, key);
-      if (usage?.lastPayment !== message.id) {
+      if (usage?.lastPayment !== paymentId) {
         const round = data.round!;
         const used = (usage?.round === round ? usage.used : 0) + (data.ranged ? 1 : 0);
-        await combat.update({ ["flags." + MODULE + "." + key]: { round, used, lastPayment: message.id } });
+        await combat.update({ ["flags." + MODULE + "." + key]: { round, used, lastPayment: paymentId } });
       }
     }
   }
@@ -236,17 +285,20 @@ async function finish(message: ChatMessage, data: Exchange, actor: Actor): Promi
   data.state = "resolved";
   await writeExchange(message, data);
   claims.delete(claimKey(data, actor));
-  if (flag<string>(actor, "evasionPayment") === message.id)
+  if (flag<string>(actor, "evasionPayment") === paymentId)
     await actor.update({ ["flags." + MODULE + ".-=evasionPayment"]: null });
   void revealDice(data,message).catch(error => console.warn(MODULE, "Dice display failed", error));
 }
 export async function handleCombatRequest(request: Request): Promise<Claim | undefined> {
   globalThis.pneumaPerformance?.handlerStart('kind',request.id,request.user);
-  if (!trackingReady) throw new Error("Evasion tracking migration is not finished. Wait and retry; reload if migration reported an error.");
   const message = game.messages?.get(request.message) as ChatMessage | undefined;
   const stored = message && flag<Exchange>(message, "exchange");
   const user = game.users?.get(request.user) as User | undefined;
   if (!message || !stored || !user?.active) throw new Error("Combat exchange is unavailable.");
+  if (request.action === "smartRetry") {
+    await applySmartRetry(message,foundry.utils.deepClone(stored),user,request.luck);
+    return;
+  }
   if (request.action.startsWith("damage")) {
     if(stored.disableSource==="microwaver")throw Error("Resolve Microwaver resistance instead of weapon damage.");
     if (!user.isGM && (message.blind || (message.whisper.length && !message.whisper.includes(user.id) && message.author?.id !== user.id)))
@@ -276,14 +328,15 @@ export async function handleCombatRequest(request: Request): Promise<Claim | und
     await writeExchange(message, data);
     return;
   }
+  const paymentId = data.smart?.used ? message.id + ":smart" : message.id;
   if (data.state === "resolved" || data.state === "cancelled") {
-    if (flag<string>(actor, "evasionPayment") === message.id)
+    if (flag<string>(actor, "evasionPayment") === paymentId)
       await actor.update({ ["flags." + MODULE + ".-=evasionPayment"]: null });
     return;
   }
   if (request.action === "cancel") {
-    const paid = flag<string>(actor, "evasionPayment") === message.id
-      || flag<Usage>(actor, "evasionUsage")?.lastPayment === message.id;
+    const paid = flag<string>(actor, "evasionPayment") === paymentId
+      || flag<Usage>(actor, "evasionUsage")?.lastPayment === paymentId;
     if (!user.isGM || (data.state === "applying" && paid))
       throw new Error("Only a GM can cancel, and a charged payment must finish first.");
     data.state = "cancelled"; await writeExchange(message, data); claims.delete(claimKey(data, actor)); return;
@@ -388,7 +441,7 @@ async function respond(message: ChatMessage, evade: boolean, automatic = false, 
     if (!retry.has(message.id!)) await request(message.id!, "release", { nonce: claim.nonce });
   }
 }
-export async function startCombatExchange(attacker: Token, target: Token, itemId: string, mode: AttackMode, event: JQuery.ClickEvent, thrown?: { item: RollItem; source: object; improvised: boolean }): Promise<ChatMessage | undefined> {
+export async function startCombatExchange(attacker: Token, target: Token, itemId: string, mode: AttackMode, event: Pick<MouseEvent, "type" | "shiftKey" | "ctrlKey" | "metaKey">, thrown?: { item: RollItem; source: object; improvised: boolean }): Promise<ChatMessage | undefined> {
   if ([attacker, target].some(token => ["container", "blackIce", "demon"].includes(String(token.actor?.type)))) return;
   requireCombatSocket();
   if (!authority()) throw new Error("This function does not work without an active GM logged in.");
@@ -407,16 +460,19 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
   // Native createRoll displays its own out-of-bullets warning but does not abort.
   let roll = item.createRoll(mode, actor);
   if (ranged && item.hasAmmo && !item.hasAmmo(roll)) return;
+  const rule = ranged && !thrown ? smartRule(actor,item) : undefined;
   let dv: number | undefined;
   if (ranged) {
-    const distance = distanceWithElevation(canvas.grid!.measurePath([attacker.center, target.center], {}).distance,
+    const distance = distanceWithElevation(canvas!.grid!.measurePath([attacker.center, target.center], {}).distance,
       attacker.document.elevation, target.document.elevation);
     const tableName = String(foundry.utils.getProperty(item, "system.dvTable") ?? "") + (mode === "autofire" ? " (Autofire)" : "");
-    dv = parseDV((await getTable(tableName))?.getResultsForRoll(distance)[0]?.text);
+    dv = tableResultDV((await getTable(tableName))?.getResultsForRoll(distance)[0]);
     if (dv === undefined) throw new Error("No ranged DV is available for this weapon and distance.");
   }
-  const choice = await attackDialog(roll, actor, item, event, !!thrown?.improvised, attackCrossesSmoke(attacker.center,target.center));
+  const choice = await attackDialog(roll, actor, item, event, !!thrown?.improvised, rule !== "improved" && attackCrossesSmoke(attacker.center,target.center));
   if (!choice.confirmed) return;
+  if (ranged && !thrown && smartRule(actor,item) !== rule) throw Error("Ammunition changed. Start the attack again.");
+  if (rule === "improved") roll.removeMod("heavilyObscured-coreBook");
   if (!thrown && grappleWeaponBlocked(actor, item)) throw new Error("Grappled characters cannot use weapons requiring two hands.");
   if (ranged && item.hasAmmo && !item.hasAmmo(roll)) {
     ui.notifications!.warn(game.i18n!.localize("CPR.messages.weaponAttackOutOfBullets"));
@@ -436,6 +492,7 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
     attackerName: attacker.name ?? "", defenderName: target.name ?? "", ranged, category, title, dv,
     total: roll.resultTotal, html: await nativeCard(roll), dice: diceJSON(roll), roller: game.user!.id!,
     rollMode: game.settings!.get("core", "rollMode") ?? "roll", state: "waiting" };
+  if (rule) data.smart = smartShot(rule,roll,mode);
   skipUnavailableEvasion(data, target.actor!, combat);
   if(mode==="autofire")data.autofireMaximum=item.createRoll("damage",actor,{damageType:mode}).autofireMultiplierMax;
   if (choice.unaware) { data.state = "resolved"; data.hit = !ranged || data.total > dv!; }
@@ -460,21 +517,6 @@ export function resetCombatTracking(_combat: Combat, changes: Record<string, unk
   changes["flags." + MODULE + ".evasionEpoch"] = foundry.utils.randomID();
 }
 /** Move the first test version's counters to their recorded Combat without choosing a current combat. */
-export async function migrateActorUsage(actor: Actor): Promise<void> {
-  const old = flag<Usage>(actor, "evasionUsage");
-  if (!old) return;
-  const combat = game.combats?.get(old.round.split(":")[0]!) as Combat | undefined;
-  if (combat?.started && !flag<string>(combat, "evasionEpoch")) {
-    const key = "evasionUsage." + defenderKey(actor);
-    if (!flag<Usage>(combat, key))
-      await combat.update({ ["flags." + MODULE + "." + key]: old });
-  }
-  const payment = old.lastPayment ? game.messages?.get(old.lastPayment) : undefined;
-  const pendingPayment = payment && flag<Exchange>(payment, "exchange")?.state === "applying";
-  const changes: Record<string, unknown> = { ["flags." + MODULE + ".-=evasionUsage"]: null };
-  if (pendingPayment) changes["flags." + MODULE + ".evasionPayment"] = old.lastPayment;
-  await actor.update(changes);
-}
 /** Styling metadata only; never use these attributes to authorize an action. */
 export function decorateCombatMessage(root: HTMLElement, data: Exchange): void {
   root.classList.add("pneuma-combat-message");
@@ -484,25 +526,31 @@ export function decorateCombatMessage(root: HTMLElement, data: Exchange): void {
 }
 export function registerCombatResolution(): void {
   for (const [key, name, hint, value] of [
+    ["smartAmmoHomebrew", "Simplified Smart Ammunition (homebrew)", "Standard Smart Ammunition may reroll any missed attack once with its original modifiers.", false],
     ["hideAttackWeapon", "Hide attack weapon names for NPCs", "For attackers without a player owner, show weapon types, melee types, Martial Arts, Grenade or Rocket instead of weapon names. Player-owned attackers always show their weapon names.", false],
-  ] as const) game.settings!.register(MODULE, key, { name, hint, scope: "world", config: true, type: Boolean, default: value });
+  ] as const) game.settings!.register<boolean, typeof MODULE, typeof key>(MODULE, key, { name, hint, scope: "world", config: true, type: Boolean, default: value });
+  registerSmartAmmo();
   registerEvasionDialog();
   registerAttackDialog();
   const refreshPending = () => pendingCards.refresh();
-  Hooks.on("createChatMessage", (message: ChatMessage) => {
-    pendingCards.remember(message);
+  const autoDefend = (message: ChatMessage) => {
     const data=flag<Exchange>(message,"exchange");
     if(authority()?.id!==game.user?.id||data?.state!=="waiting")return;
     void tokenActor(data.defender).then(async actor=>{
       if(!automaticNPCEvasion(actor))return;
       if(offer(actor,data.ranged,currentCombat(data)).allowed)await respond(message,true,true);
     }).catch(error=>ui.notifications!.error("NPC evasion: "+(error as Error).message));
+  };
+  Hooks.on("createChatMessage", (message:ChatMessage) => { pendingCards.remember(message); autoDefend(message); });
+  Hooks.on("updateChatMessage", (message:ChatMessage, changes:object) => {
+    pendingCards.remember(message);
+    const updated = foundry.utils.getProperty(changes,"flags."+MODULE+".exchange") as Partial<Exchange>|undefined;
+    if (updated?.state === "waiting" && updated.smart?.used) autoDefend(message);
   });
-  Hooks.on("updateChatMessage", (message: ChatMessage) => pendingCards.remember(message));
   Hooks.on("deleteChatMessage", (message: ChatMessage) => { if (message.id) pendingCards.forget(message.id); });
   Hooks.on("updateActor", (actor: Actor) => pendingCards.refresh(actor.uuid));
-  for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
-    Hooks.on(hook, (doc: { parent?: { uuid?: string; parent?: { uuid?: string } } }) => {
+  for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] as const) {
+    Hooks.on(hook, (doc: Item | ActiveEffect) => {
       const owner = doc.parent;
       if (owner?.uuid) pendingCards.refresh(owner.uuid);
       if (owner?.parent?.uuid) pendingCards.refresh(owner.parent.uuid);
@@ -526,17 +574,6 @@ export function registerCombatResolution(): void {
   });
   Hooks.once("ready", () => {
     pendingCards.seed(game.messages);
-    if (authority()?.id === game.user!.id) {
-      trackingReady = false;
-      void (async () => {
-        for (const actor of allActors()) await migrateActorUsage(actor);
-        trackingReady = true;
-        refreshPending();
-      })().catch(error => {
-        console.error(MODULE, error);
-        ui.notifications!.error("Could not migrate evasion counters. Reload after resolving the document update error.");
-      });
-    }
     game.socket!.on(CHANNEL, async (wire: { kind: string; gm?: string; packet?: Request; id?: string; user?: string; error?: string; value?: Claim }) => {
       if (wire.kind === "reply" && wire.user === game.user!.id && wire.id) {
         const waiting = pending.get(wire.id);
@@ -550,23 +587,39 @@ export function registerCombatResolution(): void {
       }
     });
   });
-  Hooks.on("renderChatMessage", (message: ChatMessage, html: JQuery) => {
+  Hooks.on("renderChatMessageHTML", (message: ChatMessage, html: HTMLElement) => {
     const data = flag<Exchange>(message, "exchange");
     if (!data || !message.visible || (message.blind && !game.user!.isGM)) return;
     pendingCards.recordDisplay(message);
-    if (html[0]) decorateCombatMessage(html[0], data);
+    if (html) decorateCombatMessage(html, data);
     if (data.state === "cancelled") return;
-    html.find(".message-sender").text(data.attackerName + " → " + data.defenderName);
+    const sender = html.querySelector(".message-sender");
+    if (sender) sender.textContent = data.attackerName + " → " + data.defenderName;
     if (data.state === "resolved") {
-      // Older saved cards include the two names as text nodes around the outcome.
-      const outcome=html[0]?.querySelector(".pneuma-result-summary > .pneuma-hit, .pneuma-result-summary > .pneuma-miss");
-      if(outcome && (outcome.textContent==="hits" || outcome.textContent==="misses")) {
-        if(outcome.previousSibling?.nodeType===Node.TEXT_NODE)outcome.previousSibling.remove();
-        if(outcome.nextSibling?.nodeType===Node.TEXT_NODE)outcome.nextSibling.remove();
-        outcome.textContent=data.hit?"Hits":"Misses";
+      const result = html.querySelector(".pneuma-resolution-result-body");
+      const attacker = data.smart && (fromUuidSync(data.attacker as TokenDocument["uuid"]) as TokenDocument|null)?.actor;
+      if (result && canRetrySmart(data) && attacker && (attacker.isOwner || game.user!.isGM) && !result.querySelector('[data-chat-action="smartRetry"]')) {
+        const button = document.createElement("button");
+        button.type = "button"; button.dataset.chatAction = "smartRetry"; button.dataset.chatIcon = "fa-dice-d10"; button.textContent = "Smart Ammo Reroll";
+        bindCardAction(button,async () => {
+          if (button.disabled) return;
+          button.disabled = true;
+          try {
+            const luck = await smartChoice(data.smart!,attacker);
+            if (luck !== null) await request(message.id!,"smartRetry",{luck});
+          } catch (error) { ui.notifications!.error((error as Error).message); }
+          finally { button.disabled = false; }
+        });
+        result.querySelector(".pneuma-combat-outcome")?.append(button);
       }
-      if (game.user!.isGM && canOverrideEvasion(message, data)) {
-        const button = html[0]?.querySelector<HTMLButtonElement>(".pneuma-evasion-override") ?? document.createElement("button");
+      let gmActions = result?.querySelector<HTMLElement>(".pneuma-result-gm-actions");
+      if (result && game.user!.isGM && !gmActions) {
+        gmActions = document.createElement("div");
+        gmActions.className = "pneuma-result-gm-actions";
+        result.append(gmActions);
+      }
+      if (gmActions && game.user!.isGM && canOverrideEvasion(message, data)) {
+        const button = html?.querySelector<HTMLButtonElement>(".pneuma-evasion-override") ?? document.createElement("button");
         button.type = "button"; button.className = "pneuma-evasion-override";
         button.dataset.gmOnly = "true"; button.textContent = "Allow evasion";
         button.title = "GM override for this attack; the attack roll has already been revealed";
@@ -576,15 +629,15 @@ export function registerCombatResolution(): void {
           try { await request(message.id!, "overrideEvasion"); }
           catch (error) { ui.notifications!.error((error as Error).message); button.disabled = false; }
         });
-        html.find(".pneuma-cannot-evade").append(button);
-      } else html[0]?.querySelectorAll(".pneuma-evasion-override").forEach(button => button.remove());
+        gmActions.prepend(button);
+      } else html?.querySelectorAll(".pneuma-evasion-override").forEach(button => button.remove());
       if(data.disableSource==="microwaver")return;
       void renderDamage(message, data, html, (action, extra) => request(message.id!, action, extra))
         .catch(error => console.warn(MODULE, error));
       return;
     }
     void tokenActor(data.defender).then(actor => {
-      if (!actor.isOwner || html.find(".pneuma-defense-controls").length) return;
+      if (!actor.isOwner || html.querySelector(".pneuma-defense-controls")) return;
       let choice: EvasionOffer;
       let available = true;
       try { choice = exchangeOffer(actor, data, currentCombat(data)); }
@@ -622,8 +675,8 @@ export function registerCombatResolution(): void {
         });
         panel.append(cancel);
       }
-      const controls = html.find(".pneuma-pending-controls");
-      (controls.length ? controls : html.find(".message-content")).append(panel);
+      const controls = html.querySelector(".pneuma-pending-controls") ?? html.querySelector(".message-content");
+      controls?.append(panel);
     }).catch(error => console.warn(MODULE, error));
   });
 }

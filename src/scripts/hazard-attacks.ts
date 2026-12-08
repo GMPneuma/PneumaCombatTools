@@ -1,3 +1,4 @@
+import {cprModuleURL} from "./cpr-module-url.js";
 import {sceneEncounter, encounterEpoch} from "./encounter.js";
 import {primaryGM} from "./shared.js";
 import {withActorMutation} from "./actor-mutation.js";
@@ -35,8 +36,8 @@ export async function consumeHazardAttack(actor: Actor, roll: object): Promise<v
 }
 /** Native sheet attacks obey the same rule, even when sheet routing is disabled. */
 export async function installHazardAttackGuard(): Promise<void> {
-  const itemPath = "/systems/cyberpunk-red-core/modules/item/cpr-item.js";
-  const rollsPath = "/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";
+  const itemPath = cprModuleURL("modules/item/cpr-item.js");
+  const rollsPath = cprModuleURL("modules/rolls/cpr-rolls.js");
   const [items, rolls] = await Promise.all([import(itemPath), import(rollsPath)]);
   registerNativeWrapper(items.default.prototype, "confirmRoll", async function(wrapped, roll) {
     if (this.parent && roll instanceof rolls.CPRAttackRoll) await consumeHazardAttack(this.parent, roll);

@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 import {registerHooks} from 'node:module';
@@ -11,8 +13,8 @@ const get=(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o);
 function setup(){
  let rolls=0,applied=0,seq=0;const messages=new Map();messages.find=fn=>[...messages.values()].find(fn);
  const gm={id:'gm',isGM:true,active:true},provider={apply:async()=>{applied++;return 'Condition spawned.';}};
- globalThis.game={user:gm,users:[gm],messages,modules:new Map([['provider',{active:true,api:{sceneEffects:provider}}]]),settings:{get:()=> 'gmroll'}};
- globalThis.foundry={utils:{getProperty:get,deepClone:structuredClone}};
+ globalThis.game={user:gm,users:mockUsers([gm]),messages,modules:new Map([['provider',{active:true,api:{sceneEffects:provider}}]]),settings:{get:()=> 'gmroll'}};
+ globalThis.foundry=mockFoundry({utils:{getProperty:get,deepClone:structuredClone}});
  globalThis.fromUuid=async uuid=>({uuid,documentName:'Token',name:'<Target>',actor:{}});
  globalThis.ChatMessage={applyRollMode:(data,mode)=>{data.mode=mode;},create:async data=>{const message={...structuredClone(data),id:'m'+ ++seq,async update(changes){this.content=changes.content;this.flags['pneuma-combattools'].sceneEffect=structuredClone(changes['flags.pneuma-combattools.sceneEffect']);return this;}};messages.set(message.id,message);return message;}};
  globalThis.Roll=class {static validate(){return true;}async evaluate(){rolls++;this.total=7;return this;}async render(){return '<div class="dice-roll">7</div>';}};
@@ -97,7 +99,7 @@ test('native avoidance dialog cancellation releases the row without spending Luc
 test('native avoidance confirms and rolls once, spends chosen Luck, and automatically skips success',async()=>{
  const f=avoidanceSetup();let confirmations=0,rolls=0,ids=0;
  foundry.utils.randomID=()=> String(++ids);globalThis.ui={chat:{updateMessage(){}}};globalThis.renderTemplate=async()=>'<div>Native skill result</div>';
- const native={luck:2,resultTotal:15,rollCard:'native',handleRollDialog:async()=>true,wasCritical:()=>false,roll:async()=>{rolls++;}};
+ const native={render:async()=>'<div>dice</div>',toJSON:()=>({total:15}),luck:2,resultTotal:15,rollCard:'native',handleRollDialog:async()=>true,wasCritical:()=>false,roll:async()=>{rolls++;}};
  const actor={uuid:'Actor.target',isOwner:true,system:{stats:{luck:{value:5}}},items:[{id:'skill',name:'Evasion',type:'skill',createRoll:()=>native,confirmRoll:async r=>{confirmations++;return r;}}],update:async changes=>{actor.system.stats.luck.value=changes['system.stats.luck.value'];}};
  globalThis.fromUuid=async uuid=>({uuid,documentName:'Token',name:'Target',actor});
  const id=await createSceneEffect({...f.req,formula:'',avoidance:{skill:'Evasion',dv:13}});

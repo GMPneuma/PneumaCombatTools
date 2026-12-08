@@ -1,21 +1,45 @@
+/** A participant whose initiative is still ahead is spending their previous turn's MOVE. */
+export function movementRound(combat:Combat, participant:Combatant, index=combat.turns.findIndex(c=>c.id===participant.id)):string {
+  return String(Number(combat.round) - (Number(combat.turn) < index ? 1 : 0));
+}
 export interface MovePoint {x:number;y:number}
-export interface MoveStep {from:MovePoint;to:MovePoint;cost:number}
-export interface MoveRecord {combat:string;turn:string;start:MovePoint & {elevation:number};spent:number;onFoot?:number;hidden?:boolean;last?:MoveStep}
-/** Cost in grid spaces. Only adjacent, perpendicular one-square steps may be folded. */
-export function recordStep(record:MoveRecord,from:MovePoint,to:MovePoint,size:number,blocked:(from:MovePoint,to:MovePoint)=>boolean):MoveRecord {
-  if(!(size>0)||![from.x,from.y,to.x,to.y].every(Number.isFinite))throw Error("Invalid movement coordinates.");
-  const dx=(to.x-from.x)/size,dy=(to.y-from.y)/size;
-  const cost=Math.max(Math.abs(dx),Math.abs(dy));
-  if(!cost)return record;
-  const result:MoveRecord={...record,start:{...record.start},spent:record.spent+cost,hidden:false,last:{from:{...from},to:{...to},cost}};
-  const last=record.last;
-  const cardinal=(x:number,y:number)=>Math.abs(x)+Math.abs(y)===1&&(x===0||y===0);
-  if(last&&last.to.x===from.x&&last.to.y===from.y){
-    const px=(last.to.x-last.from.x)/size,py=(last.to.y-last.from.y)/size;
-    if(cardinal(px,py)&&cardinal(dx,dy)&&px*dx+py*dy===0&&!blocked(last.from,to)){
-      result.spent-=1;
-      result.last={from:{...last.from},to:{...to},cost:1};
-    }
-  }
-  return result;
+export interface MoveRecord {
+  combat:string;turn:string;start:MovePoint & {elevation:number};hidden?:boolean;
+  onFoot:number;resetAt:number;budgetExempt:number;resetExempt:number;
+}
+export function sceneMeters(distance:number, units:string|null|undefined):number {
+  return distance*(["ft","feet","foot"].includes(String(units??"").toLowerCase())?0.3048:1);
+}
+export function metersPerSpace(doc:TokenDocument):number {
+  return sceneMeters(doc.parent!.grid.distance, doc.parent!.grid.units);
+}
+export function walkAllowance(actor:Actor|null):number {
+  const walk=actor && foundry.utils.getProperty(actor,"system.derivedStats.walk.value");
+  return Math.max(0,walk!=null && Number.isFinite(Number(walk)) ? Number(walk) :
+    Number(actor && foundry.utils.getProperty(actor,"system.stats.move.value"))*2||0);
+}
+export function storedMovement(doc:TokenDocument,combat:string,turn:string):MoveRecord|undefined {
+  const saved=foundry.utils.getProperty(doc,"flags.pneuma-combattools.movement") as Partial<MoveRecord> & {spent?:number} | undefined;
+  if(!saved || saved.combat!==combat || saved.turn!==turn || !saved.start)return;
+  if(saved.resetAt!==undefined)return saved as MoveRecord;
+  // Legacy combatant spending already includes the walking recorded before this upgrade.
+  const resettable=(saved.spent??0)*metersPerSpace(doc);
+  const onFoot=saved.onFoot??resettable;
+  return {combat,turn,start:saved.start,hidden:saved.hidden,onFoot,resetAt:Math.max(0,onFoot-resettable),
+    budgetExempt:onFoot,resetExempt:onFoot};
+}
+// A single update can contain distinct measured paths for several tokens.
+const passedCosts=new WeakMap<object,Map<TokenDocument,number>>();
+export function rememberPassedCost(doc:TokenDocument, movement:{passed:{cost:number}}, operation:object):void {
+  let costs=passedCosts.get(operation);
+  if(!costs)passedCosts.set(operation,costs=new Map());
+  costs.set(doc,movement.passed.cost);
+}
+export function committedCost(doc:TokenDocument, operation:object, from:MovePoint, to:MovePoint):number {
+  return passedCosts.get(operation)?.get(doc) ?? canvas!.grid!.measurePath([from,to],{}).cost;
+}
+
+export function isVehiclePlacement(doc:TokenDocument, changes:Record<string,unknown>, options:Record<string,unknown>):boolean {
+  const flag="flags.pneuma-scenetools.vehicleSeat";
+  return !!(options.vehicleSeats || foundry.utils.getProperty(doc,flag) || foundry.utils.getProperty(changes,flag) || changes[flag]);
 }

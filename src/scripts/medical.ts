@@ -1,3 +1,4 @@
+import {tokenHUD} from "./hud-v13.js";
 import {registerExpiryIndex} from "./expiry-index.js";
 import {sceneEncounter} from "./encounter.js";
 import {withActorMutation} from "./actor-mutation.js";
@@ -198,7 +199,16 @@ async function performMedicalAction(key:string,source:Token,target:Token,action:
   const hp=medicalHP(target.actor);let total:number|undefined,paidRoll:ReturnType<RollItem["createRoll"]>|undefined,dv=0,skill:string|undefined;
   if(action!=="speedheal") {
     const choices=skills(source.actor,itemId?target.actor.items.get(itemId):undefined).filter(choice=>!selectedSkill||choice.name===selectedSkill);
-    const choice=choices.length===1?choices[0]:await Dialog.prompt({title:row.label,content:'<select name="medicalSkill">'+choices.map((c,i)=>'<option value="'+i+'">'+escapeHTML(c.name)+(c.dv?' — DV'+c.dv:'')+'</option>').join('')+'</select>',label:"Roll",rejectClose:false,callback:html=>choices[Number(html[0]!.querySelector<HTMLSelectElement>('select')!.value)]});
+    let choice = choices[0];
+    if (choices.length !== 1) {
+      const selection = await foundry.applications.api.DialogV2.input({
+        window: {title: row.label}, classes: ["pneuma-combat-dialog"], rejectClose: false,
+        content: '<select name="medicalSkill">' + choices.map((entry, index) =>
+          '<option value="' + index + '">' + escapeHTML(entry.name) + (entry.dv ? ' - DV' + entry.dv : '') + '</option>').join('') + '</select>',
+        ok: {label: "Roll"},
+      });
+      choice = selection ? choices[Number(selection.medicalSkill)] : undefined;
+    }
     if(!choice)return;
     skill=choice.name;
     dv=action==="stabilize"?stabilizationDV(target.actor):choice.dv;
@@ -247,7 +257,7 @@ export function expireQuickFixes(combat?:Combat,candidates:()=>Actor[]=allActors
   return next;
 }
 export function registerMedical() {
-  game.settings!.register(M,"enableStabilization",{name:"Enable Stabilization Function",hint:"Automatically apply Needs Stabilization after HP loss to characters participating in active combat. Medical actions are always available.",scope:"world",config:true,type:Boolean,default:false});
+  game.settings!.register<boolean, typeof M, "enableStabilization">(M,"enableStabilization",{name:"Enable Stabilization Function",hint:"Automatically apply Needs Stabilization after HP loss to characters participating in active combat. Medical actions are always available.",scope:"world",config:true,type:Boolean,default:false});
   const previousHP=new Map<string,number>();
   const remember=(actor:Actor)=>previousHP.set(actor.uuid,medicalHP(actor));
   Hooks.on("createActor",remember);Hooks.on("createToken",(token:TokenDocument)=>{if(token.actor)remember(token.actor);});
@@ -257,7 +267,7 @@ export function registerMedical() {
   Hooks.on("updateActor",(actor:Actor,_changes:object,options:Record<string,unknown>)=>{
     const before=options.pneumaMedicalHP??previousHP.get(actor.uuid);remember(actor);
     if(before!==undefined&&statusAuthority(actor))void markMedicalDamage(actor,Number(before)).catch(error=>ui.notifications!.error(String(error)));
-    const hud=canvas.tokens?.hud;if(hud?.object?.actor?.uuid===actor.uuid)hud.render(true);
+    const hud=tokenHUD();if(hud?.object?.actor?.uuid===actor.uuid)void hud.render();
   });
   const candidates=registerExpiryIndex(actor=>actor.items.some(item=>!!get(item,`flags.${M}.quickFix`)));
   const expire=()=>void expireQuickFixes(undefined,candidates).catch(error=>ui.notifications!.error(String(error)));

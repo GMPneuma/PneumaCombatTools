@@ -1,11 +1,11 @@
-import { markHomebrew } from "../homebrew-badge.js";
+import {CombatForm} from "../combat-form.js";
 export const MODULE = "pneuma-combattools";
 export interface AreaSettings {
   shellShape:"square"|"cone"|"ray"; blastShape:"square"|"circle";
   shellRange:number; shellWidth:number; shellAngle:number; blastRadius:number; suppressionAngle:number; suppressionSize:number;
   shellSize: number; blastSize: number;  coverUp: boolean; corridorMax: number;
   evade: "raw" | "homebrew" | "everyone" | "none"; evadePenalty: number; evadeMove:boolean; evadeBorrow:boolean; evadeOnce:boolean;
-  suppressionShape: "corridor" | "raw" | "ray" | "cone" | "square"; suppressionWidth: number; suppressionRange: number;
+  suppressionShape: "raw" | "ray" | "cone" | "square"; suppressionWidth: number; suppressionRange: number;
 }
 export const defaults: AreaSettings = { shellShape:"square",blastShape:"square",shellRange:6,shellWidth:3,shellAngle:45,blastRadius:5,suppressionAngle:45,suppressionSize:6, shellSize: 6, blastSize: 10,  coverUp:false, corridorMax:0, evade: "raw", evadePenalty: 0,
   evadeMove:false, evadeBorrow:false, evadeOnce:false, suppressionShape: "ray", suppressionWidth: 3, suppressionRange: 25 };
@@ -25,12 +25,11 @@ export function normalizeArea(input: Partial<AreaSettings>): AreaSettings {
     suppressionWidth:n("suppressionWidth",1,25), suppressionRange:n("suppressionRange",1,500) };
 }
 export const areaSettings = () => normalizeArea(game.settings!.get(MODULE,"areaSettings") ?? {});
-class AreaSettingsForm extends FormApplication {
+class AreaSettingsForm extends CombatForm {
   constructor(){super({});}
-  static override get defaultOptions() { return foundry.utils.mergeObject(super.defaultOptions, {
-    title:"Area Attacks & Suppressive Fire", id:"pneuma-area-settings", width:720, height:640, resizable:true, scrollY:[".pneuma-area-editor-body"],
-    template:`modules/${MODULE}/templates/area-settings.hbs`, closeOnSubmit:true }); }
-  override getData() {
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-area-settings", window: { title: "Area Attacks & Suppressive Fire", resizable: true }, position: { width: 720, height: 640 }, form: { closeOnSubmit: true } }; }
+  static override PARTS = { content: { template: `modules/${MODULE}/templates/area-settings.hbs`, scrollable: [".pneuma-form-body", ".pneuma-area-editor-body"] } };
+  protected override async _prepareContext() {
     const settings=areaSettings();
     const profiles=(["shell","blast","suppression"] as const).map(prefix=>({
       prefix,label:prefix==="shell"?"Shotgun shells":prefix==="blast"?"Grenades & rockets":"Suppressive fire",
@@ -42,9 +41,8 @@ class AreaSettingsForm extends FormApplication {
     }));
     return {...settings,profiles,evadeChoices:{raw:"RAW",homebrew:"Follow Homebrew Evasion",everyone:"Homebrew: Anyone",none:"Homebrew: No one"}};
   }
-  override activateListeners(html:JQuery) {
-    super.activateListeners(html);const root=html[0];if(!root)return;
-    const label=root.querySelector<HTMLElement>("[data-cover-up-label]");if(label)markHomebrew(label);
+  protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
     root.querySelectorAll<HTMLButtonElement>("[data-area-select]").forEach(button=>button.addEventListener("click",()=>{
       const selected=button.dataset.areaSelect;
       root.querySelectorAll<HTMLButtonElement>("[data-area-select]").forEach(choice=>choice.setAttribute("aria-pressed",String(choice.dataset.areaSelect===selected)));
@@ -76,14 +74,14 @@ class AreaSettingsForm extends FormApplication {
       if(input){input.value=button.dataset.areaValue!;input.dispatchEvent(new Event("input",{bubbles:true}));}
     }));update();
   }
-  protected override async _updateObject(_event: Event, data: Record<string,unknown>) {
+  protected override async saveForm(_event: Event, data: Record<string,unknown>) {
     if (game.user?.isGM) await game.settings!.set(MODULE,"areaSettings",normalizeArea(data as Partial<AreaSettings>));
   }
 }
 export function registerAreaSettings() {
-  game.settings!.register(MODULE,"areaSettings",{scope:"world",config:false,
-    // @ts-expect-error Foundry v12 supports ObjectField settings; pinned typings omit this overload.
-    type:new foundry.data.fields.ObjectField(),default:defaults,onChange:()=>ui.chat?.render(true)});
+  const areaSettingsField = new foundry.data.fields.ObjectField();
+  game.settings!.register<typeof areaSettingsField, typeof MODULE, "areaSettings">(MODULE,"areaSettings",{scope:"world",config:false,
+    type:areaSettingsField,default:{...defaults},onChange:()=>ui.chat?.render()});
   game.settings!.registerMenu(MODULE,"areaSettingsMenu",{name:"Area Attacks & Suppressive Fire",label:"Configure",
     hint:"RAW sizes and evasion; configurable area sizes, evasion and suppressive-fire shapes.",
     icon:"fas fa-beer-mug-empty pneuma-homebrew-rule-icon",type:AreaSettingsForm,restricted:true});

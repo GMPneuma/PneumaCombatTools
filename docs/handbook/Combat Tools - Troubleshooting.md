@@ -10,11 +10,11 @@
 | Damage is blocked after a miss | Intended default. GM can explicitly allow damage on that exchange where supported. |
 | Old card rejects a response | Its original encounter may have ended/reset, moved scene or lost participants. Correct the context and start a new action. |
 | Wrong encounter expected | Combat Tools uses the active started scene encounter, not merely the viewed tracker. Resolve multiple qualifying encounters. |
-| QuickHack controls absent | Enable integration, disable standalone Quickhack, confirm availability/deck loading and tracked connection. |
+| QuickHack controls absent | Enable QuickHack and confirm availability/deck loading and tracked connection. |
 | Jacked In but cannot hack | Check originating encounter, exact tokens, line of sight, range and connection/ejection state. Losing sight does not disconnect. |
 | EMP request unavailable | Ensure the intended combat is started and participants/context are valid. General out-of-combat disablement is unsupported. |
 | No movement counter | Check world setting, active started encounter and square grid. Only the current-turn token and tokens selected by the GM show counters. Hex/gridless is unsupported. |
-| Token still cannot move in Free-Move | Check distinct grapple/EMP restrictions and native permissions. |
+| Token still cannot move in Default mode | Check distinct grapple/EMP restrictions and native permissions. |
 | Biomonitor missing/wrong actor | Enable it; select one owned token or assign Character. Multiple fallback tokens are not guessed. |
 | Biomonitor moved left | Top-right combat bar temporarily forces left. Saved side is retained. |
 | No hover EKG | Check visibility plus Medtech role, target implanted Biomonitor or Always show EKG. |

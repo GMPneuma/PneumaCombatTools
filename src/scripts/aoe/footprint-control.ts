@@ -6,9 +6,7 @@ function visibleGrenade(template: MeasuredTemplateDocument) {
     if (template.hidden) return false;
     const flags = foundry.utils.getProperty(template, `flags.${MODULE}`) as
       { grenadeCombat?: string | null; areaMessage?: string } | undefined;
-    if (flags?.grenadeCombat !== undefined) return true;
-    const source = flags?.areaMessage && game.messages?.get(flags.areaMessage);
-    return !!source && foundry.utils.getProperty(source, `flags.${MODULE}.aoe.kind`) === "explosive";
+    return flags?.grenadeCombat !== undefined;
 }
 function visibleGrenades(scene: Scene) {
   return scene.templates.filter(visibleGrenade);
@@ -18,15 +16,16 @@ export function registerFootprintControl(hideCard: (message: string) => Promise<
   let indexedScene: Scene | undefined;
   const visible = new Set<string>();
   const available = () => {
-    if (indexedScene !== canvas.scene) {
-      indexedScene = canvas.scene ?? undefined;
+    const scene = canvas?.scene ?? undefined;
+    if (indexedScene !== scene) {
+      indexedScene = scene;
       visible.clear();
       if (indexedScene) for (const template of visibleGrenades(indexedScene)) visible.add(template.id!);
     }
     return visible.size > 0;
   };
   async function hide() {
-    const scene = canvas.scene;
+    const scene = canvas!.scene;
     if (!game.user?.isGM || !scene) return;
     const cards = new Set<string>();
     const orphans: { _id: string; hidden: boolean }[] = [];
@@ -40,15 +39,16 @@ export function registerFootprintControl(hideCard: (message: string) => Promise<
     for (const id of cards) await hideCard(id);
   }
 
-  Hooks.on("getSceneControlButtons", (controls: SceneControl[]) => {
-    if (!game.user?.isGM) return;
-    controls.find(control => control.name === "token")?.tools.push({
-      name: toolName, title: "Hide grenade footprints", icon: "fas fa-eye-slash", button: true,
-      visible: available(), onClick: () => { void hide().catch(report); }
-    });
+  Hooks.on("getSceneControlButtons", controls => {
+    if (!game.user?.isGM || !controls.tokens) return;
+    controls.tokens.tools[toolName] = {
+      name: toolName, order: Math.max(0, ...Object.values(controls.tokens.tools).map(tool => tool.order ?? 0)) + 1, title: "Hide grenade footprints", icon: "fas fa-eye-slash", button: true,
+      visible: available(), onChange: (_event, active) => { if (active) void hide().catch(report); }
+    };
   });
   function refresh() {
-    const tool = ui.controls?.controls?.find(control => control.name === "token")?.tools.find(entry => entry.name === toolName);
+    const controls = ui.controls?.controls;
+    const tool = controls?.tokens?.tools[toolName];
     if (!tool) return;
     const visible = available();
     if (tool.visible === visible) return;
@@ -56,10 +56,10 @@ export function registerFootprintControl(hideCard: (message: string) => Promise<
     ui.controls?.render();
   }
   Hooks.on("canvasReady", () => { indexedScene = undefined; refresh(); });
-  for (const hook of ["createMeasuredTemplate", "updateMeasuredTemplate", "deleteMeasuredTemplate"]) {
+  for (const hook of ["createMeasuredTemplate", "updateMeasuredTemplate", "deleteMeasuredTemplate"] as const) {
     Hooks.on(hook, (template: MeasuredTemplateDocument) => {
-      if (template.parent !== canvas.scene) return;
-      if (indexedScene === canvas.scene) {
+      if (template.parent !== canvas!.scene) return;
+      if (indexedScene === canvas!.scene) {
         if (hook === "deleteMeasuredTemplate" || !visibleGrenade(template)) visible.delete(template.id!);
         else visible.add(template.id!);
       }

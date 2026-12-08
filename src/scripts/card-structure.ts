@@ -24,6 +24,7 @@ export function styleOpposedRolls(root: HTMLElement, sourceWins: boolean | undef
     sourceWins === undefined ? undefined : index === 0 ? sourceWins : !sourceWins));
 }
 export function combatCardKind(message: ChatMessage): "exchange" | "grapple" | "quickhack" | "aoe" | "sceneEffect" | undefined {
+  if(foundry.utils.getProperty(message,"flags.pneuma-combattools.aoePrivate"))return "aoe";
   return (["exchange","grapple","quickhack","aoe","sceneEffect"] as const).find(kind =>
     !!foundry.utils.getProperty(message,"flags.pneuma-combattools." + kind));
 }
@@ -45,4 +46,16 @@ export function bindCardAction(node:HTMLElement,action:(event:MouseEvent)=>unkno
   if(previous)node.removeEventListener('click',previous);
   cardActions.set(node,action);
   node.addEventListener('click',action);
+}
+
+export function chatMessageMounted(id: string): boolean {
+  const chat = ui.chat;
+  const selector = '.chat-log .message[data-message-id="' + CSS.escape(id) + '"]';
+  return !!(chat?.element?.querySelector(selector) || chat?.popout?.element?.querySelector(selector));
+}
+
+/** Refresh the mounted card through the native ChatLog queue. The pinned types omit this method. */
+export function refreshChatMessage(message: ChatMessage): Promise<void> | undefined {
+  const chat = ui.chat as (typeof ui.chat & {updateMessage(message: ChatMessage): Promise<void>}) | undefined;
+  return chat?.updateMessage(message);
 }

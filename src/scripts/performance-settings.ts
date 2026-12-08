@@ -1,3 +1,4 @@
+import {CombatForm} from "./combat-form.js";
 import { diagnosticFile, summarize } from "./performance-report.js";
 import { savedCapture, startCapture, stopCapture, type Report } from "./performance-recorder.js";
 
@@ -6,7 +7,7 @@ let shareThisCapture = false;
 let upload: {status: "sending" | "failed" | "sent"; message: string} | undefined;
 
 function refreshRecorder() {
-  for (const app of Object.values(ui.windows)) if (app instanceof PerformanceSettings) app.render(false);
+  for (const app of foundry.applications.instances.values()) if (app instanceof PerformanceSettings && app.rendered) void app.render();
 }
 
 async function sendReport(report: Report) {
@@ -48,20 +49,13 @@ function finishCapture(marked: boolean) {
   }
   return true;
 }
-class PerformanceSettings extends FormApplication {
+class PerformanceSettings extends CombatForm {
   constructor() {
     super({});
   }
-  static override get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      id: "pneuma-performance-recorder",
-      title: "Performance Recorder",
-      template: "modules/pneuma-combattools/templates/performance-recorder.hbs",
-      width: 430,
-      height: "auto",
-    }) as typeof FormApplication.defaultOptions;
-  }
-  override getData() {
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-performance-recorder", window: { title: "Performance Recorder" }, position: { width: 430, height: "auto" } }; }
+  static override PARTS = { content: { template: "modules/pneuma-combattools/templates/performance-recorder.hbs", scrollable: [".pneuma-form-body"] } };
+  protected override async _prepareContext() {
     const report = savedCapture();
     return {
       recording: !!globalThis.pneumaPerformance,
@@ -73,23 +67,23 @@ class PerformanceSettings extends FormApplication {
       canRetry: upload?.status === "failed",
     };
   }
-  override activateListeners(html: JQuery) {
-    super.activateListeners(html);
-    html.find("[data-start]").on("click", () => {
+  protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
+    root.querySelector("[data-start]")?.addEventListener("click", () => {
       if (globalThis.pneumaPerformance || upload?.status === "sending") return;
-      const share = html.find("[data-share-report]").is(":checked");
+      const share = !!root.querySelector<HTMLInputElement>("[data-share-report]")?.checked;
       startCapture();
       shareThisCapture = share;
       upload = undefined;
       refreshRecorder();
     });
-    html.find("[data-stop]").on("click", () => finishCapture(false));
-    html.find("[data-mark]").on("click", () => finishCapture(true));
-    html.find("[data-retry]").on("click", () => {
+    root.querySelector("[data-stop]")?.addEventListener("click", () => finishCapture(false));
+    root.querySelector("[data-mark]")?.addEventListener("click", () => finishCapture(true));
+    root.querySelector("[data-retry]")?.addEventListener("click", () => {
       const report = savedCapture();
       if (report && upload?.status === "failed") void sendReport(report);
     });
-    html.find("[data-export]").on("click", (event) => {
+    root.querySelectorAll<HTMLButtonElement>("[data-export]").forEach(button => button.addEventListener("click", () => {
       const report = savedCapture();
       if (!report) return;
       const name =
@@ -97,12 +91,12 @@ class PerformanceSettings extends FormApplication {
         (report.client.gm ? "gm" : "player") +
         "-" +
         report.startedAt.replace(/[:.]/g, "-");
-      if (event.currentTarget.dataset.export === "summary")
+      if (button.dataset.export === "summary")
         saveDataToFile(summarize(report).join("\n"), "text/plain", name + ".txt");
       else saveDataToFile(JSON.stringify(diagnosticFile(report)), "application/json", name + ".json");
-    });
+    }));
   }
-  protected override async _updateObject() {}
+  protected override async saveForm() {}
 }
 export function registerPerformanceRecorder() {
   game.settings!.registerMenu("pneuma-combattools", "performanceRecorder", {
@@ -115,7 +109,7 @@ export function registerPerformanceRecorder() {
   });
   game.keybindings!.register("pneuma-combattools", "markPerformanceLag", {
     name: "Mark lag and freeze performance recording",
-    editable: [{ key: "KeyL", modifiers: ["Alt", "Shift"] }],
+    editable: [{ key: "KeyL", modifiers: ["ALT", "SHIFT"] }],
     onDown: () => finishCapture(true),
   });
 }

@@ -28,12 +28,12 @@ test('next marker is subtle, reuses geometry, pauses in static mode, and hides s
  globalThis.PIXI={Container,Graphics:class {constructor(){this.scale={set:value=>this.size=value};}lineStyle(){return this;}drawCircle(){draws++;return this;}}};
  const next={tokenId:'next',sceneId:'scene',visible:true},c={active:true,started:true,turn:0,turns:[{},next],settings:{skipDefeated:true},scene:{id:'scene'}};
  const token={w:100,h:100,visible:true,renderable:true,document:{},addChildAt(){}};
- const settings={turnMarkerEnabled:true,nextTurnMarker:true,turnMarkerDisplay:'animated'};
+ const settings={turnMarkerEnabled:true,nextTurnMarker:true,turnMarkerDisableAnimation:false};
  globalThis.game={user:{isGM:false},settings:{get:(_m,key)=>settings[key]},combats:new Map([['c',c]])};
  globalThis.document={hidden:false};globalThis.canvas={ready:true,scene:{id:'scene',grid:{size:100}},tokens:{get:()=>token},app:{ticker:{add:t=>ticks.add(t),remove:t=>ticks.delete(t)}}};
  refreshNextTurnMarker();assert.equal(draws,3);assert.equal(ticks.size,1);
  const before=art.children.map(r=>r.size);[...ticks][0](1);assert.ok(art.children.every(r=>r.alpha>=0&&r.alpha<=.28));assert.ok(art.children.every((r,i)=>r.size>before[i]));assert.equal(new Set(art.children.map(r=>r.size)).size,3);
  refreshNextTurnMarker();assert.equal(draws,3);
- settings.turnMarkerDisplay='static';refreshNextTurnMarker();assert.equal(ticks.size,0);assert.equal(art.children.length,3);
+ settings.turnMarkerDisableAnimation=true;refreshNextTurnMarker();assert.equal(ticks.size,0);assert.equal(art.children.length,3);
  token.document.hidden=true;refreshNextTurnMarker();assert.equal(art.destroyed,true);
 });

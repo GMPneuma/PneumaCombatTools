@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {advanceBarTurn,requestEndTurn,registerBarTurns} from '../dist/scripts/combat-bar-turn.js';
@@ -7,7 +8,7 @@ function fixture(){
  const combat={id:'c',active:true,started:true,round:1,turn:0,combatant:{id:'a',actor:{testUserPermission:user=>user===player}},async nextTurn(){this.turn++;this.advances++;},advances:0};
  const hooks={},sent=[];let handler;
  globalThis.Hooks={once:(name,fn)=>hooks[name]=fn};globalThis.foundry={utils:{randomID:()=>String(Math.random())}};
- globalThis.game={user:gm,users,combats:new Map([['c',combat]]),socket:{on:(_name,fn)=>handler=fn,emit:(_name,packet)=>sent.push(packet)},modules:new Map()};
+ globalThis.game={user:gm,users:mockUsers(users),combats:new Map([['c',combat]]),socket:{on:(_name,fn)=>handler=fn,emit:(_name,packet)=>sent.push(packet)},modules:new Map()};
  registerBarTurns();hooks.ready();
  const request={barTurn:'request',id:'req',user:'p',combat:'c',round:1,turn:0,combatant:'a'};
  return {gm,player,other,combat,request,sent,receive:packet=>handler(packet)};

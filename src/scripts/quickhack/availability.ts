@@ -1,7 +1,6 @@
 import { QUICKHACKS, customQuickhacks } from "./catalog.js";
 
 export const MODULE = "pneuma-combattools";
-export const LEGACY_MODULE = "pneuma-quickhack";
 /** CPR's derived installation state includes installation through parent cyberware. */
 export function quickhackTargetVisible(items: Iterable<{
   type: string; name?: string | null;
@@ -15,8 +14,7 @@ export function quickhackTargetVisible(items: Iterable<{
   });
 }
 export function isQuickhackLauncher(item: { type: string; flags?: Record<string, unknown> }) {
-  return item.type === "weapon" && [MODULE, LEGACY_MODULE].some(scope =>
-    (item.flags?.[scope] as { action?: string } | undefined)?.action === "quickhack");
+  return item.type === "weapon" && (item.flags?.[MODULE] as {action?:string} | undefined)?.action === "quickhack";
 }
 export type QuickhackMode = "raw" | "owned" | "loaded";
 export interface QuickhackItem {
@@ -38,11 +36,8 @@ export function quickhackId(item: QuickhackItem, lookup = quickhackLookup()): st
     const custom = name && lookup.names.get(name);
     if (custom) return custom;
   }
-  for (const scope of [MODULE, LEGACY_MODULE]) {
-    const id = (item.flags?.[scope] as { quickhackId?: unknown } | undefined)?.quickhackId;
-    if (typeof id === "string" && lookup.ids.has(id)) return id;
-  }
-  return undefined;
+  const id = (item.flags?.[MODULE] as {quickhackId?:unknown} | undefined)?.quickhackId;
+  return typeof id === "string" && lookup.ids.has(id) ? id : undefined;
 }
 /** The deck's native installation list is authoritative. REZ is not loading. */
 export function availableQuickhacks(items: QuickhackItem[], mode: QuickhackMode, enabled = true, lookup = quickhackLookup()) {

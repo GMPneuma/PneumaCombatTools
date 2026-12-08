@@ -34,6 +34,22 @@ function createPanel(root: HTMLElement, row: HTMLElement, entry?: BarEntry): HTM
     }
     else {panel.style.left="auto";panel.style.right=entry?.active?"calc(100% + 64px)":"calc(100% + 4px)";}
   }
+  if (root.closest("#pvt-bottom-dock, #pneuma-bottom-dock")) {
+    panel.style.position = "fixed";
+    panel.style.top = "auto";
+    panel.style.bottom = "var(--pct-dock-popup-bottom)";
+    const end = entry?.active ? root.querySelector<HTMLElement>(".pneuma-bar-end:not([hidden])") : null;
+    if (end) {
+      const bounds = end.getBoundingClientRect();
+      const center = bounds.left + bounds.width / 2;
+      panel.style.bottom = `calc(var(--pct-dock-popup-bottom) + ${bounds.height + 5}px)`;
+      panel.style.left = center + "px";
+      // Percentage translation follows the final width as menu items are added.
+      panel.style.translate = `clamp(${4 - center}px, -50%, calc(100vw - ${center + 4}px - 100%)) 0`;
+    } else {
+      panel.style.left = Math.max(0, Math.min(row.getBoundingClientRect().left, window.innerWidth - 270)) + "px";
+    }
+  }
   root.append(panel);
   return panel;
 }
@@ -66,27 +82,44 @@ export function showBarStatuses(root: HTMLElement, row: HTMLElement): void {
 
 interface NativeTracker {
   viewed: Combat;
-  template: string;
-  getData(): Promise<object>;
-  _onCombatControl(event: Event): Promise<unknown>;
-  _onCombatantControl(event: Event): Promise<unknown>;
+  _prepareContext(options: object): Promise<object>;
+  _preparePartContext(part: string, context: object, options: object): Promise<Record<string, unknown>>;
+  _onCombatantControl(event: Event, target: HTMLElement): Promise<unknown>;
   _onPingCombatant(combatant: Pick<Combatant, "sceneId" | "token">): Promise<unknown>;
   _onPanToCombatant(combatant: Pick<Combatant, "sceneId" | "token">): Promise<unknown>;
+}
+
+interface NativeTrackerClass {
+  new (options?: object): NativeTracker;
+  PARTS: Record<string, {template: string}>;
+}
+
+async function trackerPart(combat: Combat) {
+  const part = "tracker";
+  const Tracker = ui.combat!.constructor as unknown as NativeTrackerClass;
+  // A real, unrendered instance has the private state required by the configured tracker.
+  const tracker = new Tracker();
+  tracker.viewed = combat;
+  const options = {isFirstRender: true, parts: [part]};
+  const context = await tracker._preparePartContext(part, await tracker._prepareContext(options), options);
+  const template = document.createElement("template");
+  template.innerHTML = await foundry.applications.handlebars.renderTemplate(Tracker.PARTS[part]!.template, context);
+  return {tracker, content: template.content};
 }
 
 /** Players use native tracker visibility; GMs can navigate any token on the current canvas. */
 export async function navigateBarEntry(id: string, action: "ping" | "pan" | "pull"): Promise<void> {
   const entry = barEntries().find(entry => entry.id === id);
-  if (!entry?.token || !canvas.ready) return;
+  if (!entry?.token || !canvas?.ready) return;
   if (game.user?.isGM) {
-    if (entry.token.document.parent?.id !== canvas.scene?.id) return;
+    if (entry.token.document.parent?.id !== canvas!.scene?.id) return;
     if (action === "pull") {
       // V12 merges pull/style into the broadcast ping; the published types omit these options.
       const options: NonNullable<Parameters<typeof canvas.ping>[1]> & {pull: boolean; style: string} = {pull: true, style: CONFIG.Canvas.pings.types.PULL};
-      await canvas.ping(entry.token.center, options);
+      await canvas!.ping(entry.token.center, options);
     }
-    else if (action === "ping") await canvas.ping(entry.token.center);
-    else await canvas.animatePan({...entry.token.center, scale: Math.max(canvas.stage!.scale.x, 0.5)});
+    else if (action === "ping") await canvas!.ping(entry.token.center);
+    else await canvas!.animatePan({...entry.token.center, scale: Math.max(canvas!.stage!.scale.x, 0.5)});
     return;
   }
   if (action === "pull" || !ui.combat) return;
@@ -104,27 +137,23 @@ export async function showBarControls(root: HTMLElement,row: HTMLElement): Promi
   const flyout=createPanel(root,row,entry);controlsOpen=true;
   flyout.classList.add("combatant","pneuma-bar-controls");flyout.dataset.combatantId=entry.id;
   flyout.setAttribute("aria-label",`${entry.name}: combat controls`);
-  // V12's tracker uses this.viewed in both its template data and per-combatant handler.
-  // A view context reuses that configured tracker without changing the open sidebar encounter.
-  const tracker=Object.assign(Object.create(ui.combat),{viewed:combat}) as NativeTracker;
   const current=revision;
-  const html=await renderTemplate(tracker.template,await tracker.getData());
+  const {tracker, content}=await trackerPart(combat);
   if(current!==revision||!root.isConnected)return;
-  const template=document.createElement("template");template.innerHTML=html;
-  const nativeRow=Array.from(template.content.querySelectorAll<HTMLElement>("[data-combatant-id]")).find(row=>row.dataset.combatantId===entry.id);
+  const nativeRow=Array.from(content.querySelectorAll<HTMLElement>("[data-combatant-id]")).find(row=>row.dataset.combatantId===entry.id);
   for(const control of Array.from(nativeRow?.querySelectorAll<HTMLElement>(".combatant-control")??[])){
     // Native initiative artwork can be black; use the bar's inherited foreground color.
-    if (control.dataset.control === "rollInitiative") {
+    if (control.dataset.action === "rollInitiative") {
       const icon = document.createElement("i"); icon.className = "fas fa-dice-d20";
       icon.setAttribute("aria-hidden", "true"); control.replaceChildren(icon);
     }
     control.addEventListener("click",event=>{
       event.preventDefault();event.stopPropagation();
       if(!barEntries().some(row=>row.id===entry.id)||barCombat()?.id!==combat.id)return;
-      const action=control.dataset.control;
+      const action=control.dataset.action;
       const result=game.user?.isGM&&(action==="pingCombatant"||action==="panToCombatant")
         ? navigateBarEntry(entry.id,action==="pingCombatant"?"ping":"pan")
-        : tracker._onCombatantControl(event);
+        : tracker._onCombatantControl(event, control);
       void Promise.resolve(result).catch(error=>ui.notifications!.error(String(error)));
       closeBarFlyout();
     });
@@ -136,48 +165,35 @@ export async function showBarControls(root: HTMLElement,row: HTMLElement): Promi
 export function leaveBarFlyout(): void {if(!controlsOpen)closeBarFlyout();}
 
 /** Reuse the configured native tracker's encounter-wide initiative actions. */
-export async function showBarInitiative(root: HTMLElement, round: HTMLElement): Promise<void> {
-  const combat=barCombat();
-  if(!game.user?.isGM||!combat||!ui.combat||panel?.classList.contains("pneuma-bar-initiative"))return;
-  const flyout=createPanel(root,round);controlsOpen=true;
+export function showBarInitiative(root: HTMLElement, round: HTMLElement): void {
+  const combat = barCombat();
+  if (!game.user?.isGM || !combat || !ui.combat || panel?.classList.contains("pneuma-bar-initiative")) return;
+  const flyout = createPanel(root, round);
+  controlsOpen = true;
   flyout.classList.add("pneuma-bar-initiative");
-  flyout.setAttribute("aria-label","Encounter controls");
-  const tracker=Object.assign(Object.create(ui.combat),{viewed:combat}) as NativeTracker;
-  const current=revision;
-  const html=await renderTemplate(tracker.template,await tracker.getData());
-  if(current!==revision||!root.isConnected)return;
-  const template=document.createElement("template");template.innerHTML=html;
-  for(const [action,label] of [["rollAll","Roll Initiative All"],["rollNPC","Roll Initiative NPC"],["resetAll","Reset Initiative"]] as const){
-    const control=document.createElement("button");control.type="button";
-    const native=template.content.querySelector<HTMLElement>(`.combat-control[data-control="${action}"]`);
-    if(!native)continue;
-    control.className="combat-control";control.dataset.control=action;
-    control.title=native.title||label;control.setAttribute("aria-label",label);
-    for(const child of Array.from(native.childNodes))control.append(child.cloneNode(true));
-    control.addEventListener("click",event=>{
-      event.preventDefault();event.stopPropagation();
-      if(!game.user?.isGM||barCombat()?.id!==combat.id)return;
-      void tracker._onCombatControl(event).catch(error=>ui.notifications!.error(String(error)));
+  flyout.setAttribute("aria-label", "Encounter controls");
+  const actions = [
+    ["rollAll", "Roll Initiative All", "fa-users"],
+    ["rollNPC", "Roll Initiative NPC", "fa-users-cog"],
+    ["resetAll", "Reset Initiative", "fa-arrow-rotate-left"],
+    ["endCombat", "End Combat", "fa-flag-checkered"],
+  ] as const;
+  for (const [action, label, glyph] of actions) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = `inline-control combat-control icon fa-solid ${glyph}`;
+    control.dataset.action = action;
+    control.title = label;
+    control.setAttribute("aria-label", label);
+    control.disabled = action !== "endCombat" && !combat.turns.length;
+    control.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!game.user?.isGM || control.disabled || barCombat()?.id !== combat.id) return;
+      void combat[action]().catch(error => ui.notifications?.error(String(error)));
       closeBarFlyout();
     });
     flyout.append(control);
   }
-  const end = document.createElement("button");
-  end.type = "button";
-  end.title = "End Combat";
-  end.setAttribute("aria-label", end.title);
-  const icon = document.createElement("i");
-  icon.className = "fas fa-flag-checkered";
-  icon.setAttribute("aria-hidden", "true");
-  end.append(icon);
-  end.addEventListener("click", event => {
-    event.preventDefault();
-    event.stopPropagation();
-    closeBarFlyout();
-    if (game.user?.isGM && barCombat()?.id === combat.id) {
-      void combat.endCombat().catch(error => ui.notifications!.error(String(error)));
-    }
-  });
-  flyout.append(end);
-  flyout.addEventListener("pointerleave",()=>closeBarFlyout());
+  flyout.addEventListener("pointerleave", closeBarFlyout);
 }

@@ -1,3 +1,5 @@
+import type {NativeSettingScope} from "./user-scope.js";
+import {onCombatSettingsRender} from "./combat-form.js";
 import {tokenPositionOnly} from "./update-path.js";
 import {playNotificationSound} from "./notification-sounds.js";
 import {displayedEncounter} from "./encounter.js";
@@ -17,11 +19,9 @@ declare global { interface SettingConfig {
   "pneuma-combattools.crewHUDIntegration": boolean;
   "pneuma-combattools.eyeHUDDock": string;
   "pneuma-combattools.biomonitorFlashSeconds": number;
-  "pneuma-combattools.eyeHUDMessage": HUDMessage | null;
   "pneuma-combattools.eyeHUD": boolean;
   "pneuma-combattools.eyeHUDAnimateMessages": boolean;
   "pneuma-combattools.forcePlayerHUDAnimations": boolean;
-  "pneuma-combattools.eyeHUDPosition": { x: number; y: number; right?: number } | null;
 } }
 
 function hudAnimationsEnabled(): boolean {
@@ -37,25 +37,16 @@ function syncAnimationSettingVisibility(scope: ParentNode = document): void {
 }
 
 const messageDurations = [[60, "60 Seconds"], [300, "5 Minutes"], [900, "15 Minutes"], [3600, "1 Hour"], [21600, "6 Hours"]] as const;
-type HUDMessage = { id: string; text: string; recipients: string[]; expires: number };
-let messageTimer: ReturnType<typeof setTimeout> | undefined;
-const dismissedLegacyMessages = new Set<string>();
 let hoveredHUDToken: Token | undefined;
 let attachments: HTMLElement | undefined;
 export function hasBiomonitor(actor: Actor): boolean {
   if (["container", "blackIce", "demon"].includes(String(actor.type))) return false;
   return Array.from(actor.items).some(item => {
     const system = item.system as unknown as { isInstalledInActor?: boolean; isInstalled?: boolean };
-    const source = String(foundry.utils.getProperty(item, "flags.core.sourceId") ?? foundry.utils.getProperty(item, "_stats.compendiumSource") ?? "");
+    const source = String(foundry.utils.getProperty(item, "_stats.compendiumSource") ?? "");
     return String(item.type) === "cyberware" && !!(system.isInstalledInActor ?? system.isInstalled)
       && (item.name?.trim().toLowerCase() === "biomonitor" || source.endsWith(".0d2bEozOFhfPgkUP"));
   });
-}
-function messageChanged() {
-  if (messageTimer) clearTimeout(messageTimer);
-  const message = game.settings!.get(MODULE, "eyeHUDMessage");
-  if (message && message.expires > Date.now()) messageTimer = setTimeout(schedule, Math.min(message.expires - Date.now() + 20, 300020));
-  schedule();
 }
 export async function sendHUDMessage(text: string, recipient: string, seconds: number) {
   if (!game.user?.isGM) throw new Error("Only a GM can send HUD messages.");
@@ -65,25 +56,24 @@ export async function sendHUDMessage(text: string, recipient: string, seconds: n
   const recipients = recipient === "all" ? game.users!.filter(user => user.active && !user.isGM).map(user => user.id!)
     : game.users!.get(recipient)?.active ? [recipient] : [];
   if (!recipients.length) throw new Error("No connected recipients.");
-  postHUDMessage({ source: MODULE, text, recipients, duration: seconds });
+  postHUDMessage({ source: MODULE, text, recipients, mode: "timed", duration: seconds });
 }
-function openHUDMessageDialog(): void {
+async function openHUDMessageDialog(): Promise<void> {
     if (!game.user?.isGM) return;
-    const form = document.createElement("form");
+    const form = document.createElement("div");
     const users = document.createElement("select"); users.name = "recipient"; users.setAttribute("aria-label", "Recipient");
     users.append(new Option("All connected players", "all"));
     for (const user of game.users ?? []) if (user.active) users.append(new Option(user.name ?? "User", user.id!));
-    const text = document.createElement("input"); text.name = "message"; text.maxLength = 200; text.placeholder = "HUD message"; text.setAttribute("aria-label", "Message");
+    const text = document.createElement("input"); text.name = "message"; text.required = true; text.maxLength = 200; text.placeholder = "HUD message"; text.setAttribute("aria-label", "Message");
     const duration = document.createElement("select"); duration.name = "duration"; duration.setAttribute("aria-label", "Duration");
     for (const [seconds, label] of messageDurations) duration.append(new Option(label, String(seconds), seconds === 60, seconds === 60));
     form.append(users, text, duration);
-    new Dialog({ title: "Send HUD message", content: form.outerHTML, buttons: {
-      send: { label: "Send", callback: async (html: JQuery) => {
-        try { await sendHUDMessage(String(html.find('[name="message"]').val() ?? ""), String(html.find('[name="recipient"]').val()), Number(html.find('[name="duration"]').val())); }
-        catch (error) { ui.notifications!.error((error as Error).message); }
-      } },
-      cancel: { label: "Cancel" }
-    }, default: "send" }).render(true);
+    const selection = await foundry.applications.api.DialogV2.input({
+      window: {title: "Send HUD message"}, classes: ["pneuma-combat-dialog"], content: form.outerHTML,
+      rejectClose: false, ok: {label: "Send"}, buttons: [{action: "cancel", label: "Cancel", callback: () => null}],
+    });
+    if (selection && typeof selection.message === "string" && typeof selection.recipient === "string")
+      await sendHUDMessage(selection.message, selection.recipient, Number(selection.duration));
 }
 
 interface Notice { title: string; detail: string; icon?: string }
@@ -102,12 +92,12 @@ let messageSignature = "";
 let queued = false;
 const ATTACK_NOTICE_SOURCE="pneuma-combattools.attack";
 function actorInFocus(): Actor | undefined {
-  const tokens = canvas.tokens?.controlled ?? [];
+  const tokens = canvas!.tokens?.controlled ?? [];
   if (tokens.length === 1 && tokens[0]?.actor?.isOwner) return ["container", "blackIce", "demon"].includes(String(tokens[0].actor.type)) ? undefined : tokens[0].actor;
   if (game.user?.isGM) return;
   const assigned = game.user?.character;
   const character = ["container", "blackIce", "demon"].includes(String(assigned?.type)) ? undefined : assigned;
-  const owned = (canvas.tokens?.placeables ?? []).filter(token => token.actor?.isOwner && !["container", "blackIce", "demon"].includes(String(token.actor.type)));
+  const owned = (canvas!.tokens?.placeables ?? []).filter(token => token.actor?.isOwner && !["container", "blackIce", "demon"].includes(String(token.actor.type)));
   // Players with one owned scene token need not also configure a User Character.
   if (!character) return owned.length === 1 ? owned[0]!.actor ?? undefined : undefined;
   // Unlinked tokens carry their own HP, connections and attack recipient UUID.
@@ -122,13 +112,15 @@ export function eyeConditions(actor: Actor, data: HUDConditions = collectHUDCond
 }
 function displayedActor(): Actor | undefined {
   const token = hoveredHUDToken;
-  return token?.isVisible && !token.isPreview && canvas.activeLayer === canvas.tokens && token.actor && hasBiomonitor(token.actor)
+  return token?.isVisible && !token.isPreview && canvas!.activeLayer === canvas!.tokens && token.actor && hasBiomonitor(token.actor)
     ? token.actor : actorInFocus();
 }
 interface CrewShortcutAPI {
   version: number;
   isAvailable(): boolean;
   getBounds?(): DOMRect | undefined;
+  getPopupPosition?(): { left: number; top: number } | undefined;
+  subscribePopupLayout?(listener: () => void): () => void;
   register(id: string, content: HTMLElement): void;
   unregister(id: string): void;
   subscribe(listener: () => void): () => void;
@@ -151,6 +143,7 @@ function integratedHUD(): boolean {
   return !!game.settings!.get(MODULE, "crewHUDIntegration") && !!crewShortcuts?.isAvailable();
 }
 let crewButton: HTMLButtonElement | undefined;
+let crewBiomonitorRequest = 0;
 function updateCrewButton(actor: Actor | undefined, alert: boolean, title: string, shared = false): void {
   if (!integratedHUD()) {
     if (crewButton) crewShortcuts?.unregister(MODULE);
@@ -159,9 +152,12 @@ function updateCrewButton(actor: Actor | undefined, alert: boolean, title: strin
   }
   if (!crewButton) {
     crewButton = control("", async () => {
-      const open = game.settings!.get(MODULE, "eyeHUD") && !game.settings!.get(MODULE, "eyeHUDMinimized");
-      await game.settings!.set(MODULE, "eyeHUD", true);
-      await game.settings!.set(MODULE, "eyeHUDMinimized", !!open);
+      const request = ++crewBiomonitorRequest;
+      const enabled = game.settings!.get(MODULE, "eyeHUD");
+      const open = enabled && !game.settings!.get(MODULE, "eyeHUDMinimized");
+      if (!enabled) await game.settings!.set(MODULE, "eyeHUD", true);
+      if (request === crewBiomonitorRequest)
+        await game.settings!.set(MODULE, "eyeHUDMinimized", !!open);
     });
     crewButton.id = "pneuma-biomon-shortcut";
     crewButton.setAttribute("aria-controls", "pneuma-eye-hud");
@@ -181,7 +177,7 @@ function updateCrewButton(actor: Actor | undefined, alert: boolean, title: strin
     crewButton.dataset.state = state;
   }
   crewButton.firstElementChild?.classList.toggle("is-paused", ekgPaused);
-  const token = hoveredHUDToken?.actor === actor ? hoveredHUDToken : canvas.tokens?.controlled.find(t => t.actor === actor);
+  const token = hoveredHUDToken?.actor === actor ? hoveredHUDToken : canvas!.tokens?.controlled.find(t => t.actor === actor);
   const name = token?.name || actor?.token?.name || actor?.name || "";
   const identity = crewButton.lastElementChild!;
   if (identity.textContent !== name) identity.textContent = name;
@@ -189,14 +185,15 @@ function updateCrewButton(actor: Actor | undefined, alert: boolean, title: strin
   if (crewButton.title !== tooltip) crewButton.title = tooltip;
   crewButton.classList.toggle("has-alert", alert);
 }
-function positionAttachments(anchor = root) {
+function positionAttachments(anchor = root, origin?: { left:number; top:number }) {
   if (!anchor || !attachments) return;
   const bounds = anchor.getBoundingClientRect();
   const leftDock = leftAlignedMessages();
-  const width = Math.min(600, Math.max(0, leftDock ? window.innerWidth - bounds.left - 8 : bounds.right - 8));
+  const left = origin?.left ?? bounds.left;
+  const width = Math.min(600, Math.max(0, leftDock ? window.innerWidth - left - 8 : bounds.right - 8));
   attachments.style.width = width + "px";
-  attachments.style.left = Math.max(8, leftDock ? bounds.left : bounds.right - width) + "px";
-  attachments.style.top = bounds.bottom + "px";
+  attachments.style.left = Math.max(8, leftDock ? left : bounds.right - width) + "px";
+  attachments.style.top = (origin?.top ?? bounds.bottom) + "px";
   const identity = attachments.querySelector<HTMLElement>(".pneuma-eye-identity");
   if (identity) {
     identity.style.marginLeft = Math.max(0, bounds.left - parseFloat(attachments.style.left)) + "px";
@@ -256,6 +253,13 @@ function scheduleDock(): void {
 const sidebarResizeObserver = new ResizeObserver(scheduleDock);
 const dockResizeObserver = new ResizeObserver(scheduleDock);
 let observedCrew: HTMLElement | null = null;
+let observedPopups: HTMLElement[] = [];
+function controlsRight(): number {
+  const controls = document.querySelector<HTMLElement>("#scene-controls, #controls");
+  const buttons = Array.from(controls?.querySelectorAll("button, .scene-control, .control-tool") ?? [])
+    .map(button => button.getBoundingClientRect()).filter(bounds => bounds.width && bounds.height);
+  return buttons.length ? Math.max(...buttons.map(bounds => bounds.right)) : controls?.getBoundingClientRect().right ?? 0;
+}
 function dockHUD(panel: HTMLElement) {
   const host = integratedHUD() ? crewButton?.closest<HTMLElement>("#pneuma-crewtools-calendar") ?? null : null;
   if (host !== observedCrew) {
@@ -264,17 +268,26 @@ function dockHUD(panel: HTMLElement) {
     if (host) dockResizeObserver.observe(host);
   }
   if (host) {
-    if (panel.classList.contains("is-integrated-mini")) {
-      if (attachments?.querySelector(".pneuma-eye-notification")) positionAttachments(host);
+    const minimized = panel.classList.contains("is-integrated-mini");
+    if (minimized && !attachments?.querySelector(".pneuma-eye-notification")) return;
+    const shared = crewShortcuts?.getPopupPosition?.();
+    const left = shared?.left ?? Math.max(host.getBoundingClientRect().left, controlsRight() + 8);
+    const top = shared?.top ?? host.getBoundingClientRect().bottom + 8;
+    if (minimized) {
+      const navigation = host.querySelector('[data-hud-action="maps"]') ? document.getElementById("scene-navigation") : null;
+      const weather = document.getElementById("pneuma-crewtools-calendar-week");
+      const panels = [navigation, weather].filter((node): node is HTMLElement => !!node);
+      for (const node of observedPopups) if (!panels.includes(node)) dockResizeObserver.unobserve(node);
+      for (const node of panels) if (!observedPopups.includes(node)) dockResizeObserver.observe(node);
+      observedPopups = panels;
+      let messageTop = top;
+      for (const node of panels) {
+        const bounds = node.getBoundingClientRect();
+        if (bounds.height && bounds.width && node.checkVisibility()) messageTop = Math.max(messageTop, bounds.bottom);
+      }
+      positionAttachments(host, {left, top:messageTop});
       return;
     }
-    const anchor = host.getBoundingClientRect();
-    const top = anchor.bottom + 8;
-    const controls = document.getElementById("controls");
-    const buttons = Array.from(controls?.querySelectorAll<HTMLElement>(".scene-control, .control-tool") ?? [])
-      .map(button => button.getBoundingClientRect()).filter(bounds => bounds.width && bounds.height);
-    const right = buttons.length ? Math.max(...buttons.map(bounds => bounds.right)) : controls?.getBoundingClientRect().right;
-    const left = Math.max(anchor.left, right ? right + 8 : 0);
     for (const [name, value] of Object.entries({"max-width":Math.max(0, window.innerWidth - left - 8) + "px",
       "max-height":Math.max(0, window.innerHeight - top - 8) + "px",left:left + "px",top:top + "px"})) {
       if (panel.style.getPropertyValue(name) !== value) panel.style.setProperty(name, value);
@@ -284,10 +297,9 @@ function dockHUD(panel: HTMLElement) {
   }
   panel.style.removeProperty("max-height");
   if (biomonLeftDock()) {
-    const controls = document.getElementById("controls")?.getBoundingClientRect();
     const navigation = document.getElementById("navigation")?.getBoundingClientRect();
     const crew = crewShortcuts?.getBounds?.();
-    const x = Math.max(8, crew ? crew.right + 8 : controls && controls.width ? controls.right + 8 : 108);
+    const x = Math.max(8, crew ? crew.right + 8 : 0, (controlsRight() || 100) + 8);
     const y = Math.max(8, crew ? crew.bottom + 8 : navigation && navigation.height ? navigation.bottom + 8 : 80);
     panel.style.maxWidth = Math.max(0, window.innerWidth - x - 8) + "px";
     position(panel, x, y);
@@ -305,28 +317,29 @@ function dockHUD(panel: HTMLElement) {
   position(panel, edge - 8 - panel.offsetWidth, 8);
 }
 function openCard(id: string) {
-  void ui.sidebar!.activateTab("chat");
-  const card = document.querySelector<HTMLElement>('#chat-log [data-message-id="' + CSS.escape(id) + '"]');
+  const sidebar = ui.sidebar as unknown as {changeTab(tab: string, group: string): void};
+  sidebar?.changeTab("chat", "primary");
+  const card = document.querySelector<HTMLElement>('.chat-log [data-message-id="' + CSS.escape(id) + '"]');
   if (card) { card.scrollIntoView({ block: "center", behavior: "smooth" }); }
   else ui.notifications!.info("Open the pending Combat Tools resolution card in chat.");
 }
 
 let lampTimer: ReturnType<typeof setTimeout> | undefined;
 function createEKG(state: ReturnType<typeof vitalState> | "unknown", compact = false) {
-  const svg = createEKGTrace(state);
-  svg.setAttribute("tabindex", "0"); svg.setAttribute("role", "button");
+  const trace = createEKGTrace(state);
+  trace.setAttribute("tabindex", "0"); trace.setAttribute("role", "button");
   const syncPlayback = () => {
-    svg.classList.toggle("is-paused", ekgPaused);
-    svg.setAttribute("aria-pressed", String(ekgPaused));
-    svg.setAttribute("aria-label", (ekgPaused ? "Resume" : "Pause") + (compact ? " EKG animation." : " EKG animation. Focus or hover to reveal hit points."));
+    trace.classList.toggle("is-paused", ekgPaused);
+    trace.setAttribute("aria-pressed", String(ekgPaused));
+    trace.setAttribute("aria-label", (ekgPaused ? "Resume" : "Pause") + (compact ? " EKG animation." : " EKG animation. Focus or hover to reveal hit points."));
   };
   const togglePlayback = () => { setEKGPaused(!ekgPaused); if (compact) medicalSignature = ""; syncPlayback(); };
-  svg.addEventListener("click", togglePlayback);
-  svg.addEventListener("keydown", event => {
+  trace.addEventListener("click", togglePlayback);
+  trace.addEventListener("keydown", event => {
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); togglePlayback(); }
   });
   syncPlayback();
-  return svg;
+  return trace;
 }
 function vitals(actor: Actor | undefined, states: ReturnType<typeof indicatorState>, data: HUDConditions) {
   const box = element("div", "pneuma-eye-vitals");
@@ -566,11 +579,8 @@ function render() {
   const data: HUDConditions = actor ? medicalCache!.data : { medical: [], situational: [], drugs: [], exposures: [] };
   const shared = !!actor && actor.uuid !== ownActor?.uuid;
   const monitor = !!actor;
-  const savedMessage = game.settings!.get(MODULE, "eyeHUDMessage");
-  const custom = savedMessage && !dismissedLegacyMessages.has(savedMessage.id) && savedMessage.expires > Date.now() && savedMessage.recipients.includes(game.user!.id!) ? savedMessage : undefined;
   type AlertEntry = { suppressDefaultSound?:boolean; key: string; text: string; open?: () => void; clear: () => void };
   const messages: AlertEntry[] = [
-    ...(custom ? [{ key: "legacy:" + custom.id, text: custom.text, clear: () => { dismissedLegacyMessages.add(custom.id); } }] : []),
     ...listHUDMessages().filter(message=>!message.actor||message.actor===ownActor?.uuid).map(message => ({ key: hudMessageKey(message), text: message.text, suppressDefaultSound:message.suppressDefaultSound, ...(message.chatMessage?{open:()=>openCard(message.chatMessage!)}:{}),clear: () => dismissHUDMessage(message.source, message.id) }))
   ];
   const minimized = prefersMinimized;
@@ -581,7 +591,7 @@ function render() {
   panel.classList.toggle("is-shared", shared);
   panel.classList.add("is-docked");
   if (game.user?.isGM && !minimized) {
-    const send = control("", openHUDMessageDialog);
+    const send = control("", () => { void openHUDMessageDialog().catch(error => ui.notifications!.error(String(error))); });
     send.append(element("i", "fas fa-envelope"));
     send.setAttribute("aria-label", "Send HUD Message");
     send.title = "Send a message to connected players";
@@ -689,15 +699,19 @@ function render() {
     if (monitor || grappleRows.length) {
       if (previousMedical) previousMedical.replaceWith(medical); else body.prepend(medical);
     } else previousMedical?.remove();
-    const dock = element("div", "pneuma-eye-status-dock");
-    dock.setAttribute("aria-label", "Situational statuses");
-    const statuses = data.situational;
-    for (const status of [...statuses, ...grappleRows.map(row => ({title: row.text, detail: row.detail}))]) {
-      const tile = element("span", "pneuma-eye-situation", status.title);
-      tile.title = status.detail; dock.append(tile);
+    body.querySelector(".pneuma-eye-status-dock")?.remove();
+    const statuses = [...data.situational, ...grappleRows.map(row => ({title: row.text, detail: row.detail}))];
+    if (statuses.length) {
+      const dock = element("div", "pneuma-eye-status-dock");
+      dock.setAttribute("role", "group");
+      dock.setAttribute("aria-label", "Statuses");
+      for (const status of statuses) {
+        const tile = element("span", "pneuma-eye-situation", status.title);
+        tile.title = status.detail;
+        dock.append(tile);
+      }
+      (monitor ? medical : body).append(dock);
     }
-    const previousDock = panel.querySelector(".pneuma-eye-status-dock");
-    if (previousDock) previousDock.replaceWith(dock); else panel.append(dock);
     medicalSignature = nextMedical;
   }
   }
@@ -722,51 +736,57 @@ function render() {
   updateEffectArrivals(actor, data);
 }
 export function registerEyeHUD() {
-  document.addEventListener("pneumaCrewMapOpened", () => {
-    if (integratedHUD() && game.settings!.get(MODULE, "eyeHUD") && !game.settings!.get(MODULE, "eyeHUDMinimized")) {
+  const closeCrewBiomonitor = () => {
+    if (!integratedHUD()) return;
+    ++crewBiomonitorRequest;
+    if (game.settings!.get(MODULE, "eyeHUD") && !game.settings!.get(MODULE, "eyeHUDMinimized")) {
+      root?.classList.add("is-integrated-mini");
       void game.settings!.set(MODULE, "eyeHUDMinimized", true);
     }
-  });
+  };
+  new MutationObserver(scheduleDock).observe(document.body, {attributeFilter:["data-pneuma-weather-open","data-pneuma-weather-ready"]});
+  document.addEventListener("pneumaCrewMapOpened", closeCrewBiomonitor);
+  document.addEventListener("pneumaCrewWeatherOpened", closeCrewBiomonitor);
   registerHUDMessages(schedule, showFlashNotice);
   const module = game.modules!.get(MODULE) as unknown as {api?: Record<string, unknown>};
   module.api = {...module.api, getNeuralIntrusionActor: neuralIntrusionActor, hasMonitorExposure, hasNeuralIntrusion:(actor:Actor)=>forceOutEntries(actor).length>0};
   const crewActive = !!game.modules?.get("pneuma-crewtools")?.active;
-  game.settings!.register(MODULE, "crewHUDIntegration", { name: "Integrate with Pneuma’s Crew Tools HUD", hint: "Minimize Biomonitor into Crew Tools’ HUD. Falls back to the normal control when that HUD is unavailable.", scope: "client", config: crewActive, type: Boolean, default: true, onChange: schedule });
-  game.settings!.register(MODULE, "eyeHUDDock", { name: "Biomonitor position", hint: "Choose the top-left or top-right corner.", scope: "client", config: true, type: String, choices: { right: "Top right", left: "Top left" }, default: "left", onChange: schedule });
+  game.settings!.register<boolean, typeof MODULE, "crewHUDIntegration">(MODULE, "crewHUDIntegration", { name: "Integrate with Pneuma’s Crew Tools HUD", hint: "Minimize Biomonitor into Crew Tools’ HUD. Falls back to the normal control when that HUD is unavailable.", scope: "user" as NativeSettingScope, config: crewActive, type: Boolean, default: true, onChange: schedule });
+  game.settings!.register<string, typeof MODULE, "eyeHUDDock">(MODULE, "eyeHUDDock", { name: "Biomonitor position", hint: "Choose the top-left or top-right corner.", scope: "user" as NativeSettingScope, config: true, type: String, choices: { right: "Top right", left: "Top left" }, default: "left", onChange: schedule });
   Hooks.once("ready", () => {
     const entry = game.modules?.get("pneuma-crewtools");
     const api = (entry as unknown as { api?: { hudShortcuts?: CrewShortcutAPI } } | undefined)?.api?.hudShortcuts;
-    if (entry?.active && api?.version === 1) { crewShortcuts = api; api.subscribe(schedule); }
-    for (const id of ["controls", "navigation"]) { const node = document.getElementById(id); if (node) dockResizeObserver.observe(node); }
+    if (entry?.active && api?.version === 1) {
+      crewShortcuts = api;
+      api.subscribe(schedule);
+      api.subscribePopupLayout?.(scheduleDock);
+    }
+    for (const id of ["scene-controls", "controls", "navigation"]) { const node = document.getElementById(id); if (node) dockResizeObserver.observe(node); }
     schedule();
   });
   Hooks.on("renderSceneNavigation", schedule);
   Hooks.on("renderSceneControls", schedule);
-  game.settings!.register(MODULE, "biomonitorShowHP", { name: "Show Biomonitor HP numbers", hint: "When off, hover over or focus the heartbeat animation to reveal current and maximum HP.", scope: "client", config: true, type: Boolean, default: true, onChange: schedule });
-  game.settings!.register(MODULE, "forcePlayerHUDAnimations", { name: "Force animated HUD messages for players", hint: "Hide the players’ animation setting and keep HUD message and effect animations enabled for them. GMs keep their own preference. Device reduced-motion preferences still apply.", scope: "world", config: true, type: Boolean, default: false, onChange: () => { syncAnimationSettingVisibility(); schedule(); } });
-  Hooks.on("renderSettingsConfig", (_app: SettingsConfig, html: JQuery) => { if (html[0]) syncAnimationSettingVisibility(html[0]); });
-  game.settings!.register(MODULE, "eyeHUDAnimateMessages", { name: "Animate HUD messages and effect icons", hint: "Scan new private messages into view at screen center, collapse them into a bright line, then reveal them below the HUD. New drug and exposure icons scan and blink three times before lighting up. Disable to show all indicators directly. Respects reduced-motion preferences.", scope: "client", config: true, type: Boolean, default: true, onChange: () => {
+  game.settings!.register<boolean, typeof MODULE, "biomonitorShowHP">(MODULE, "biomonitorShowHP", { name: "Show Biomonitor HP numbers", hint: "When off, hover over or focus the heartbeat animation to reveal current and maximum HP.", scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true, onChange: schedule });
+  game.settings!.register<boolean, typeof MODULE, "forcePlayerHUDAnimations">(MODULE, "forcePlayerHUDAnimations", { name: "Force animated HUD messages for players", hint: "Hide the players’ animation setting and keep HUD message and effect animations enabled for them. GMs keep their own preference. Device reduced-motion preferences still apply.", scope: "world", config: true, type: Boolean, default: false, onChange: () => { syncAnimationSettingVisibility(); schedule(); } });
+  onCombatSettingsRender(syncAnimationSettingVisibility);
+  game.settings!.register<boolean, typeof MODULE, "eyeHUDAnimateMessages">(MODULE, "eyeHUDAnimateMessages", { name: "Animate HUD messages and effect icons", hint: "Briefly show new effects in center of screen", scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true, onChange: () => {
     clearEffectArrivals();
     attachments?.querySelectorAll<HTMLElement>(".pneuma-eye-notification > :first-child").forEach(text => text.getAnimations().forEach(animation => animation.cancel()));
     schedule();
   } });
-  game.settings!.register(MODULE, "eyeHUDMinimized", { scope: "client", config: false, type: Boolean, default: false, onChange: schedule });
-  game.settings!.register(MODULE, "biomonitorFlashSeconds", { name: "Biomonitor indicator flash duration", hint: "Seconds to flash a newly detected effect; ongoing conditions remain lit afterward. Zero disables flashing.", scope: "client", config: true, type: Number, default: 8, range: { min: 0, max: 60, step: 1 } });
+  game.settings!.register<boolean, typeof MODULE, "eyeHUDMinimized">(MODULE, "eyeHUDMinimized", { scope: "user" as NativeSettingScope, config: false, type: Boolean, default: false, onChange: schedule });
+  game.settings!.register<number, typeof MODULE, "biomonitorFlashSeconds">(MODULE, "biomonitorFlashSeconds", { name: "Biomonitor indicator flash duration", hint: "Seconds to flash a newly detected effect; ongoing conditions remain lit afterward. Zero disables flashing.", scope: "user" as NativeSettingScope, config: true, type: Number, default: 8, range: { min: 0, max: 60, step: 1 } });
   Hooks.on("pneumaCombatToolsExposure", (uuid: string, kind: LampId) => {
     signalExposure(uuid, kind, game.settings!.get(MODULE, "biomonitorFlashSeconds"), !!displayedEncounter());
     if(effectActor===uuid){const key="exposure:"+kind;previousEffects.delete(key);const arrival=effectArrivals.get(key);arrival?.animation.cancel();arrival?.node.remove();effectArrivals.delete(key);}
     schedule();
   });
-  game.settings!.register(MODULE, "eyeHUDMessage", { scope: "world", config: false, type: Object, default: null, onChange: messageChanged });
-  game.settings!.register(MODULE, "eyeHUD", { name: "Show Biomonitor", hint: "Show your vitals, conditions, statuses and private notifications.", scope: "client", config: true, type: Boolean, default: true, onChange: schedule });
-  // Keep the old hidden setting registered for compatibility; manual dragging is retired.
-  game.settings!.register(MODULE, "eyeHUDPosition", { scope: "client", config: false, type: Object, default: null });
-  Hooks.once("ready", messageChanged);
+  game.settings!.register<boolean, typeof MODULE, "eyeHUD">(MODULE, "eyeHUD", { name: "Show Biomonitor", hint: "Show your vitals, conditions, statuses and private notifications.", scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true, onChange: schedule });
   Hooks.on("pneumaCombatBarDockChanged", schedule);
-  for (const hook of ["controlToken", "canvasReady", "createToken", "deleteToken"]) Hooks.on(hook, schedule);
+  for (const hook of ["controlToken", "canvasReady", "createToken", "deleteToken"] as const) Hooks.on(hook, schedule);
   Hooks.on("updateUser", (user: User) => { if (user.id === game.user?.id) schedule(); });
   Hooks.on("updateToken", (token: TokenDocument, changes: Record<string, unknown>) => {
-    if (hoveredHUDToken?.document !== token && !canvas.tokens?.controlled.some(controlled => controlled.document === token) && (game.user?.isGM || !(token.actor?.isOwner || token.actorId === game.user?.character?.id))) return;
+    if (hoveredHUDToken?.document !== token && !canvas!.tokens?.controlled.some(controlled => controlled.document === token) && (game.user?.isGM || !(token.actor?.isOwner || token.actorId === game.user?.character?.id))) return;
     if (tokenPositionOnly(changes)) schedulePosition();
     else schedule();
   });
@@ -776,12 +796,12 @@ export function registerEyeHUD() {
     schedule();
   });
   Hooks.on("canvasTearDown", () => { hoveredHUDToken = undefined; schedule(); });
-  Hooks.on("updateCombat", (combat: Combat, change: {round?: number}) => {
+  Hooks.on("updateCombat", (combat: Combat, change) => {
     if (combat?.id === displayedEncounter()?.id && change?.round !== undefined) { clearRoundExposures(); schedule(); }
   });
-  for (const hook of ["updateCombatant", "updateScene", "updateCombat", "deleteCombat", "deleteScene"]) Hooks.on(hook, schedule);
-  for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateActor"]) {
-    Hooks.on(hook, (doc: { uuid?: string; parent?: { uuid?: string; parent?: { uuid?: string } } }) => {
+  for (const hook of ["updateCombatant", "updateScene", "updateCombat", "deleteCombat", "deleteScene"] as const) Hooks.on(hook, schedule);
+  for (const hook of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateActor"] as const) {
+    Hooks.on(hook, (doc: Actor | Item | ActiveEffect) => {
       const changed = [doc.uuid, doc.parent?.uuid, doc.parent?.parent?.uuid];
       if ([actorInFocus(), displayedActor(), hoveredHUDToken?.actor].some(actor => actor && changed.includes(actor.uuid))) schedule();
     });
@@ -789,6 +809,6 @@ export function registerEyeHUD() {
   Hooks.on("createChatMessage", (message:ChatMessage)=>{void queueIncomingAttack(message).catch(error=>console.error(MODULE,"Incoming attack notice failed",error));if(foundry.utils.getProperty(message,"flags.pneuma-combattools.quickhack"))schedule();});
   Hooks.on("updateChatMessage", refreshChatNotice);
   Hooks.on("deleteChatMessage", (message: ChatMessage) => { dismissHUDMessage(ATTACK_NOTICE_SOURCE,message.id!);if(foundry.utils.getProperty(message,"flags.pneuma-combattools.quickhack")) schedule(); });
-  for (const hook of ["renderSidebar", "collapseSidebar"]) Hooks.on(hook, scheduleDock);
+  for (const hook of ["renderSidebar", "collapseSidebar"] as const) Hooks.on(hook, scheduleDock);
   window.addEventListener("resize", scheduleDock);
 }

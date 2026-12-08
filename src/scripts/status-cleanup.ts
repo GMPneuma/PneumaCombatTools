@@ -1,3 +1,5 @@
+import {combatDialog} from "./combat-dialog.js";
+import {CombatForm} from "./combat-form.js";
 import {buildCombatReport,combatReportHTML,combatReportMarkdown,type CombatReport} from "./combat-report.js";
 import {type CombatSummarySnapshot} from "./combat-summary.js";
 import {allActors,escapeHTML,primaryGM} from "./shared.js";
@@ -30,7 +32,7 @@ export function cleanupRows(scope:CleanupScope={},includeInjuries=false):Cleanup
       rows.push({id:actor.uuid+":grapple:"+g.id,actor,name:`Grapple: ${g.source.name} / ${g.target.name}`,reason:blocked?"Blocked: participant is in a started encounter":"Grapple belongs to an ended encounter",operation:"End grapple for both participants and restore token placement",selected:!blocked,blocked,injury:false,grapple:g.id});
     }
     for(const item of injuries){
-      const definition=masterStatuses.find(s=>s.binding?.kind==="injury"&&(flag(item,"statusId")===s.id||item.name===s.binding.itemName||String(foundry.utils.getProperty(item,"_stats.compendiumSource")??foundry.utils.getProperty(item,"flags.core.sourceId")??"").endsWith("."+s.binding.itemId)));
+      const definition=masterStatuses.find(s=>s.binding?.kind==="injury"&&(flag(item,"statusId")===s.id||item.name===s.binding.itemName||String(foundry.utils.getProperty(item,"_stats.compendiumSource")??"").endsWith("."+s.binding.itemId)));
       const markers=effects.filter(e=>e.origin===item.uuid||!!definition&&e.statuses.has(definition.id)||e.parent===item);
       markers.forEach(e=>injuryMarkers.add(e));
       const timed=markers.find(e=>e.parent===actor&&e.origin===item.uuid&&hasDuration(e.duration));
@@ -84,29 +86,31 @@ export async function applyCleanup(scope:CleanupScope,ids:string[],includeInjuri
   }
   return results;
 }
-export class StatusCleanup extends FormApplication {
+export class StatusCleanup extends CombatForm {
   private scope:CleanupScope;
   private includeInjuries=false;
   private results:string[]=[];
   private applying=false;
   constructor(scope:CleanupScope={}){super({});this.scope=scope;}
-  static override get defaultOptions(){return foundry.utils.mergeObject(super.defaultOptions,{id:"pneuma-status-cleanup",title:"Clean Status Effects",width:720,resizable:true,closeOnSubmit:false,template:`modules/${M}/templates/status-cleanup.hbs`});}
-  override getData(){
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-status-cleanup", window: { title: "Clean Status Effects", resizable: true }, position: { width: 720 } }; }
+  static override PARTS = { content: { template: `modules/${M}/templates/status-cleanup.hbs`, scrollable: [".pneuma-form-body"] } };
+  protected override async _prepareContext(){
     const rows=game.user?.isGM?cleanupRows(this.scope,this.includeInjuries):[];
     return {label:this.scope.label??"All world actors and scene tokens",includeInjuries:this.includeInjuries,rows:rows.map(r=>({...r,actor:r.actor.name})),results:this.results,empty:!rows.length};
   }
-  override activateListeners(html:JQuery){
-    super.activateListeners(html);
-    html.find<HTMLInputElement>('[name="includeInjuries"]').on("change",e=>{this.includeInjuries=e.currentTarget.checked;this.render(true);});
-    html.find('[data-cleanup-refresh]').on("click",()=>this.render(true));
+  protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
+    const include = root.querySelector<HTMLInputElement>('[name="includeInjuries"]');
+    include?.addEventListener("change", () => { this.includeInjuries = include.checked; void this.render(); });
+    root.querySelector("[data-cleanup-refresh]")?.addEventListener("click", () => void this.render());
   }
-  protected override async _updateObject(_event:Event,data:Record<string,unknown>){
+  protected override async saveForm(_event:Event,data:Record<string,unknown>){
     if(this.applying)return;
     this.applying=true;
     try{
     const ids=Array.isArray(data.effects)?data.effects:typeof data.effects==="string"?[data.effects]:[];
     this.results=await applyCleanup(this.scope,ids.filter((id):id is string=>typeof id==="string"),this.includeInjuries);
-    this.render(true);
+    void this.render({force:true});
     }finally{this.applying=false;}
   }
 }
@@ -126,17 +130,17 @@ export function registerStatusCleanup(){
   Hooks.on("updateCombat",(combat:Combat)=>{if(combat.started)resetCleanupNotice(combat);});
   Hooks.on("pneumaCombatCleanupFinished",(combat:Combat,actors:string[],summary?:CombatSummarySnapshot)=>{void postCleanupNotice(combat,actors,summary).catch(error=>ui.notifications!.error(String(error)));});
   game.settings!.registerMenu(M,"statusCleanup",{name:"Clean Status Effects",label:"Open cleanup",hint:"GM review of ended-combat, expired and untracked effects. Permanent critical injuries are protected by default.",icon:"fas fa-broom",type:StatusCleanup,restricted:true});
-  Hooks.on("renderChatMessage",(message:ChatMessage,html:JQuery)=>{
+  Hooks.on("renderChatMessageHTML",(message:ChatMessage,html: HTMLElement)=>{
     const scope=flag(message,"statusCleanup") as CleanupScope|undefined;
     if(!scope)return;
     const report=flag(message,"combatReport") as CombatReport|undefined;
-    if(report&&html[0])html[0].querySelectorAll<HTMLElement>('[data-copy-combat-summary]').forEach(node=>bindCardAction(node,async()=>{
+    if(report&&html)html.querySelectorAll<HTMLElement>('[data-copy-combat-summary]').forEach(node=>bindCardAction(node,async()=>{
       const markdown=combatReportMarkdown(report);
       try{await navigator.clipboard.writeText(markdown);ui.notifications!.info("Combat snapshot copied as Discord Markdown.");}
-      catch{new Dialog({title:"Discord combat snapshot",content:'<p>Copy the Markdown below.</p><textarea readonly style="width:100%;min-height:300px">'+escapeHTML(markdown)+'</textarea>',buttons:{close:{label:"Close"}}}).render(true);}
+      catch{combatDialog({title:"Discord combat snapshot",content:'<p>Copy the Markdown below.</p><textarea readonly style="width:100%;min-height:300px">'+escapeHTML(markdown)+'</textarea>',buttons:{close:{label:"Close"}}}).render({force:true});}
     }));
-    const button=html.find('[data-status-cleanup]');
-    if(!game.user?.isGM){button.remove();return;}
-    html[0]?.querySelectorAll<HTMLElement>('[data-status-cleanup]').forEach(node=>bindCardAction(node,()=>new StatusCleanup(scope).render(true)));
+    const buttons=html.querySelectorAll<HTMLElement>('[data-status-cleanup]');
+    if(!game.user?.isGM){buttons.forEach(button => button.remove());return;}
+    buttons.forEach(node=>bindCardAction(node,()=>new StatusCleanup(scope).render({force:true})));
   });
 }

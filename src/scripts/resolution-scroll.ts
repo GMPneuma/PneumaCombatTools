@@ -3,7 +3,7 @@ import { combatCardKind, canRenderCombatCard, decorateSharedCard } from "./card-
 /** Keep the updated exchange in view without moving the surrounding application. */
 export function scrollResolutionCard(root: HTMLElement): void {
   if (!root.isConnected || !root.getClientRects().length) return;
-  const log = root.closest<HTMLElement>("#chat-log");
+  const log = root.closest<HTMLElement>(".chat-scroll");
   if (!log) return;
   const card = root.getBoundingClientRect();
   const viewport = log.getBoundingClientRect();
@@ -39,9 +39,9 @@ export function registerResolutionScroll(): void {
     updatedId = message.id; attach(message.id);
   });
   // A template render may finish after the update hook; bind to that replacement too.
-  Hooks.on("renderChatMessage", (message: ChatMessage, html?: JQuery) => {
+  Hooks.on("renderChatMessageHTML", (message: ChatMessage, html?: HTMLElement) => {
     if (!combatCardKind(message) || !canRenderCombatCard(message)) return;
-    if (html?.[0]) decorateSharedCard(html[0],message);
+    if (html) decorateSharedCard(html,message);
     if (message.id && message.id === updatedId) attach(message.id);
   });
   Hooks.on("deleteChatMessage",(message: ChatMessage) => {

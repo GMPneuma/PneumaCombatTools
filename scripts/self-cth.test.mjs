@@ -1,8 +1,9 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {isSelfCTH,hasSpeedware,selfInitiativeControl,rerollSelfInitiative,registerSelfCTH} from '../dist/scripts/self-cth.js';
 function fixture(){
- globalThis.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
+ globalThis.foundry=mockFoundry({utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}});
  const item={type:'cyberware',name:'Sandevistan',system:{isInstalledInActor:true},flags:{}};
  const token={isOwner:true,document:{uuid:'Scene.s.Token.t',parent:{id:'s'}},actor:{items:[item]}};
  const combatant={id:'ct',initiative:12,token:token.document};const calls=[];

@@ -14,7 +14,7 @@ The bottom-left vertical bar is bounded by canvas-tool clearance; the horizontal
 
 Portraits use actor artwork and native combatant visibility. Selection, permitted sheet opening, native context actions, pan/ping and GM pull-pings retain permission checks. The round control offers GM native Roll All, Roll NPC and Reset Initiative actions. End Turn is available to the GM or active participant's owner, coordinated through the GM. Native right-click combatant controls include Roll Initiative.
 
-The bar follows the active started encounter for the canvas scene. Outside combat it shows eligible scene tokens: player-owned visible tokens for players and connected players' owned tokens for the GM.
+The bar follows the active started encounter for the canvas scene. On a NET scene configured by Pneuma's NETTools, the bar follows the encounter supplied by the run on its linked meatspace scene. The existing End Turn control advances that encounter. Start encounters from the meatspace scene. Outside combat it shows eligible scene tokens: player-owned visible tokens for players and connected players' owned tokens for the GM.
 
 ## Shared movement modes
 
@@ -22,8 +22,9 @@ The bar follows the active started encounter for the canvas scene. Outside comba
 | --- | --- |
 | Default | Native movement and normal tracking. |
 | No Movement | Blocks player token movement; GM can correct positions. |
-| Combat Move | Only the current token in the scene's active encounter may move; GM exempt. |
-| Free-Move | Unrestricted movement; the independent counter can still track movement. |
+| Combat Move | Players may move their current combatant's token. A connected NETTools runner may move their linked NET avatar on the same turn. GMs can correct positions. |
+
+Hover or focus the GM heartbeat button to preview mini EKGs and current/max HP beneath visible roster tokens on the current map. Click to pin or hide the overlay. Saved Free-Move values resolve to Default.
 
 The starting mode is a GM/world setting applied when a new encounter starts. Hiding the bar does not disable movement rules. Warnings are throttled; action expenditure is not tracked.
 

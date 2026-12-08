@@ -47,9 +47,9 @@ Recovered from the original task **Locate PneumaCombatTools**, user message begi
 
 ### 6. Quickhacks — integrated; specific automation gaps remain
 
-- **Access and enablement:** target-aware HUD actions for the selected Netrunner; captured source/target remain authoritative. No launcher ownership requirement for the HUD. The optional QuickHack launcher reuses native sheet attack for Jack In and damage for QuickHack Target. The master switch blocks controls, API actions, pending workflows, Force Out and effects; disabling does not undo effects or connections. An active standalone Pneuma Quickhack module disables this integration to prevent duplicate handling.
+- **Access and enablement:** target-aware HUD actions for the selected Netrunner; captured source/target remain authoritative. No launcher ownership requirement for the HUD. The optional QuickHack launcher reuses native sheet attack for Jack In and damage for QuickHack Target. The master switch blocks controls, API actions, pending workflows, Force Out and effects; disabling does not undo effects or connections.
 - **Rules modes:** RAW offers all eleven reference hacks; Must Buy QuickHack requires recognized inventory gear/program identity; Must Be Loaded in Equipped Cyberdeck requires the corresponding program in an equipped deck's native installation list. REZ is not loading. Native deck capacity/loading controls are reused. No separate Quick Hack program class: programs remain Booster.
-- **Content:** create missing programs named Quickhack: <name> in CombatTools/Quickhacks and a launcher in CombatTools. Existing items are not renamed, moved, converted or repaired; actor/scene inventories are not scanned. Old settings are not imported. This supersedes the former safe-program-conversion/migration claim. Legacy folders and retained gear remain; cleanup is deferred until at least v0.8.0, not automatically authorized at that version.
+- **Content:** create missing programs named Quickhack: <name> in CombatTools/Quickhacks and a launcher in CombatTools. Existing items are not renamed, moved, converted or repaired; actor/scene inventories are not scanned.
 - **Range and sight:** 25 grid squares, with wall-based sight from the attacker center to at least one of nine inset target points. Loss of sight blocks Jack-In/QuickHack without ejecting an existing connection; restoring sight permits actions again.
 - **Native rolls and results:** Interface for Jack-In/QuickHack; a Netrunner target detects Jack-In automatically, other targets oppose with WILL. Detection ties favor detection. QuickHack must exceed DV. Force Out contests native Concentration against Interface; ties favor the Netrunner. Native dice and the result share one card when visibility permits; private NPC dice remain GM-only when the result is shared.
 - **Routing:** all six prior audience/totals/identity choices are configurable directly in Combat Tools. No old-setting migration. See [QuickHack instructions](docs/quickhack.md) for the choices.
@@ -191,7 +191,6 @@ No priority order or new implementation authorization is implied.
 - **Original pending scope:** general movement controls; poison/biotoxin rules; grenade-specific effects (main scatter, AoE, multiple recipients and AoE settings are now implemented); persistent smoke and conditional visibility/cyberware interaction; other penalty-producing visuals; enemy tracker hiding and unspecified selected Monk's-style features; source-specific cyberware disabling/restoration beyond the implemented EMP workflow.
 - **Partial-feature follow-ups:** custom QuickHacks and the manual QuickHack boundaries in feature 6; per-condition behavior inventory and damage-status/undo rules; marker lifetime/management; instantaneous-effect HUD integration. Grapple dragging and temporary token scaling are implemented; held-item transfers and general Action/turn enforcement remain manual as documented.
 - **Identity investigation:** scene/token names versus actor names and native damage/undo handoffs, including old cards after scene changes. Keep the confirmed display mismatch distinct from an unproven wrong-target mutation.
-- **Deferred cleanup:** retain legacy QuickHack folders/gear until at least v0.8.0. No QuickHack content/settings conversion, automatic rename, repair or inventory scan is present or implied.
 - **Canceled:** the Current Action window and its associated proposal are permanently removed from scope; use the HUD and chat cards.
 - **Live verification:** multi-client Foundry checks remain open for native roll/card integration, owner/GM handoffs, linked/unlinked token identity, status application and encounter lifecycles. The last implementation suite passed 126 automated tests; this roadmap review changed documentation only and did not rerun gameplay tests.
 
@@ -245,7 +244,7 @@ Jack-In and QuickHack require wall-based line of sight from the attacker center 
 
 QuickHack program class stays Booster; the proposed separate Quick Hack class is not being implemented. Program item names use `Quickhack: <name>` for visibility.
 
-Superseding decision: no one-time QuickHack migration or repair code during early development; previous conversion and automatic rename work was removed. New QuickHack content organization is implemented: programs in `CombatTools/Quickhacks`, launcher in `CombatTools`. Legacy cleanup is explicitly deferred until at least v0.8.0; do not remove retained gear backups or old folders before then.
+QuickHack programs are organized in `CombatTools/Quickhacks` and the launcher in `CombatTools`.
 
 ### Resolution card skinning structure — implemented
 

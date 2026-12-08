@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 import assert from 'node:assert/strict';
@@ -15,14 +17,14 @@ class Doc {
  testUserPermission(user){return user.id==='owner';}
 }
 globalThis.Actor=Doc;globalThis.Item=Doc;globalThis.FormApplication=class{};globalThis.Hooks={on(){},once(){}};
-globalThis.foundry={utils:{getProperty:get,setProperty:set,randomID:()=>String(++serial)}};
+globalThis.foundry=mockFoundry({utils:{getProperty:get,setProperty:set,randomID:()=>String(++serial)}});
 const {medicalEntries,markMedicalDamage,needsStabilization,stabilizationDV,resolveMedical,expireQuickFixes,registerMedical}=await import('../dist/scripts/medical.js');
 const {masterStatuses}=await import('../dist/scripts/status-catalog.js');
 const {finishTimedEffects}=await import('../dist/scripts/instant-lifetime.js');
 let enabled;
 async function setup(){
  enabled=true;const users=[{id:'gm',isGM:true,active:true},{id:'owner',active:true}];users.get=id=>users.find(u=>u.id===id);
- globalThis.game={user:users[0],users,i18n:{localize:s=>s},time:{worldTime:100},settings:{get:()=>enabled},combats:new Collection(),actors:[],scenes:new Collection()};
+ globalThis.game={user:users[0],users:mockUsers(users),i18n:{localize:s=>s},time:{worldTime:100},settings:{get:()=>enabled},combats:new Collection(),actors:[],scenes:new Collection()};
  globalThis.CONFIG={statusEffects:masterStatuses};globalThis.canvas={tokens:{hud:null}};
  const source=new Doc({name:'Medic',type:'character',isOwner:true,system:{stats:{luck:{value:2}}}}),target=new Doc({name:'Patient',type:'character',hasPlayerOwner:true,system:{derivedStats:{hp:{value:30,max:40}},stats:{body:{value:6},will:{value:7}}}});
  game.actors=[source,target];const scene={id:'scene',grid:{size:100}};
@@ -49,7 +51,7 @@ const {burnTurn}=await import('../dist/scripts/instant-lifetime.js');
 foundry.utils.deepClone=structuredClone;
 
 test('generic status requests traverse the real dispatcher; apply/skip are idempotent and skip is GM-only',async()=>{
- const f=await setup();game.messages=new Collection();
+ const f=await setup();game.messages=new Collection();game.dice3d={async showForRoll(){throw Error("injected DSN failure");}};
  const message=new Doc({content:'Damage',flags:{},whisper:[],blind:false});game.messages.set(message.id,message);
  const status=masterStatuses.find(s=>s.name==='Prone').id;let applied=0;
  f.target.toggleStatusEffect=async id=>{assert.equal(id,status);applied++;};
@@ -113,7 +115,7 @@ test('SpeedHeal lost HP confirmation retries the same operation without a second
 function medicalRoll(f,onRoll=()=>{}) {
  const skill=f.source.items.find(i=>i.name==='First Aid');f.source.items.delete(f.source.items.find(i=>i.name==='Paramedic').id);
  let rolls=0,cards=0;
- skill.createRoll=()=>({luck:1,resultTotal:20,rollCard:'fixture',handleRollDialog:async()=>true,wasCritical:()=>false,roll:async()=>{rolls++;onRoll();}});
+ skill.createRoll=()=>({luck:1,resultTotal:20,render:async()=>'<div>dice</div>',toJSON:()=>({total:18}),rollCard:'fixture',handleRollDialog:async()=>true,wasCritical:()=>false,roll:async()=>{rolls++;onRoll();}});
  skill.confirmRoll=async roll=>roll;globalThis.renderTemplate=async()=>'<div class="rollcard">20</div>';
  globalThis.ChatMessage={getSpeaker:()=>({}),applyRollMode(){},create:async()=>{cards++;}};
  return {counts:()=>({rolls,cards}),perform:()=>performMedical({actor:f.source,document:f.sourceToken,name:'Medic'},{actor:f.target,document:f.targetToken,name:'Patient'},'stabilize',undefined,true)};
@@ -156,7 +158,7 @@ async function areaFixture() {
  const f=await setup();game.messages=new Collection();globalThis.ui={notifications:{warn(){}}};
  globalThis.DOMParser=class{parseFromString(html){return {querySelectorAll:()=>[],querySelector:()=>null,body:{innerHTML:html}}}};
  f.target.system.stats.luck={value:2};f.target.system.stats.ref={value:8};const [skill]=await f.target.createEmbeddedDocuments('Item',[{name:'Evasion',type:'skill'}]);let rolls=0;
- skill.createRoll=()=>({luck:1,resultTotal:18,rollCard:'fixture',handleRollDialog:async()=>true,wasCritical:()=>false,roll:async function(){rolls++;this._roll={toJSON:()=>({total:18})};}});
+ skill.createRoll=()=>({luck:1,resultTotal:18,render:async()=>'<div>dice</div>',toJSON:()=>({total:18}),rollCard:'fixture',handleRollDialog:async()=>true,wasCritical:()=>false,roll:async function(){rolls++;}});
  skill.confirmRoll=async roll=>roll;globalThis.Roll={fromJSON:JSON.parse};globalThis.renderTemplate=async()=>'<div class="rollcard">18</div>';
  const row={uuid:f.targetToken.uuid,actor:f.target.uuid,name:'Patient',img:'',eligible:true,state:'waiting'};
  const data={scene:'scene',kind:'explosive',phase:'responses',special:false,area:{shape:'square',origin:{x:0,y:0},direction:0,length:100,width:100},settings:{evade:'raw',evadePenalty:0,coverUp:false},exchange:{combatId:null,title:'Grenade',html:'',total:20,rollMode:'roll',dice:[]},rows:[row],attackDiceRevealed:false};

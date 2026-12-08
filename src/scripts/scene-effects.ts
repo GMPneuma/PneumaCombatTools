@@ -1,3 +1,5 @@
+import {createSerialQueue} from "./serial-queue.js";
+import {refreshChatMessage, bindCardAction} from "./card-structure.js";
 import {damageContent, handleDamage, renderDamage, type DamageResult, type DamageState, type DamageRequest} from "./damage-flow.js";
 import {rollSceneDamage, sceneDamageExchange, type SceneDamage} from "./scene-damage.js";
 import {GMRequests} from "./gm-request.js";
@@ -28,8 +30,7 @@ export function getSceneAvoidanceResult(query: SceneAvoidanceQuery): SceneAvoida
   if (!check || !Number.isFinite(check.total)) return null;
   return {skill: check.skill, dv: check.dv, total: check.total!, passed: check.total! > check.dv};
 }
-let queue: Promise<unknown> = Promise.resolve();
-function serial<T>(work: () => Promise<T>): Promise<T> {const next = queue.catch(() => {}).then(work); queue = next; return next;}
+const serial = createSerialQueue();
 function gm(): void {if (!game.user?.isGM || game.user.id !== primaryGM()?.id) throw Error("The active GM resolves scene effect cards.");}
 function provider(id: string): Provider {
   const module = game.modules?.get(id) as unknown as {active?: boolean; api?: {sceneEffects?: Provider}} | undefined;
@@ -195,7 +196,7 @@ export async function rollSceneAvoidance(message: ChatMessage, rowIndex: number)
     await showSavedDice(diceJSON(roll), "roll", game.user!.id, messageDiceAudience(message));
   } finally {
     if (!rolled) await sendAvoidance(request("release"));
-    ui.chat?.updateMessage(message);
+    refreshChatMessage(message);
   }
 }
 export function registerSceneEffects(): void {
@@ -208,20 +209,21 @@ export function registerSceneEffects(): void {
       void resolveSceneAvoidance(packet).then(() => reply(), error => reply(String(error)));
     }
   }));
-  Hooks.on("renderChatMessage", async (message: ChatMessage, html: JQuery) => {
+  Hooks.on("renderChatMessageHTML", async (message: ChatMessage, html: HTMLElement) => {
     const data = dataOf(message); if (!data) return;
-    const buttons = html.find<HTMLButtonElement>("[data-scene-effect-action]");
-    if (!canRenderCombatCard(message)) {buttons.remove(); return;}
+    const buttons = html.querySelectorAll<HTMLButtonElement>("[data-scene-effect-action]");
+    if (!canRenderCombatCard(message)) {buttons.forEach(button => button.remove()); return;}
     if (data.damageResult && game.user?.isGM && game.user.id === primaryGM()?.id) {
       for (const [index, row] of data.rows.entries()) {
         if (row.state !== "ready" || row.avoidance && (row.avoidance.total === undefined || row.avoidance.total > row.avoidance.dv)) continue;
-        const root = html.find(`[data-scene-damage-row="${index}"]`);
+        const root = html.querySelector<HTMLElement>(`[data-scene-damage-row="${index}"]`);
+        if (!root) continue;
         const damage = row.damage ?? {status: "rolled" as const, user: game.user.id!, nonce: "", result: data.damageResult, statusEffects: []};
         await renderDamage(message, sceneDamageExchange(data.title, row.target, row.name, damage), root,
           (action, extra) => resolveSceneEffect(message.id!, action === "damageStatuses" ? action : "apply", index, data.revision, {...extra, action}), {canEditEffects: true, recordedOnly: true});
       }
     }
-    for (const button of buttons.toArray()) {
+    for (const button of Array.from(buttons)) {
       const action = button.dataset.sceneEffectAction!, rowIndex = Number(button.dataset.row);
       if (action === "avoid") {
         const row = data.rows[rowIndex];
@@ -232,11 +234,11 @@ export function registerSceneEffects(): void {
           if (!button.disabled) button.textContent = "Retry sending avoidance result";
         }
       } else if (!game.user?.isGM || game.user.id !== primaryGM()?.id) {button.remove(); continue;}
-      button.addEventListener("click", event => {
+      bindCardAction(button, event => {
         event.preventDefault(); if (button.disabled) return;
         button.disabled = true;
         void (action === "avoid" ? rollSceneAvoidance(message, rowIndex) : resolveSceneEffect(message.id!, action, rowIndex, data.revision))
-          .catch(error => ui.notifications!.error(String(error))).finally(() => {button.disabled = false; ui.chat?.updateMessage(message);});
+          .catch(error => ui.notifications!.error(String(error))).finally(() => {button.disabled = false; refreshChatMessage(message);});
       });
     }
   });

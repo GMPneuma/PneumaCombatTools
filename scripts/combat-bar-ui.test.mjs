@@ -81,9 +81,19 @@ try {
  });
  const state=(await readFile(output+'/scripts/encounter.js','utf8'))+'\n'+(await readFile(output+'/scripts/combat-bar-state.js','utf8')).replace(/^import .*;\s*/gm,'');
  const source=(await readFile(output+'/scripts/combat-bar.js','utf8')).replace(/^import .*;\s*/gm,'').replace('const MODULE = "pneuma-combattools";','');
+ const biomonitor=await readFile(output+'/scripts/biomonitor.js','utf8');
  const flyouts=(await readFile(output+'/scripts/combat-bar-flyout.js','utf8')).replace(/^import .*;\s*/gm,'');
- await page.addScriptTag({type:'module',content:(await readFile(output+'/scripts/update-path.js','utf8'))+'\n'+state+'\n'+flyouts+'\nconst registerBarTurns=()=>{};const requestEndTurn=async combat=>{calls.gmRequests=(calls.gmRequests??0)+1;return combat.nextTurn();};\n'+source+'\nregisterCombatBar();emit("canvasReady");'});
+ await page.addScriptTag({type:'module',content:(await readFile(output+'/scripts/update-path.js','utf8'))+'\n'+state+'\n'+flyouts+'\n'+biomonitor+'\nconst registerBarTurns=()=>{};const bindRosterEKGPreview=()=>{};const clearRosterEKGPreview=()=>{};const requestEndTurn=async combat=>{calls.gmRequests=(calls.gmRequests??0)+1;return combat.nextTurn();};\n'+source+'\nregisterCombatBar();emit("canvasReady");'});
  const bar=page.locator('#pneuma-combat-bar');await bar.waitFor();
+ const warning=bar.locator('.pneuma-bar-initiative-warning');
+ assert.equal(await warning.count(),3);
+ await page.evaluate(()=>{combat.turns[0].initiative=0;emit('updateCombatant',combat.turns[0]);});
+ assert.equal(await warning.count(),2);
+ await page.evaluate(()=>{combat.turns[0].initiative=null;emit('updateCombatant',combat.turns[0]);});
+ assert.equal(await warning.count(),3);
+ const marker=await warning.first().boundingBox(),portrait=await bar.locator('.pneuma-bar-token').first().boundingBox();
+ assert.ok(marker.x>=portrait.x && marker.y>=portrait.y && marker.y+marker.height<=portrait.y+portrait.height);
+ assert.equal(await warning.first().evaluate(e=>getComputedStyle(e).pointerEvents),'none');
  assert.equal(await bar.locator('li').count(),3);
  assert.equal(await bar.locator('.pneuma-bar-health').count(),3,'GM sees every health strip');
  await page.evaluate(()=>{game.user=player;emit('updateUser',player);});
@@ -104,6 +114,16 @@ try {
  assert.equal(await page.evaluate(()=>layoutReads),0,'HP changes bypass dock measurements');
  assert.equal(await bar.locator('.pneuma-bar-health').getAttribute('aria-valuenow'),'13');
  await page.evaluate(()=>{HTMLElement.prototype.getBoundingClientRect=nativeBounds;});
+ const health=bar.locator('.pneuma-bar-health');
+ for(const [hp,state,color] of [[40,'normal','rgb(101, 233, 189)'],[20,'wounded','rgb(234, 213, 108)'],[19,'serious','rgb(255, 164, 85)'],[10,'serious','rgb(255, 164, 85)'],[9,'critical','rgb(255, 98, 98)'],[0,'flatline','rgb(255, 98, 98)'],[13,'serious','rgb(255, 164, 85)']]){
+  await page.evaluate(hp=>{
+   const actor=tokens[0].actor;
+   actor.system.derivedStats.hp.value=hp;
+   emit('updateActor',actor,{'system.derivedStats.hp.value':hp});
+  },hp);
+  assert.equal(await health.getAttribute('data-state'),state);
+  assert.ok((await health.evaluate(strip=>getComputedStyle(strip.querySelector('span')).backgroundImage)).includes(color));
+ }
  await page.evaluate(()=>{game.user=gm;emit('updateUser',gm);});
  await page.screenshot({path:'../.ekg-validation/health-preview.png'});
 
@@ -160,7 +180,7 @@ try {
  assert.equal(await bar.locator('.active').getAttribute('data-entry-id'),'c1');
  await click(bar.getByRole('button',{name:'Previous turn',exact:true}));assert.equal(await page.evaluate(()=>calls.previous),1);
  await click(bar.getByRole('button',{name:'No Movement',exact:true}));assert.equal(await bar.getByRole('button',{name:'No Movement',exact:true}).getAttribute('aria-pressed'),'true');
- await page.evaluate(()=>{rejectMode=true;});await click(bar.getByRole('button',{name:'Free-Move',exact:true}));
+ await page.evaluate(()=>{rejectMode=true;});await click(bar.getByRole('button',{name:'Default',exact:true}));
  assert.equal(await page.evaluate(()=>lastError),'Mode update failed');assert.equal(await bar.getByRole('button',{name:'No Movement',exact:true}).getAttribute('aria-pressed'),'true');
  await page.evaluate(()=>{rejectMode=false;game.user=player;tokens[1].isOwner=false;emit('updateUser');});
  await bar.locator('header span').hover();assert.equal(await bar.locator('.pneuma-bar-initiative').count(),0,'Players have no initiative controls');
@@ -211,7 +231,7 @@ try {
  await page.evaluate(()=>{combat.turns[1].token=null;emit('updateCombatant');});
  await bar.locator('[data-entry-id=c1] [data-action=token]').dblclick({delay:80});assert.equal(await page.evaluate(()=>calls.sheets.length),3,'Actor-only combatants can open their sheet');
  // Display preferences are client-scoped and available to players.
- assert.deepEqual(await page.evaluate(()=>['combatBarSize','combatBarOrientation','combatBarMinimized'].map(k=>configs[k].scope)),['client','client','client']);
+ assert.deepEqual(await page.evaluate(()=>['combatBarSize','combatBarOrientation','combatBarMinimized'].map(k=>configs[k].scope)),['user','user','user']);
  const movementBefore=await page.evaluate(()=>settings.combatBarMovement);
  for(const layout of ['vertical','horizontal']){
   await page.evaluate(layout=>game.settings.set('pneuma-combattools','combatBarOrientation',layout),layout);
@@ -263,9 +283,11 @@ try {
   await click(bar.getByRole('button',{name:'Minimize combat bar',exact:true}));
   assert.equal(await bar.locator('footer button').count(),4);assert(await bar.getByRole('button',{name:'Combat Bar settings',exact:true}).isVisible());
   assert.equal(await bar.locator('li, header, .pneuma-bar-end').count(),0);
-  await click(bar.getByRole('button',{name:'Free-Move',exact:true}));
-  assert.equal(await page.evaluate(()=>settings.combatBarMovement),'free');
-  assert.equal(await bar.getByRole('button',{name:'Free-Move',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await bar.locator('footer button[data-mode]').count(),3);
+  await click(bar.getByRole('button',{name:'Default',exact:true}));
+  assert.equal(await page.evaluate(()=>settings.combatBarMovement),'default');
+  assert.equal(await bar.getByRole('button',{name:'Default',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await bar.getByRole('button',{name:'Preview roster EKGs on the map',exact:true}).count(),1);
   const bounds=await bar.boundingBox();
   for(const control of await bar.locator('footer button').all()){
    const box=await control.boundingBox();assert(box.x>=bounds.x&&box.x+box.width<=bounds.x+bounds.width&&box.y>=bounds.y&&box.y+box.height<=bounds.y+bounds.height);

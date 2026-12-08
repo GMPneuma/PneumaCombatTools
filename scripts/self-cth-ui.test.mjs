@@ -33,6 +33,13 @@ try{
  await page.evaluate(template=>window.sourceTemplate=template,await readFile('src/templates/combat-hud.hbs','utf8'));
  await page.evaluate(()=>show(own));assert.equal(await page.locator('[data-self-cth]').count(),1);assert.equal(await page.locator('[data-combat-action]').count(),0);assert.equal(await page.locator('[data-self-initiative]').count(),0);assert.equal(await page.locator('[data-native]').count(),1);
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
+ await page.addStyleTag({content:`
+  #token-hud { --control-bg-color:#24313a; --control-icon-color:#eee; --control-border-color:#697986; --control-hover-bg-color:#395366; }
+  button.ui-control { background:var(--control-bg-color); color:var(--control-icon-color); border:1px solid var(--control-border-color); }
+  button.ui-control:enabled:hover { background:var(--control-hover-bg-color); }
+  button.ui-control:focus-visible { outline:2px solid orange; }
+  button.ui-control:disabled { opacity:.55; }
+ `});
  await page.locator('[data-self-settings-toggle]').dispatchEvent('click');
  assert.equal(await page.locator('[data-self-settings-toggle]').getAttribute('aria-expanded'),'true');
  assert.equal(await page.locator('[data-self-settings-menu] button').first().innerText(),'Turn Indicator');
@@ -61,7 +68,7 @@ try{
  await page.evaluate(()=>{window.grappleActions=[{action:"choke",label:"Choke — Defender",disabled:true}];return show(own);});
  assert.equal(await page.locator('[data-self-grapple]').isDisabled(),true);
  // Reproduce a narrow native icon column: a self menu must not stretch it or its controls.
- await page.addStyleTag({content:'#token-hud{position:absolute;left:120px;top:100px;width:120px;height:120px;background:#303b43}#token-hud .col{position:absolute;width:40px;height:100%;display:flex;flex-direction:column}#token-hud .col.right{right:-50px}#token-hud .control-icon{box-sizing:border-box;flex:0 0 40px;width:40px;height:40px;margin:4px 0;background:#222;color:white}#token-hud button{color:black;border:2px solid #888;line-height:32px}body{background:#17222c}'});
+ await page.addStyleTag({content:'#token-hud{position:absolute;left:120px;top:100px;width:120px;height:120px;background:#303b43}#token-hud .col{position:absolute;width:40px;height:100%;display:flex;flex-direction:column}#token-hud .col.right{right:-50px}#token-hud .control-icon{box-sizing:border-box;flex:0 0 40px;width:40px;height:40px;margin:4px 0;background:#222;color:white}body{background:#17222c}'});
  await page.evaluate(()=>{window.grappleActions=[{action:'choke',label:'Choke — Crick',title:'Already choked this round',disabled:true},{action:'throw',label:'Throw — Crick'},{action:'release',label:'Release — Crick'}];return show(own);});
  const toggle=page.locator('[data-self-close-toggle]'),thrown=page.locator('[data-self-thrown-toggle]');
  const before=await thrown.boundingBox();
@@ -71,6 +78,7 @@ try{
  assert.equal(await menu.evaluate(n=>getComputedStyle(n).position),'absolute');
  assert.equal((await menu.boundingBox()).width,240);
  assert.equal(await button.evaluate(n=>getComputedStyle(n).color),'rgb(238, 238, 238)');
+ assert.equal(await button.evaluate(n=>n.classList.contains('ui-control')),true);
  assert.equal(await menu.locator(".combat-heading").innerText(),"Close Combat");
  const background=await button.evaluate(n=>getComputedStyle(n).backgroundColor);
  const rect=await button.boundingBox();assert.equal(rect.height,28);await button.hover();assert.deepEqual(await button.boundingBox(),rect);
@@ -101,8 +109,13 @@ try{
   await page.locator('[data-self-'+name+'-toggle]').dispatchEvent('click');
   assert.equal(await page.locator('.pneuma-self-menu:not([hidden])').count(),1);
   assert.equal(await page.locator('[data-self-'+name+'-toggle]').getAttribute('aria-expanded'),'true');
-  const colors=await page.locator('[data-self-'+name+'-toggle]').evaluate(n=>{const c=getComputedStyle(n);return [c.backgroundColor,c.color,c.borderColor];});
-  assert.deepEqual(await page.locator('[data-self-'+name+'-menu] .combat-heading').evaluate(n=>{const c=getComputedStyle(n);return [c.backgroundColor,c.color,c.borderColor];}),colors);
+  const openMenu=page.locator('[data-self-'+name+'-menu]');
+  assert.equal(await openMenu.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(12, 14, 18, 0.78)');
+  assert.equal(await openMenu.locator('.combat-heading').getAttribute('style'),null);
+  assert.equal(await openMenu.locator('button.ui-control').evaluateAll(rows=>rows.every(row=>getComputedStyle(row).borderTopWidth==='0px')),true);
+  await openMenu.evaluate(n=>n.style.setProperty('--pneuma-hud-menu-background','#502040'));
+  assert.equal(await openMenu.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(80, 32, 64)');
+  await openMenu.evaluate(n=>n.style.removeProperty('--pneuma-hud-menu-background'));
  }
  await page.locator('[data-self-settings-toggle]').dispatchEvent('keydown',{key:' '});
  assert.equal(await page.locator('.pneuma-self-menu:not([hidden])').count(),0);

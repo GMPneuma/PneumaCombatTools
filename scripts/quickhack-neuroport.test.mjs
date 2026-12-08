@@ -1,3 +1,4 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {quickhackTargetVisible} from "../dist/scripts/quickhack/availability.js";
@@ -15,7 +16,7 @@ test("Neuroport menu filter requires installed base cyberware and can be disable
 
 test("Neuroport option defaults off, persists both states and refreshes the HUD", async () => {
   globalThis.FormApplication = class {};
-  globalThis.foundry = {data:{fields:{ObjectField:class {}}}};
+  globalThis.foundry = mockFoundry({data:{fields:{ObjectField:class {}}}});
   const definitions = new Map(), values = new Map();
   let Settings, refreshed = 0;
   globalThis.game = {user:{isGM:true},settings:{
@@ -27,11 +28,11 @@ test("Neuroport option defaults off, persists both states and refreshes the HUD"
   const {registerQuickhackSettings} = await import("../dist/scripts/quickhack/settings.js");
   registerQuickhackSettings(() => refreshed++);
   const form = new Settings();
-  assert.equal(form.getData().requireNeuroport,false);
+  assert.equal((await form._prepareContext()).requireNeuroport,false);
   assert.equal(definitions.get("quickhackRequireNeuroport").scope,"world");
-  await form._updateObject({}, {requireNeuroport:true});
-  assert.equal(form.getData().requireNeuroport,true);
-  await form._updateObject({}, {requireNeuroport:false});
-  assert.equal(form.getData().requireNeuroport,false);
+  await form.saveForm({}, {requireNeuroport:true});
+  assert.equal((await form._prepareContext()).requireNeuroport,true);
+  await form.saveForm({}, {requireNeuroport:false});
+  assert.equal((await form._prepareContext()).requireNeuroport,false);
   assert.equal(refreshed,2);
 });

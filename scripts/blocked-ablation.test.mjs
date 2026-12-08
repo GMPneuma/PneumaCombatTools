@@ -1,3 +1,4 @@
+import {damageCardOptions} from "../dist/scripts/half-armor.js";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
@@ -17,8 +18,9 @@ function fixture({on=true,receipt={},mode='blocked',delay,failAblation,failRende
   const cards=[],calls=[],events=[];
   const chat={
     RenderRollCard(){},async damageApplication(event){
-      const form=await dialog.showDialog({});
-      await actor._applyDamage(8,0,"body",2,"",0,0,true,form);
+      const ammo=utils.GetEventDatum(event,"data-ammo-variety");
+      await tick();
+      await actor._applyDamage(8,0,"body",2,ammo,0,0,true,{});
     },
     RenderDamageApplicationCard(data){
       if(failRender)throw Error('receipt failure');
@@ -48,8 +50,8 @@ function fixture({on=true,receipt={},mode='blocked',delay,failAblation,failRende
       events.push('apply-end');
     }
   }
-  const dialog={showDialog:async data=>{await tick();return {...data}}};
-  installNativeEffectIntegration(chat,dialog,Actor.prototype);
+  const utils={GetEventDatum:()=>""};
+  installNativeEffectIntegration(chat,utils,Actor.prototype);
   const actor=new Actor();
   return {actor,cards,calls,events,chat,Actor,apply:(damage=8,amount=1,location='body',bonus=0)=>actor._applyDamage(damage,bonus,location,amount,'',0,0,true,options)};
 }
@@ -142,7 +144,7 @@ function nativeFixture({on=true,body=[11],head=[],shield=0,reduction=0}={}){
   const utils={calculateArmorSP:async(armor,location,current=false)=>armor.system[location+'Location'].sp-(current?armor.system[location+'Location'].ablation:0)};
   const methods=['async _applyDamage','async _ablateArmor','getEquippedArmors','async _reverseDamage'].map(nativeMethod);
   const native=Function('CPRChat','CPRActorUtils','return ({'+methods.join(',')+'})')(chat,utils);
-  const armor=(location,sp,equipped='equipped')=>({id:'armor-'+(++serial),system:{equipped,isBodyLocation:location==='body',isHeadLocation:location==='head',
+  const armor=(location,sp,equipped='equipped')=>({id:'armor-'+(++serial),getTotalUpgradeValues:()=>({type:'add',value:0}),system:{equipped,isBodyLocation:location==='body',isHeadLocation:location==='head',
     isShield:location==='shield',[location+'Location']:{sp,ablation:0},shieldHitPoints:{value:sp,max:sp}}});
   const armors=[...body.map(sp=>armor('body',sp)),...head.map(sp=>armor('head',sp))];
   if(shield)armors.push(armor('shield',shield));
@@ -152,15 +154,15 @@ function nativeFixture({on=true,body=[11],head=[],shield=0,reduction=0}={}){
     system:{derivedStats:{hp:{value:50,max:50}},externalData:{currentArmorBody:{value:Math.max(0,...body),max:Math.max(0,...body)},
       currentArmorHead:{value:Math.max(0,...head),max:Math.max(0,...head)},currentArmorShield:{value:shield,max:shield}}},
     async update(changes){for(const [key,value] of Object.entries(changes))set(this,key,value);},
-    async updateEmbeddedDocuments(_type,rows){for(const row of rows)armors.find(item=>item.id===row._id).system=structuredClone(row.system);},
+    async updateEmbeddedDocuments(_type,rows){for(const row of rows)for(const [path,value] of Object.entries(row))if(path!=="_id")set(armors.find(item=>item.id===row._id),path,value);},
     async _ablateArmor(location,amount){calls.push([location,amount]);return native._ablateArmor.call(this,location,amount);}
   };
-  installNativeEffectIntegration(chat,{showDialog:async data=>data},actor);
+  installNativeEffectIntegration(chat,{GetEventDatum:()=>""},actor);
   const apply=({damage=8,bonus=0,location='body',ablation=1,ammo='',ignore=0,below=0,lethal=true,useShield=false}={})=>
     actor._applyDamage(damage,bonus,location,ablation,ammo,ignore,below,lethal,{...options,useShield,damageReductionAE:reduction>0});
   return {actor,cards,calls,armors,spare,apply};
 }
-const nativeOptions={skip:!nativeSource&&'Set PNEUMA_CPR_ACTOR_SOURCE to official CPR v0.92.4 cpr-actor.js'};
+const nativeOptions={skip:!nativeSource&&'Set PNEUMA_CPR_ACTOR_SOURCE to the v13 CPR cpr-actor.js'};
 
 test('native CPR blocked normal/AP hits ablate equipped layers and native Undo restores them',nativeOptions,async()=>{
   for(const amount of [1,2]){
@@ -227,4 +229,15 @@ test('Always Ablate unchecked restores normal blocked and penetrating behavior',
 test('native damage dialog retains the clicked Always Ablate choice across awaits',async()=>{
  globalThis.Element=class {constructor(always){this.always=always;this.dataset={}}closest(){return this}querySelector(){return {getAttribute:()=>String(this.always)}}};
  for(const always of [false,true]){const f=fixture();const target=new Element(always);const pending=f.chat.damageApplication({currentTarget:target});target.always=!always;await pending;assert.deepEqual(f.calls,always?[['body',2]]:[]);}
+});
+
+test("damage clicks snapshot all armor choices from the clicked card", () => {
+  const controls = new Map([[".pneuma-half-armor", "true"], [".pneuma-interact-armor", "false"]]);
+  let lookups = 0;
+  const card = {querySelector: selector => controls.has(selector) ? {getAttribute: () => controls.get(selector)} : null};
+  const click = {shiftKey: true, currentTarget: {closest: () => { lookups++; return card; }}};
+  assert.deepEqual(damageCardOptions(click), {shiftKey:true, halfArmor:true, interactArmor:false, ablateArmor:undefined});
+  assert.equal(lookups, 1);
+  controls.set(".pneuma-ablate-armor", "true");
+  assert.equal(damageCardOptions(click).ablateArmor, true);
 });

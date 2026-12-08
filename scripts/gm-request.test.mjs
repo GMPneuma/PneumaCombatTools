@@ -1,10 +1,11 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {GMRequests} from '../dist/scripts/gm-request.js';
 
 function fixture(){
  const gm={id:'gm',active:true,isGM:true},player={id:'player',active:true};
- globalThis.game={user:player,users:[gm,player]};
+ globalThis.game={user:player,users:mockUsers([gm,player])};
  const requests=new GMRequests(),timers=new Map();let serial=0;
  const originalSet=globalThis.setTimeout,originalClear=globalThis.clearTimeout;
  globalThis.setTimeout=(fn,delay)=>{const id=++serial;timers.set(id,{fn,delay});return id;};
@@ -42,5 +43,19 @@ test('duplicate pending IDs cannot replace waiters, missing GM stops emission, G
   f.gm.active=false;game.users.push({id:'new',active:true,isGM:true});f.reply('a',{gm:'new'});f.reply('a');assert.equal(f.timers.size,1);
   const rejected=assert.rejects(first,/GM changed/);const [id,timer]=[...f.timers][0];f.timers.delete(id);timer.fn();await rejected;
   game.users=game.users.filter(user=>!user.isGM);await assert.rejects(f.requests.request('b',()=>emitted++,30000,'Unconfirmed'),/active GM/);assert.equal(emitted,1);
+ }finally{f.restore();}
+});
+
+test('new requests follow Foundry from full GM to assistant and back',async()=>{
+ const f=fixture();
+ try {
+  const assistant={id:'a',role:3,isGM:true,active:true};
+  f.gm.role=4;game.users.push(assistant);
+  for(const [id,active,expected] of [['first',true,'gm'],['second',false,'a'],['third',true,'gm']]){
+   f.gm.active=active;
+   const pending=f.requests.request(id,()=>{},15000,'Unconfirmed');
+   f.reply(id,{gm:expected,value:id});
+   assert.equal(await pending,id);
+  }
  }finally{f.restore();}
 });

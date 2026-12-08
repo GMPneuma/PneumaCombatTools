@@ -11,8 +11,7 @@ test('equipped ranged weapons only, with per-weapon Autofire entries', () => {
   const items = [weapon('pistol'), weapon('rifle', { weaponType: 'assaultRifle' }),
     weapon('carried', { equipped: 'carried' }), weapon('blade', { isRanged: false }),
     weapon('unconfigured', { dvTable: '' })];
-  assert.deepEqual(equippedRanges(items, false).map(row => row.name), ['pistol', 'rifle']);
-  assert.deepEqual(equippedRanges(items, true).map(row => [row.name, row.autofire]),
+  assert.deepEqual(equippedRanges(items).map(row => [row.name, row.autofire]),
     [['pistol', false], ['rifle', false], ['rifle', true]]);
 });
 
@@ -22,7 +21,7 @@ test('installed cyberweapons and launchers on parents without a DV table; no sco
   const parent = weapon('parent', { dvTable: '', upgrades: [{ _id: 'launcher' }, { _id: 'scope' }] });
   const cyber = { ...weapon('cyber', { equipped: 'owned', isInstalled: true, isWeapon: true }), type: 'cyberware' };
   const spare = { ...cyber, id: 'spare', system: { ...cyber.system, isInstalled: false } };
-  assert.deepEqual(equippedRanges([parent, launcher, scope, cyber, spare], false).map(row => row.name), ['launcher', 'cyber']);
+  assert.deepEqual(equippedRanges([parent, launcher, scope, cyber, spare]).map(row => row.name), ['launcher', 'cyber']);
 });
 
 test('distance incorporates elevation and malformed/nonpositive DVs are omitted', () => {
@@ -57,7 +56,7 @@ test('hover lifecycle, table precedence, range boundaries, updates and stale asy
     grid: { measurePath: () => ({ distance }) }, stage: { toGlobal: point => point },
     app: { view: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }, screen: { width: 1000, height: 800 } },
   };
-  const ranges = [{ range: [0, 6], text: '13' }, { range: [7, 12], text: '15' }];
+  const ranges = [{ range: [0, 6], description: '13' }, { range: [7, 12], description: '15' }];
   const world = { getResultsForRoll: value => ranges.filter(row => value >= row.range[0] && value <= row.range[1]) };
   let worldTable = world;
   let packReads = 0;
@@ -93,7 +92,7 @@ test('hover lifecycle, table precedence, range boundaries, updates and stale asy
   fire('updateToken', target.document);
   await settle();
   assert.equal(children[0].children[0].textContent, 'DV15 <pistol>');
-  ranges[1].text = '17';
+  ranges[1].description = '<p>17</p>';
   fire('updateTableResult');
   await settle();
   assert.equal(children[0].children[0].textContent, 'DV17 <pistol>');

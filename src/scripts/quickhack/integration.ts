@@ -1,6 +1,8 @@
+import {refreshChatMessage} from "../card-structure.js";
+import {tokenHUD} from "../hud-v13.js";
 import {postHUDMessage} from "../hud-messages.js";
 import {bindCardAction} from "../card-structure.js";
-import { MODULE, LEGACY_MODULE } from "./availability.js";
+import { MODULE } from "./availability.js";
 import { registerQuickhackSheet } from "./sheet.js";
 import { enabled, registerQuickhackSettings } from "./settings.js";
 import { initializeQuickhackContent, primaryGM } from "./content.js";
@@ -9,13 +11,13 @@ import { registerQuickhackEffects, rollResultDamage } from "./effects.js";
 import { resultFlag, escapeHTML } from "./messages.js";
 import { canOperate } from "./rolls.js";
 import { executeQuickhack, actorQuickhacks } from "./workflow.js";
-import { registerConnections, connectionFor, resultConnectionValid } from "./connections.js";
+import { registerConnections, connectionFor, resultConnectionValid, combatConnections, connectionKey } from "./connections.js";
 
 export async function executeActorAction(action: string, actorUuid: string, quickhackId?: string, skipDialog = false) {
   if (!enabled()) return;
   const actor = await fromUuid(actorUuid) as Actor | null;
   if (!actor || !canOperate(actor)) return;
-  const controlled = canvas.tokens?.controlled.filter(token => token.actor?.uuid === actor.uuid) ?? [];
+  const controlled = canvas!.tokens?.controlled.filter(token => token.actor?.uuid === actor.uuid) ?? [];
   const active = controlled.length ? controlled : actor.getActiveTokens();
   const targets = [...game.user!.targets];
   if (active.length !== 1 || targets.length !== 1) { ui.notifications!.warn("Select one source token and target one other token."); return; }
@@ -23,117 +25,134 @@ export async function executeActorAction(action: string, actorUuid: string, quic
   else if (action === "quickhack") {
     const hacks = actorQuickhacks(actor);
     if (!hacks.length) { ui.notifications!.warn("No QuickHacks available under the current rules mode."); return; }
-    const id = await Dialog.prompt({ title: "QuickHack Target", content: `<div class="form-group"><label>QuickHack</label><select name="quickhack">`
+    const selection = await foundry.applications.api.DialogV2.input({
+      window: {title: "QuickHack Target"}, classes: ["pneuma-combat-dialog"], rejectClose: false,
+      content: `<div class="form-group"><label>QuickHack</label><select name="quickhack">`
       + hacks.map(hack => `<option value="${hack.id}">${escapeHTML(hack.name)} — DV${hack.dv}</option>`).join("") + "</select></div>",
-      label: "Perform QuickHack", rejectClose: false,
-      callback: html => String(html.find<HTMLSelectElement>('[name="quickhack"]').val() ?? ""),
+      ok: {label: "Perform QuickHack"},
     });
-    if (id && enabled()) await executeQuickhack(active[0]!, targets[0]!, id, skipDialog);
+    const id = selection?.quickhack;
+    if (typeof id === "string" && id && enabled()) await executeQuickhack(active[0]!, targets[0]!, id, skipDialog);
   }
 }
-const cards = new Map<string, {message: ChatMessage; valid?: boolean}>();
-const guardedRoots = new WeakSet<HTMLElement>();
-let cardsQueued = false, forceCards = false;
-function refreshCards(force = false) {
-  forceCards ||= force;
-  if (cardsQueued) return;
-  cardsQueued = true;
-  requestAnimationFrame(() => {
-    cardsQueued = false;
-    const force = forceCards; forceCards = false;
-    for (const entry of cards.values()) {
-      const result = resultFlag(entry.message);
-      const mounted = !!ui.chat?.element?.find(`[data-message-id="${entry.message.id}"]`).length;
-      if (!result) {if(force && mounted && entry.message.visible && (!entry.message.blind || game.user?.isGM))void ui.chat?.updateMessage(entry.message,false);continue;}
-      const valid = resultConnectionValid({uuid:result.sourceActorUuid} as Actor,
-        {...result,connectionId:result.type === "jackIn" ? entry.message.id! : result.connectionId});
-      if (force || entry.valid !== valid) {
-        entry.valid = valid;
-        // updateMessage inserts a missing card. Leave initial insertion to
-        // Foundry; renderChatMessage checks current connection state.
-        if (mounted && entry.message.visible && (!entry.message.blind || game.user?.isGM)) void ui.chat?.updateMessage(entry.message, false);
+// Class lookups use the browser's live element index. Detached cards drop out automatically.
+const allCards="pneuma-quickhack-refresh";
+const combatClass=(id:string)=>allCards+"-"+id;
+const pairClass=(id:string,pair:string)=>combatClass(id)+"-"+pair;
+const displayed=new WeakMap<Element,{message:ChatMessage;valid:boolean}>();
+const guardedRoots=new WeakSet<HTMLElement>();
+const queuedClasses=new Set<string>();
+function refreshCards(scope:string) {
+  const scheduled=queuedClasses.size>0;
+  queuedClasses.add(scope);
+  if(scheduled)return;
+  requestAnimationFrame(()=>{
+    const scopes=[...queuedClasses],force=queuedClasses.has(allCards);
+    queuedClasses.clear();
+    const redraw=new Set<ChatMessage>();
+    for(const log of [ui.chat?.element,ui.chat?.popout?.element]){
+      if(!log)continue;
+      for(const name of force?[allCards]:scopes)for(const root of Array.from(log.getElementsByClassName(name))){
+        const card=displayed.get(root);
+        if(!card || !card.message.visible || card.message.isContentVisible===false || (card.message.blind&&!game.user?.isGM))continue;
+        const valid=cardValidity(card.message);
+        if(force||valid!==card.valid)redraw.add(card.message);
+        card.valid=valid;
       }
     }
+    for(const message of redraw)void refreshChatMessage(message);
   });
+}
+function cardValidity(message:ChatMessage):boolean {
+  const result=resultFlag(message);
+  return !!result && resultConnectionValid({uuid:result.sourceActorUuid} as Actor,
+    {...result,connectionId:result.type==="jackIn"?message.id!:result.connectionId});
 }
 function refreshQuickhack() {
   if (!enabled()) clearForceOut();
-  canvas.tokens?.hud?.clear();
+  void tokenHUD()?.close();
   for (const app of Object.values(ui.windows)) if (app instanceof ActorSheet) app.render(false);
-  refreshCards(true);
+  refreshCards(allCards);
   if (game.ready && enabled() && primaryGM()) void initializeQuickhackContent().catch(reportError);
 }
 function reportError(error: unknown) { console.error(MODULE, error); ui.notifications!.error(error instanceof Error ? error.message : "QuickHack failed."); }
 const announced=new Set<string>();
+const detectionKey=(combat:string|undefined,id:string)=>JSON.stringify([combat??null,id]);
 export function announceDetection(message:ChatMessage) {
-    const result=resultFlag(message);
-    if(!game.ready||!enabled()||!result?.alerted)return;
-    const target=canvas.tokens?.placeables?.find(t=>t.actor?.uuid===result.targetActorUuid)?.actor??game.actors?.find(a=>a.uuid===result.targetActorUuid);
-    if(!target||game.user?.isGM||!target.isOwner)return;
-    const key=result.combatUuid+":"+(result.type==="jackIn"?message.id:result.connectionId??message.id);
-    const earlier=[...game.messages??[]].some(m=>m.id!==message.id&&resultFlag(m)?.alerted&&resultFlag(m)?.targetActorUuid===result.targetActorUuid&&resultFlag(m)?.sourceActorUuid===result.sourceActorUuid&&resultFlag(m)?.combatUuid===result.combatUuid&&(resultFlag(m)?.type==="jackIn"?m.id:resultFlag(m)?.connectionId)===(result.type==="jackIn"?message.id:result.connectionId));
-    if(announced.has(key)||earlier)return;announced.add(key);
-    postHUDMessage({source:MODULE,id:message.id!,text:"NETRUNNER DETECTED — NEURAL LINK COMPROMISED",duration:60});
+  if(!game.ready||!enabled()||game.user?.isGM)return;
+  const result=resultFlag(message);
+  if(!result?.alerted||!message.id)return;
+  const id=result.type==="jackIn"?message.id:result.connectionId??message.id;
+  const key=detectionKey(result.combatUuid,id);
+  if(announced.has(key))return;
+  const target=canvas!.tokens?.placeables?.find(t=>t.actor?.uuid===result.targetActorUuid)?.actor??game.actors?.find(a=>a.uuid===result.targetActorUuid);
+  if(!target?.isOwner)return;
+  announced.add(key);
+  postHUDMessage({mode:"timed",source:MODULE,id:message.id,text:"NETRUNNER DETECTED — NEURAL LINK COMPROMISED",duration:60});
 }
 export function registerQuickhack(context: () => {source?: Token; target?: Token; self?: boolean} = () => ({})) {
   registerQuickhackSheet(executeActorAction);
   registerQuickhackSettings(refreshQuickhack);
   let hudQueued = false;
   const refreshSight = () => {
-    if (!enabled() || !canvas.tokens?.hud?.rendered || context().self || hudQueued) return;
+    if (!enabled() || !tokenHUD()?.rendered || context().self || hudQueued) return;
     hudQueued = true;
     requestAnimationFrame(() => {
       hudQueued = false;
-      if (enabled() && canvas.tokens?.hud?.rendered && !context().self) canvas.tokens.hud.render(true);
+      if (enabled() && tokenHUD()?.rendered && !context().self) void tokenHUD()?.render();
     });
   };
-  const remember = (message: ChatMessage) => {
-    const result = resultFlag(message);
-    if (result && message.id) {
-      cards.set(message.id, {message, valid:resultConnectionValid({uuid:result.sourceActorUuid} as Actor,
-        {...result,connectionId:result.type === "jackIn" ? message.id : result.connectionId})});
-      const {source,target} = context();
-      if ([source?.document.uuid,target?.document.uuid].some(id => id && [result.sourceTokenUuid,result.targetTokenUuid].includes(id))) refreshSight();
-    } else if (message.id) {
-      if(foundry.utils.getProperty(message,`flags.${MODULE}.quickhack`))cards.set(message.id,{message});
-      else cards.delete(message.id);
-    }
+  const refreshCardHUD = (message: ChatMessage) => {
+    const result=resultFlag(message);
+    if(!result)return;
+    const {source,target}=context();
+    if([source?.document.uuid,target?.document.uuid].some(id=>id && [result.sourceTokenUuid,result.targetTokenUuid].includes(id)))refreshSight();
   };
-  Hooks.on("createChatMessage", remember);
+  for(const hook of ["createChatMessage","updateChatMessage","deleteChatMessage"] as const)Hooks.on(hook,refreshCardHUD);
   Hooks.on("createChatMessage",announceDetection);
-  Hooks.on("updateChatMessage", remember);
-  Hooks.on("deleteChatMessage", (message: ChatMessage) => {remember(message);cards.delete(message.id!);});
-  Hooks.on("deleteCombat", () => {if(enabled()){refreshSight();refreshCards();}});
+  Hooks.on("deleteCombat",(combat:Combat)=>{if(enabled()){refreshSight();refreshCards(combatClass(combat.id!));}});
   Hooks.on("updateToken", (token: TokenDocument, changes: Record<string,unknown>) => {
     const {source,target} = context();
     if (token !== source?.document && token !== target?.document) return;
     if (["x","y","elevation","hidden","actorId","actorLink","width","height"].some(key => key in changes)) refreshSight();
   });
-  for (const hook of ["createWall","updateWall","deleteWall"]) Hooks.on(hook, (wall: WallDocument) => {
-    if (wall.parent?.id === canvas.scene?.id) refreshSight();
+  for (const hook of ["createWall","updateWall","deleteWall"] as const) Hooks.on(hook, (wall: WallDocument) => {
+    if (wall.parent?.id === canvas!.scene?.id) refreshSight();
   });
   Hooks.once("ready", async () => {
-    for (const message of game.messages ?? []) remember(message);
+    // Restore detection suppression on reconnect from the encounter-owned connection state.
+    for(const combat of game.combats?.values()??[])for(const connection of combatConnections(combat)){
+      if(connection.awareness?.alerted)announced.add(detectionKey(combat.uuid,connection.id));
+    }
     const module = game.modules!.get(MODULE) as unknown as { api?: Record<string, unknown> };
     module.api = { ...module.api, quickhack: { execute: executeQuickhack, executeActorAction, connectionFor } };
     registerConnections(); registerQuickhackEffects(); registerForceOut();
-    if (game.modules!.get(LEGACY_MODULE)?.active && game.user!.isGM)
-      ui.notifications!.warn("Disable Pneuma Quickhack to use Combat Tools QuickHack. The standalone module controls its own functions.");
     if (primaryGM()) {
       try { await initializeQuickhackContent(); } catch (error) { reportError(error); }
     }
   });
-  Hooks.on("updateCombat", (_combat: Combat, changes: Record<string, unknown>) => {
+  Hooks.on("updateCombat", (combat: Combat, changes: Record<string, unknown>) => {
     if (!enabled()) return;
-    const keys = Object.keys(foundry.utils.flattenObject(changes));
-    if (keys.some(key => key.startsWith(`flags.${MODULE}.quickhackConnections`)) || "active" in changes || changes.round === 0 || changes.round === 1) {
-      refreshSight();refreshCards();
+    const prefix=`flags.${MODULE}.quickhackConnections`;
+    const keys=Object.keys(foundry.utils.flattenObject(changes)).map(key=>key.replace(/(^|\.)-=/g,"$1"));
+    const broad="active" in changes || "scene" in changes || changes.round===0 || changes.round===1 ||
+      keys.some(key=>key===prefix || prefix.startsWith(key+".") || key===`flags.${MODULE}.evasionEpoch`);
+    if(broad){refreshSight();refreshCards(combatClass(combat.id!));return;}
+    for(const key of keys){
+      if(!key.startsWith(prefix+"."))continue;
+      refreshSight();
+      const [pair,field]=key.slice(prefix.length+1).split(".");
+      if(pair && (!field || field==="id" || field==="state"))refreshCards(pairClass(combat.id!,pair));
     }
   });
-  Hooks.on("renderChatMessage", async (message: ChatMessage, html: JQuery) => {
+  Hooks.on("renderChatMessageHTML", async (message: ChatMessage, html: HTMLElement) => {
     const state = ((message.flags as Record<string, unknown>)[MODULE] as { quickhack?: unknown } | undefined)?.quickhack;
     if (!state) return;
-    const root = html[0]; if (!root) return;
+    const root = html; if (!root) return;
+    root.classList.add(allCards);
+    const result=resultFlag(message);
+    if(result?.combatId)root.classList.add(combatClass(result.combatId),pairClass(result.combatId,connectionKey(result.sourceActorUuid,result.targetActorUuid)));
+    displayed.set(root,{message,valid:cardValidity(message)});
     // Capture also blocks already-rendered native damage controls after the switch changes.
     if (!guardedRoots.has(root)) {
       guardedRoots.add(root);
@@ -141,8 +160,8 @@ export function registerQuickhack(context: () => {source?: Token; target?: Token
         if (!enabled()) { event.preventDefault(); event.stopImmediatePropagation(); }
       }, true);
     }
-    if (!enabled()) { html.find("button, a[data-action], [data-quickhack-action]").remove(); return; }
-    const result = resultFlag(message); if (!result) return;
+    if (!enabled()) { html.querySelectorAll("button, a[data-action], [data-quickhack-action]").forEach(control => control.remove()); return; }
+    if (!result) return;
     const source = await fromUuid(result.sourceActorUuid) as Actor | null;
     const target = await fromUuid(result.targetActorUuid) as Actor | null;
     for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>("[data-quickhack-action]"))) {

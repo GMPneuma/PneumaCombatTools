@@ -1,5 +1,29 @@
 # Combat Tools feature inventory
 
+- The meatspace token HUD groups NetArch entry and target quickhacks under Interface. NET Tools handles entry, returning to a connected runner’s NetSpace, and the NetSpace right-click HUD.
+
+- Foundry v13 saves personal Combat Tools preferences per user in the world, including combat bar and Biomonitor visibility.
+
+- With v13 Visual Tools enabled, its Bottom Dock Bar hosts the combat bar and shares the existing portrait-size setting. Turning off Show combat bar leaves players and macros in the dock. Standalone Combat Tools retains its Bottom-Docked position.
+
+- **Reroll Initiative every round** is an optional world setting under Movement & Initiative. From round 2, NPCs reroll automatically and connected owners receive a roll prompt. The highest eligible reroll takes the opening turn. Once turns advance, a delayed player roll preserves the acting combatant. Combat bar portraits show an amber warning until initiative is rolled. Unrolled combatants can use the tracker.
+
+- The Damage Editor uses four equal-size armor buttons in a two-column grid, with Bonus and Effects together below.
+
+- **Integrated Biomonitor (v13 development)** shares the Crew Tools HUD pop-up position with Weather and Maps. Opening either minimizes Biomonitor. Standalone positioning remains available through the Biomonitor settings.
+
+- **Chat card skinning (v13 development)** uses public card, section, element, and action classes on rendered Combat Tools chat. Edit Damage armor toggles use the shared button palette. See [chat-card-styling.md](docs/chat-card-styling.md).
+
+- Foundry v13 grenade re-placement uses native template containment for the highlighted cells shared by True Random scatter, near/far scatter, and manual placement.
+
+- The v13 release builds with a single v13 TypeScript configuration. Simple prompts and file fields use native v13 controls. Encounter-wide flyout actions use the Combat document API. Chat relies on the native render queue and retains the duplicate-card check.
+
+- Foundry v13 chat and HUD. Managed chat cards use the HTML render hook. A dedicated Manual Rolls button sits beside roll privacy. The native Token HUD, Players control, and Combat Tracker actions power existing Combat Tools menus and the bottom dock. Combat right-click respects Foundry v13 ruler activity and keeps the selected attacker when opening a target menu. The outer column uses native HUD buttons and an 8px gap from the native controls.
+
+- Foundry v13 settings and prompts use AppV2 and DialogV2. Settings, status tools, and diagnostics retain their in-form layouts with padded bottom actions outside the scroll area. Combat Bar, Biomonitor and Token HUD settings use native fields. Settings categories and Homebrew indicators remain in the native settings window.
+
+- Foundry v13 roll and damage migration (2.0.0). Managed cards use CPR’s native roll factories, display evaluated Foundry dice, and use card recipients when playing deferred Dice So Nice animations. Damage options use CPR’s DialogV2 prompt. Range DVs read the RollTable result description and document-based critical injuries resolve by UUID. Live test-world validation is pending.
+
 - Group Skill Check shows player connection state, skill level, and base for the selected skill. The online, default-actor, and current-scene filters start enabled. Clear the default-actor filter to include other owned characters and mooks. Clear the current-scene filter to use world actors. The roster shows each skill-capable actor once, skips Scene Tools vehicles, and offers a player picker when multiple eligible owners share an actor. The picker initially prefers the assigned player. The dialog offers four Favorites slots and keeps scrolling within the actor list. Group roll result rows show actor names.
 
 - Save and Apply actions in Combat Tools forms and prompts are aligned at the bottom right.
@@ -43,18 +67,18 @@ Status icon colors (2026-11-15, local/unreleased): In Jail is a prepopulated, ed
 
 - Per-application armor ablation (local/unreleased): enabling blocked-hit armor ablation adds a default-on Always Ablate toggle to native and managed damage cards. Turning it off restores normal ablation rules: blocked hits do not receive extra ablation, while penetrating hits and Cover Up retain their normal behavior. Zero-ablation attacks remain zero. Live Foundry verification pending.
 
-- Hover EKG visibility (local/unreleased): GM-only 3 × 4 matrix controls no display, EKG, or EKG with current/max HP overlay. HP text inherits the waveform color. The compact settings matrix includes a single-line Biomonitor label with a fixed-width dropdown. Assigned-character Medtech rank determines the MedTech Player row. Optional installed-Biomonitor grants add EKG only. Combat-bar segmented health strips appear for GMs and owners, update in place and preserve portrait controls. Live Foundry verification pending.
+- Hover EKG visibility (local/unreleased): GM-only 3 × 4 matrix controls no display, EKG, or EKG with current/max HP overlay. HP text inherits the waveform color. The compact settings matrix includes a single-line Biomonitor label with a fixed-width dropdown. Assigned-character Medtech rank determines the MedTech Player row. Optional installed-Biomonitor grants add EKG only. Combat-bar segmented health strips appear for GMs and owners, update in place, and use the same health thresholds and colors as Hover EKG. Live Foundry verification pending.
 
 - Self capture compatibility correction: no wrapper is installed on Foundry's non-configurable global `renderTemplate`. Captured native rolls use CPR's template and chat setup through its roll-card renderer; CombatTools applies the recipient marker in its own native-card helper. Uncaptured native rolls delegate normally.
 - Self visibility capture at native confirmation: CPR skill, attack and other roll objects retain the initiating/Confirm Self recipient through asynchronous evaluation, critical dice and card rendering. Captured new cards retain Self after ALT release, including saved attack/AoE/manual visibility; QuickHack dice use the captured audience. Separate overlapping rolls do not share a pending flag. Existing shared-card updates retain their audience; unrelated third-party asynchronous operations are not universally covered.
 - Self chat held indicator: enlarged to 56px minimum height and 20px text, using the shared GM chat-button skin with a SELF badge. Copies public button theme tokens from a rendered chat card on each press so card-scoped skins apply to the body-level overlay. Remains informational and ignores pointer input.
-- Hold for SELF chat (BL-026, local/unreleased): configurable native keybinding, default left/right ALT. While held, new messages created by the local client use Self and native roll-mode reads return Self; the saved mode is unchanged. A visible held indicator clears on release, blur or hidden tab. Creation-time audience is captured across asynchronous message processing; existing shared-card updates, remote-client output and actions that wait until after release are outside this initial override. Hold through confirmation/output. Local Dice So Nice calls respect the held override. Automated checks passed; live Foundry verification pending.
+- Hold for SELF chat (BL-026, local/unreleased): configurable native keybinding, default left/right ALT. While held, new messages created by the local client use Self and value reads of the roll mode return Self. Foundry’s Settings save can still read the original setting documents. A visible held indicator clears on release, blur or hidden tab. Creation-time audience is captured across asynchronous message processing; existing shared-card updates, remote-client output and actions that wait until after release are outside this initial override. Hold through confirmation/output. Local Dice So Nice calls respect the held override. Automated checks passed; live Foundry verification pending.
 
 - BL-020 armor ablation on blocked hits (local/unreleased, 2026-10-28): **Ablate Armor even if hit doesn't penetrate.** is an optional GM world setting under Attack & Damage Cards, off by default and tagged with the red homebrew beer mug. Positive damage stopped by equipped head/body armor applies the attack's native ablation amount (normally 1 SP, AP 2 SP) through CPR, including native cards and CombatTools ordinary, AoE, manual and scene damage. Native HP/critical bonus damage, half SP, armor layers and Undo remain intact. Zero damage, zero-ablation attacks, armor bypass, brain damage and shield-only hits receive no additional ablation. Existing MA no-ablation and Cover Up rules are preserved. Blocked receipts identify the homebrew rule and retain native ablation/Undo data. Build and automated native-method checks passed; live Foundry verification pending.
 
 - Ended grapples leave encounter active-state flags even when the original chat card is missing or a chat write fails. Native effect and token-placement cleanup remains intact. v0.9.26; live Foundry verification pending.
 
-- General homebrew marker (local/unreleased): small red beer-mug icons replace the AoE Configure, ranged-evasion Homebrew, Configure damage types and EMP Configure button icons, and appear beside QuickHack Rules mode. Only these user-designated controls are tagged; the illustrated Pneuma Homebrew badge remains separate. No rule or setting values change.
+- General homebrew marker (local/unreleased): small red beer-mug icons replace the AoE Configure, ranged-evasion Homebrew, Configure damage types and EMP Configure button icons, and appear beside QuickHack Rules mode. Settings templates and scoped settings CSS supply the static markers; the illustrated Pneuma Homebrew badge remains separate. No rule or setting values change.
 
 Release status (2026-10-28): the CombatTools changes listed in CHANGELOG.md for 0.9.24 are released in v0.9.24. Earlier local/unreleased labels describe implementation history. Live Foundry verification remains pending; planned TODOs remain unimplemented.
 
@@ -114,7 +138,7 @@ AoE Reset Player Action (2026-09-28, released in 0.9.3): after a target responds
 
 Speed Heal status restored to the native token status picker under Pharmaceuticals (2026-09-27, released in 0.9.3). Uses the existing status ID and icon.
 
-Optional character-sheet attack routing (released in 0.9.2): **Route character-sheet attacks through Combat Tools**, under Attack & Damage Cards, is a world setting and defaults OFF. Supported native weapon attack clicks preserve fire mode and use the existing dispatcher. Explicit token sheets retain their token; actor-directory sheets use one controlled matching token or one unambiguous scene token. Ordinary attacks require one visible target; area weapons can open placement without a target. Disabled routing, unsupported actions, absent GM, or ambiguous context retain native behavior. Once routed, cancellation/errors never replay a native attack. Hand grenades retain their HUD flow. Automated routing tests pass; live multiplayer verification remains pending.
+Optional character-sheet attack routing (released in 0.9.2): **Apply Combat Tools to attacks made from character sheet**, under Attack & Damage Cards, is a world setting and defaults ON. Supported native weapon attack clicks preserve fire mode and use the existing dispatcher. Explicit token sheets retain their token; actor-directory sheets use one controlled matching token or one unambiguous scene token. Ordinary attacks require one visible target; area weapons can open placement without a target. Disabled routing, unsupported actions, absent GM, or ambiguous context retain native behavior. Once routed, cancellation/errors never replay a native attack. Hand grenades retain their HUD flow. Automated routing tests pass; live multiplayer verification remains pending.
 
 The indicator size control is labeled “Indicator Scale” (previously “Indicator distance”); existing profiles retain their values.
 
@@ -163,6 +187,10 @@ Targeted attacks with an empty native bow/crossbow prompt for compatible in-stoc
 Grapple chat rendering ignores incomplete creation references until the full record is saved, preventing missing-token errors.
 
 Failed escape and third-party break attempts identify the attempted action instead of reporting Grab failed. Break/escape confirmation no longer uses Grab instructions.
+
+## Cyberpunk RED theme shortcut
+
+Shift+Alt+X toggles the Cyberpunk RED system theme between Light and Dark on this client. The system applies the selected theme to Foundry when its own setting for that behavior is enabled. Rebind the shortcut in Configure Controls under Combat Tools. Visual Tools is optional.
 
 ## Settings defaults (0.8.3)
 
@@ -216,14 +244,24 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 
 ## HUD, combat bar and movement
 
+- When Pneuma's NETTools links a NET scene, runners and spectators see the same meatspace initiative order. The current actor's owner and the GM can use End Turn from either view.
+- In Combat Move, the runner's linked NET avatar uses the body's initiative slot for movement permission. Its movement leaves the body's distance tracker in meatspace.
+
+- **Begin Encounter** is a crossed-swords GM control. It starts the current scene's encounter, creating one if needed, and leaves the selected sidebar tab in place.
+
+- Combat Bar action buttons use Foundry v13 control styling in the selected interface theme. Cyberpunk RED's Foundry theme option applies its control palette. Portrait tiles use the same theme for their backing, border, and current-turn highlight. Compact controls and portrait sizes retain the bar layout. The floating bar and bottom dock default to transparent surfaces. Themes can set `--pneuma-combat-bar-background` and `--pneuma-combat-dock-background`.
+
 - Combat bar at bottom left or top right, horizontal or vertical; 32–96 px portraits, scrolling, active-turn following, minimize and name-only tooltips.
 - Container actors never appear in the Combat Bar, either in encounter order or the outside-combat assigned-character list, for players or GMs.
 - Fixed movement controls at the selected dock; turn controls at the opposite end, side-by-side left/right arrows, native initiative actions and owner End Turn.
 - Native combatant visibility, right-click controls, sheet opening, pan/ping and GM pull-ping behavior.
-- Default / No Movement / Combat Move / Free-Move modes and configurable mode for new combats.
+- Default, No Movement and Combat Move modes, with a configurable mode for new combats. Saved Free-Move values resolve to Default.
+- **Hover EKG size** is a client setting for token hover and Combat Bar EKGs. Small is the default. Large uses the original dimensions.
+- Hover over the GM Combat Bar EKG button to show the standard Hover EKG for its visible tokens on the current map. Click to keep them visible or hide them. Hover EKG visibility settings determine which traces and HP numbers appear.
 - Players heading cycles Online / All / Minimized.
-- Square-grid movement counters, scene-space start markers, collision-aware adjacent diagonal accounting, run indication and owner Reset. Reset is movement-only undo.
-- Movement counter visibility (unreleased): show only the current-turn token and tokens selected on the GM's client. Eligible counters appear at zero before movement and remain visible after Reset; off-turn player selection does not reveal them. Invisible tokens and tokens outside the active supported encounter stay hidden. Start markers share the eligibility and hide after successful Reset. Tracking and allowance calculation remain independent of display visibility.
+- On square grids, a compact box centered above the token shows cumulative movement spent and the walk allowance in whole grid spaces. The counter text is green through the walk allowance, yellow through twice that allowance, and red when movement exceeds it. The row below uses smaller Reset and Run labels, with Run shown when the walk allowance is exceeded. The reserved Run slot keeps the layout steady. Fractional costs round down and allowances round up. Foundry measures the route, applies the scene's movement costs and draws the trail and grid highlights. The optional AoE evasion and injury workflows retain their movement accounting.
+- The Token HUD hides fields linked to Cyberpunk RED HP. Other configured attributes remain visible.
+- The current-turn token and tokens selected on the GM's client show the overhead MOVE readout and use a label-free token ruler. These tokens retain the scene-space start marker and owner Reset. Reset returns the token to its stored starting position, clears its native movement history, and hides the marker until movement resumes.
 - Broken Ribs and both Foreign Object injuries have separate movement-damage cards and optional turn-end reminders.
 - Native injury modifiers plus MOVE floor, Evasion restrictions and Combat Tools Cracked Skull headshot correction. Action/speech/limb restrictions are advisory; no general action economy.
 - Biomonitor vitals/EKG, medical guidance, active drugs/pharma, cyberware and situational states; private incoming-attack and API messages. Incoming Attack uses the shared session queue, created only when a new waiting attack arrives for an owned actor. Entries retain actor scope and a chat-card navigation link. Dismissal removes the queue entry; card updates and reconnecting never recreate it. Resolved/deleted cards retire remaining entries. No pending-card scan or separate attack alert store remains.
@@ -244,7 +282,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 
 - Native token HUD retained; self/target routing, compact flyouts, targeted right-click, HUD sizing and icon color controls.
 - Self-HUD alert toggle, thrown weapons/grenades and optional speedware initiative reroll.
-- Ranged DV hover with elevation and optional Autofire; installed functional weapon/attachment filtering.
+- Ranged DV hover with elevation and Autofire for capable weapons; installed functional weapon/attachment filtering.
 - Manual Rolls has three sections: General Roll; STAT Roll, Skill Roll, Role Ability; Damage, Critical Injury. GM Group Check is retained separately. General Roll keeps the Cyberpunk/custom dice UI; STAT keeps its existing roll-under behavior. Skill/Role lists require one owned selected token. Skills show Level, Mod and Base using the native sheet's modifier helper/formula; roles show Rank and Mod. Values refresh on actor/item/effect changes. Each row has View (native item sheet) and Roll (native CPR sheet handler, including modifiers, LUCK, dice and chat); Roll is disabled for nonrolling abilities. No menu entry is initially selected. Verified with build and rendered browser fixtures, not live multiplayer.
 - Group DV optional/hidden, per-player Roll buttons, green/red outcomes and click-total details with modifiers expanded.
 - Positive-label Show armor controls setting, off by default; compact settings editor and four combat-bar position radios.
@@ -255,13 +293,13 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 
 ## Boundaries
 
-Requires an active GM for coordinated writes. Ordinary sheet/macro attacks are not converted wholesale into Combat Tools defense exchanges. Combat/action spending, held-object transfers, treatment, terrain destruction and conditional sensory rulings remain table responsibilities. Screen glitch rendering was moved to Visual Tools; the fire-screen experiment was canceled. See [backlog](BACKLOG.md) for remaining work and superseded requests.
+Foundry selects the active GM for coordinated writes, preferring a full GM over an assistant. Actor status synchronization falls back to an active owner when no GM is connected. Ordinary sheet/macro attacks are not converted wholesale into Combat Tools defense exchanges. Combat/action spending, held-object transfers, treatment, terrain destruction and conditional sensory rulings remain table responsibilities. Screen glitch rendering was moved to Visual Tools; the fire-screen experiment was canceled. See [backlog](BACKLOG.md) for remaining work and superseded requests.
 
 Self-HUD Close Combat and thrown actions use compact readable flyouts without expanding the icon column.
 
 Combat-bound cyberware disablements now clear on combat end/reset/deletion, including timed Microwaver and QuickHack causes. Startup cleanup removes stranded causes from ended/deleted encounters. Other ongoing combat causes and native disabled states are preserved. Automated regression coverage; live Foundry verification pending.
 
-Self-CTH Close Combat and Thrown Weapons & Grenades flyouts now use the shared `.combat-heading` and list rows, with grapple icons, item artwork and the native improvised-weapon icon. Enabled CTH menu buttons share hover/focus background and inset outline tokens (`--pneuma-menu-hover-background`, `--pneuma-menu-hover-outline`) without changing layout; disabled actions remain dim. Existing action selectors are unchanged.
+V13 self, medical and targeted HUD menus use flat action rows on the shared Combat Tools panel surface. Visual Tools can style the surface through the `--pneuma-hud-menu-*` properties on `.pneuma-combat-menu`. Empty weapon rows remain focusable for the reload shortcut and expose their unavailable attack state through `aria-disabled`.
 
 Automatic smoke obscuration: Combat Tools attacks check the attacker-center to target-center line against active saved smoke footprints; blast attacks use the chosen impact point. Crossing smoke adds the native −4 obscured-task modifier once. The attack dialog offers “Ignore smoke” for equipment or GM rulings, and native roll details retain the modifier. This runs at attack preparation, not continuously; it does not infer vision-equipment capabilities or vertical smoke volume.
 
@@ -277,7 +315,7 @@ Disablement audit fixes: active native leg-injury modifiers (including renamed n
 
 Animated Turn Indicator expansion (released in 0.9.3): 16 selectable styles: Segmented HUD, Scanner, Glitch Frame, Signal Echo, Data Stream, Arc Discharge, Rockerboy — Soundwave, Solo — Fire Control, Netrunner — Quadrant Circuit, Tech — Toolworks, Medtech — Trauma Scan, Media — Live Feed, Exec — Command Grid, Lawman — Dispatch, Fixer — Eurobuck Flow, and Nomad — Redline. Role styles are manual choices, not automatic actor-role assignment. The existing appearance controls and saved circuit key are retained in the Default/My settings. All effects honor the resolved owner/default color (Dispatch always uses blue/red; Nomad’s arc uses green/yellow/orange/red; Media’s recording dot is red), thickness, distance, opacity and speed; static/off and reduced-motion behavior remain. Cached paths use pulses, moving packets, transforms, gauge rotation or alternating prebuilt filaments, without per-frame geometry rebuilds, filters or particles. All 16 tested in PIXI on dark/light backgrounds and at thickness extremes; low-end hardware and live Foundry acceptance remain unverified.
 
-Indicator viewer switches: User Turn indicator is a client master switch (default on); disabling it destroys the active indicator and removes its ticker. Use default for everyone (default off) bypasses all personal profiles, including the viewer’s own, and renders the shared world default. Neither switch edits anyone’s profile or changes another viewer’s display. Both are available above Default/My in the live editor and in Module Settings.
+Indicator viewer switches: User Turn indicator is a client master switch (default on); disabling it destroys the active indicator and removes its ticker. Override Custom indicators with default (default off) bypasses all personal profiles, including the viewer’s own, and renders the shared world default. Neither switch edits anyone’s profile or changes another viewer’s display. Both are available above Default/My in the live editor and in Module Settings.
 
 Role indicator refinements: Media has a blinking red recording dot at upper right; Medtech uses a medical cross and two restrained scanning brackets instead of an EKG; Solo has expanding/contracting targeting brackets and a vertically scanning aim line. Lawman uses fixed blue and red for its frame and alternating bars, independent of selected color. Nomad’s speed arc and ticks progress clockwise from green at the upper end through yellow and orange to the redline at the lower end, following the needle’s increasing-RPM direction; its needle and road dashes retain chosen color. Colors and arc geometry are cached; local static/off and speed controls still apply.
 
@@ -300,32 +338,32 @@ Per-token indicator overrides: GMs can open This Token from an owned token’s S
 ### Local indicator editor preview
 - Opening Animated Turn Indicator previews the active Default/My/This Token profile on the opening token, selected owned token, or assigned character token. No combat or current turn is required.
 - Preview is local rendering only; no preview flags or combat state are written. Appearance edits still save normally. Closing the editor restores the real turn indicator; scene teardown and token destruction clean up the preview.
-- Master off, display Off/Static and token visibility remain respected. The editor previews the selected profile even with Use default for everyone enabled; normal viewing resumes on close.
+- Master off, display Off/Static and token visibility remain respected. The editor previews the selected profile even with Override Custom indicators with default enabled; normal viewing resumes on close.
 - Verified by strict build, runtime lifecycle tests and editor browser fixture; not yet verified in a live multiplayer session.
 
 ### Indicator settings separation and selection tracking
-- Main Configure Settings contains only Use Turn Indicator, Use Default for Everyone, Animated Turn Indicator Display, and the Configure button. Appearance settings remain registered with existing saved values but are hidden from the main list.
+- Main Configure Settings contains only Use Turn Indicator, Override Custom indicators with default, Disable all animation of turn indicators, and the Configure button. Appearance settings remain registered with existing saved values but are hidden from the main list.
 - Configure contains Default Indicator / My Indicator and GM-only This Token profiles; no duplicate client controls. The GM token tab is disabled until a token is available.
 - The open editor follows newly controlled tokens, updates the override name/profile and local preview, and keeps queued writes bound to the original token. Its native controlToken listener is removed on close.
 - Verified by strict build, 402 passing tests (4 skipped), and a browser fixture covering selection changes and correct-token saves; live Foundry verification remains pending.
 
 ### Player-local default indicator
 - Players can now edit Default Indicator in Configure. This saves a separate User flag `pneuma-combattools.turnIndicatorDefault`; it only changes that user's rendered fallback. It neither changes the GM world default nor becomes the player's shared My Indicator.
-- Rendering chooses token override, character owner's My Indicator, then viewing user's default (falling back to GM world default). Use Default for Everyone bypasses both custom layers and uses the viewing user's default.
+- Rendering chooses token override, character owner's My Indicator, then viewing user's default (falling back to GM world default). Override Custom indicators with default bypasses both custom layers and uses the viewing user's default.
 - Use GM Default removes the player's local default and resumes following world changes. GM Default Indicator editing continues to change the world default. Main settings remain the same three display preferences plus Configure.
 - Validated with runtime viewer-switch tests, profile isolation/reset tests and browser editor tests; live multiplayer verification remains pending.
 
 ### My Indicator inherits the player's default
 - Use My Default Indicator clears the separate personal override and follows that player's Default Indicator, falling back to the GM default only when the player has none. Preview, initial customization and other viewers' rendering resolve the same owner default.
-- Player default changes propagate to their inherited My Indicator; explicit personal and token overrides remain independent. Other viewers can still use their own Use Default for Everyone preference.
+- Player default changes propagate to their inherited My Indicator; explicit personal and token overrides remain independent. Other viewers can still use their own Override Custom indicators with default preference.
 - Supersedes the earlier direct GM-default fallback for My Indicator. Regression checks cover distinct viewer/owner defaults, reset, preview and customization seeded from the player's default.
 
-- Animated Turn Indicator Display now offers Animated and Static only. Legacy client Off selections migrate on ready to master disabled plus a motion-appropriate display mode, preserving hidden indicators until the user enables the master switch. Build and automated migration checks cover the change.
+- The v13 client checkbox stops current and next turn indicator animations, including the indicator preview. Existing Animated and Static preferences carry over. Legacy client Off selections migrate on ready to master disabled plus a motion-appropriate display mode, preserving hidden indicators until the user enables the master switch. Build and automated migration checks cover the change.
 
 ### Settings cleanup: approved submenu layout
 - Combat Bar keeps its visibility switch and existing movement setting in main settings; a Configure entry opens the existing editor for position, size, layout and tooltip preferences. Hidden appearance settings are still rendered with native v12 settings row metadata and retain their saved keys/scopes.
-- Biomonitor keeps Show Biomonitor + Configure; position, Crew integration, HP numbers, GM animation forcing, local animations and flash duration live inside. Token HUD has Configure for right-click behavior, Compact Token HUD, sizing and the existing GM icon color.
-- Hover Weapon DVs combines the existing two flags into Off / Single Shot / Single Shot + Autofire without migrating or dropping saved settings.
+- Biomonitor keeps Show Biomonitor + Configure; position, Crew integration, HP numbers, GM animation forcing, local animations and flash duration live inside. Token HUD has Configure for right-click behavior, Compact Token HUD (4px between side controls and from the token edge when enabled, native spacing when disabled), sizing and the existing GM icon color.
+- Hover Weapon DVs uses a single client checkbox. Hover EKG size follows Hover EKG visibility under Token HUD & Targeting.
 - QuickHack keeps Enable + Configure; its existing routing window now also edits rules mode.
 - Unified visible Biomonitor naming; corrected tooltip, EKG access and amber-default wording. Position descriptions are concise; conflict notes appear only for top-right combat bar plus a saved top-right Biomonitor preference.
 - Movement and combat rule placements remain unchanged. No separate display/world categories or house-rules group added.
@@ -435,6 +473,7 @@ Self-action reporting (released in 0.9.4): successful Extinguish posts a concise
 
 ### Anyone Can Dodge Bullets qualifier
 - Homebrew ranged evasion includes an unrestricted Anyone Can Dodge Bullets row using the existing Qualifies / One Free Evasion / Stacks controls.
+- After free evasions, GMs can choose a cumulative -1 or -2 penalty per additional evasion that round. Ranged attacks and area attacks set to Follow Homebrew Evasion share the same count.
 - Qualifies plus One Free Evasion grants anyone one free attempt per combat round regardless of REF, Co-Processor or Solo ability; non-stacking grants share an allowance. The configured additional-evasion rule applies afterward.
 - Off by default, including existing saved configurations. RAW/disabled modes and other workflow restrictions remain unchanged.
 
@@ -491,7 +530,7 @@ Correction validation: strict production build; 542 automated tests passed, four
 
 ## Standard damage/effect presentation
 
-Attack-resolution target controls stay above damage. Damage application and target receipts follow the roll, then effect selection/resistance/application/results and condition actions. AoE groups application and effects into separate lower target sections; old saved AoE controls are repositioned at render time. Standalone/manual damage uses the same Effects section. Effect-generated damage precedes effect result/actions. Quickhack summaries use a lower Effects section; native brain damage retains its existing separate message/audience. Direct HP workflows without dice retain their native summaries.
+Attack-resolution target controls stay above damage. Damage application and target receipts follow the roll, then effect selection/resistance/application/results and condition actions. AoE groups application and effects into separate lower target sections. Standalone/manual damage uses the same Effects section. Effect-generated damage precedes effect result/actions. Quickhack summaries use a lower Effects section; native brain damage retains its existing separate message/audience. Direct HP workflows without dice retain their native summaries.
 
 Attack ammunition pre-populates known damage-effect selections on commit, with display fallback for older cards. Incendiary selects existing On Fire (Mild); penetration remains required and AoE retains one target ignition path. The picker consolidates Ignite and EMP/Microwaver duplicates, preserves distinct fire severities and accepts legacy saved identifiers without losing Microwaver duration. Resistance, Sleep waking, temporary native injuries, smoke areas, permissions, undo and recovery remain owned by existing workflows.
 
@@ -559,8 +598,6 @@ Molotov correction (released in 0.9.12, 2026-10-07): native Molotov Cocktail wea
 
 Duplicate CTH weapon labels (released in 0.9.12, 2026-10-07): duplicate ranged weapon names show their native loaded ammunition type. Matching types also show current magazine rounds/capacity; missing loaded ammunition shows Unloaded. Unique names retain the compact name-only presentation. Native reload/load and inventory updates refresh the details without changing item identity or attack handlers.
 
-QuickHack asset path correction (released in 0.9.12, 2026-10-07): known standalone QuickHack image URLs are mapped from modules/pneuma-quickhack/icons/ to modules/pneuma-combattools/styles/. HUD resolves legacy actor/world item paths directly. GM content initialization repairs only those image paths on world items, actor items and unlinked scene-token actor items, including launcher artwork. Names, rules, flags, folders and custom images remain intact. No failed-image fallback is added.
-
 Combat-end public summary (released in 0.9.12, 2026-10-07): the combat-end review is public and includes the round reached, unique player/NPC character counts, new player critical injury items recorded during the encounter, defeated/dead participants, observed cleared effects and effects remaining. Critical records and initial injury identities live on the Combat document; existing injuries are excluded, duplicate creation notifications are deduplicated, and injuries no longer present are labeled. Mid-encounter adoption is marked partial. Round capture happens before reset/delete and cleanup effect comparison uses the pre-cleanup snapshot. The cleanup button is removed for non-GMs during rendering; cleanup mutations remain GM-only. No damage/medical totals are added. Live Foundry/multiplayer verification remains pending.
 
 Package documentation exclusion (released in 0.9.12, 2026-10-07): build output excludes the repository docs directory, including handbooks, history, audits and screenshots. Documentation remains in the repository. Runtime assets and existing root package files remain included.
@@ -575,7 +612,9 @@ Roll-button sparkle visibility correction (released in 0.9.13, 2026-10-07): the 
 
 Roll-button sparkle burst (released in 0.9.13, 2026-10-07): supersedes the single sparkle with five small gold sparkles distributed around the chat Roll icon. Each burst lasts three seconds, with cycles starting every 15 seconds (12 seconds quiet). Open-menu and reduced-motion suppression remain; decorative particles do not intercept clicks.
 
-Roll-menu sparkle setting (2026-10-13, local/unreleased): the client setting "Show roll menu sparkles" defaults to enabled. Disabling it removes the decorative particles immediately; enabling it restores them without reloading. Live Foundry verification remains pending.
+Smart Ammunition (Foundry v13): eligible misses offer one second chance on the exchange card. Standard Smart Ammunition requires an operational installed Targeting Scope and permits a fresh evasion. Improved Smart Ammunition requires a designated Smart Weapon and reuses the original DV and penalties, ignoring visual obscuration. Mark a weapon or ammunition item in its settings. Exchange cards mark the second chance as revealed when its dice finish so Visual Tools can time its playback independently of the first roll. Area shots offer their second chance before scatter or shell resolution. The optional Simplified Smart Ammunition world setting rerolls standard ammunition with the original modifiers after any missed attack. No second discharge occurs.
+
+Roll-menu sparkle setting (2026-10-13, local/unreleased): the client setting "Show roll menu sparkles" defaults to enabled. Disabling it removes the decorative APNG immediately; enabling it restores the five-star animation without reloading. Live Foundry verification remains pending.
 
 Manual damage half-armor option (2026-10-07, local/unreleased): Damage in the chat Roll menu includes Halves Armor SP (round up), off by default. It uses native 50-percent armor ignore and saves that selection on the damage card; existing application/undo and armor toggles remain. The option is disabled when Interact with armor is off.
 
@@ -824,3 +863,25 @@ Settings search correction (v0.9.41, 2026-11-16): grouped native setting rows pr
 Status icon rendering correction (v0.9.42, 2026-11-16): matching token effects use the catalog's transparent status glyph before applying the configured color, preventing opaque native critical-injury artwork from becoming solid squares. Unknown, unavailable or opaque-corner glyphs retain original artwork; Addiction remains unchanged. Effect documents, overlays, sizing and other sprite filters are preserved. Pixel-level browser regression and automated checks cover these cases; live Foundry validation remains pending.
 
 On the Custom User Statuses tab, the GM can give custom statuses their own collapsible group in the token status effect menu. When enabled, Custom User Statuses appears directly below General. The world setting defaults to off, which keeps custom statuses in General.
+
+### v13 native chat button review
+
+Standard Combat Tools chat buttons inherit native metrics and focus across card families. The default GM badge and border use muted red in the light theme and light amber in the dark theme. GM badges, toggles, progress and completion feedback, compact target rows, and the Visual Tools palette hooks remain available. Resolved attacks group Allow evasion and Allow damage on miss below the eligibility note. The group is visible when the GM can take an action.
+
+RED v13 status artwork: 10 pharmacy and addiction icons use the RED DLC asset paths. The token picker, status configuration and new effect templates use the core drugged icon when the DLC package is absent. Pharmacy status bindings and item searches use the DLC consumables pack, with the existing item IDs and native effect names.
+
+Foundry v13 movement uses committed waypoint costs for ordinary MOVE spending and on-foot injury thresholds. AoE escapes verify relocation and bind interrupted reservations to their destination. QuickHack uses Combat Tools item flags and its own enable setting.
+
+On Foundry v13, area targeting and grid highlights share a wall-clipped cell calculation. CPR imports support route-prefixed installations and the running system’s hosted module URL.
+
+On Foundry v13, the custom status list starts with In Jail. Subsequent loads use the list saved in Combat Tools, including an intentionally empty list.
+
+QuickHack connection changes refresh mounted cards for the affected actor pair once per frame. Detection notices are deduplicated by encounter and connection, including after reconnecting to a previously alerted connection.
+
+The overhead MOVE counter, movement injury thresholds and ordinary AoE MOVE spending read the same committed token distance. Escape reservations and borrowed MOVE remain combatant state. Combat injury rerolls check the configured table for an available injury before the first draw.
+
+The Biomonitor HUD, Crew shortcut and token-hover display share pre-rendered animated PNG heartbeats with a fading trail at 30 fps. Critical traces loop in 1.5 seconds and the other animated states in 2.4 seconds. Pause, reduced motion and unknown health use static waveforms.
+
+## Area attack target visibility
+
+Public area attacks list visible targets. Hidden tokens caught by the initial footprint, scatter, or a GM’s manual addition appear on a linked GM whisper. Both cards use the same attack, damage roll, and map markers. A GM-only roll keeps all targets on its original card. A player’s self roll lists visible targets for that player.

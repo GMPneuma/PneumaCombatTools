@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {hasInjury,evasionBlocked} from "../dist/scripts/injury-rules.js";
@@ -10,7 +11,7 @@ function fixture(){
  const users=[{id:"gm",active:true,isGM:true},{id:"owner",active:true},{id:"other",active:true}];users.get=id=>users.find(u=>u.id===id);
  const actor={uuid:"Actor.a",name:"A <name>",items:[],effects:[],flags:{},system:{derivedStats:{hp:{value:30}},armor:{sp:11}},testUserPermission:u=>u.id==="owner",updates:0,async update(data){this.updates++;for(const [k,v]of Object.entries(data))set(this,k,v);}};
  const combat={id:"c",started:true};const messages=[];messages.get=id=>messages.find(m=>m.id===id);
- globalThis.game={users,user:users[0],combats:new Map([["c",combat]]),messages,i18n:{localize:k=>k}};
+ globalThis.game={users:mockUsers(users),user:users[0],combats:new Map([["c",combat]]),messages,i18n:{localize:k=>k}};
  globalThis.ui={notifications:{warn(){},error(){}}};globalThis.fromUuid=async()=>actor;
  globalThis.ChatMessage={getSpeaker:()=>({}),async create(data){const message={...data,id:"m"+messages.length,async update(data){if(this.fail){this.fail=false;throw Error("card failure");}for(const [k,v]of Object.entries(data))set(this,k,v);}};messages.push(message);return message;}};
  const doc={uuid:"Scene.s.Token.t",name:actor.name,actor};const record={combat:"c",turn:"p:1",spent:3,onFoot:6};

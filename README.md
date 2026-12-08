@@ -1,6 +1,6 @@
 # Pneuma's Combat Tools
 
-Combat workflows for **Foundry VTT v12** and **Cyberpunk RED Core**. Current release: **1.0.2**. Requires **libWrapper** and an active GM for coordinated workflows.
+Combat workflows for **Foundry VTT v13** and **Cyberpunk RED Core**. This branch builds the **2.x** series. Foundry v12 receives **1.x** maintenance patches on `main`. Requires **libWrapper** and an active GM for coordinated workflows.
 
 ## Features
 
@@ -15,10 +15,10 @@ See the [complete inventory](IMPLEMENTED_FEATURES.md), [posting-ready feature li
 
 ## Install
 
-Use this manifest in Foundry's Install Module dialog:
+Use the v13 feed in Foundry's Install Module dialog after the prerelease is published:
 
 ```text
-https://github.com/GMPneuma/PneumaCombatTools/releases/latest/download/module.json
+https://raw.githubusercontent.com/GMPneuma/PneumaCombatTools/foundry-v13-feed/module.json
 ```
 
 Enable libWrapper and Combat Tools in a Cyberpunk RED Core world. Restart the Foundry server after an update if its loaded module metadata does not include the socket registration, then reconnect clients. Configure campaign rules before starting an encounter. Visual Tools is optional and separately distributed; Combat Tools no longer renders screen glitches or fire overlays.

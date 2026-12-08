@@ -1,4 +1,6 @@
-import {bindCardAction,canRenderCombatCard,resolutionSection} from "./card-structure.js";
+import {GMRequests} from "./gm-request.js";
+import {combatDialog} from "./combat-dialog.js";
+import {refreshChatMessage, bindCardAction,canRenderCombatCard,resolutionSection} from "./card-structure.js";
 import { allActors, escapeHTML as esc } from "./shared.js";
 import { registerEmpRefresh } from "./emp-refresh.js";
 import { updateTouchesPath } from "./update-path.js";
@@ -12,18 +14,15 @@ declare global {interface SettingConfig {"pneuma-combattools.empImmunity":string
 
 const report = (error:unknown) => ui.notifications!.error(error instanceof Error ? error.message : String(error));
 let nativeReady: Promise<void> = Promise.resolve();
-const pending = new Map<string,{resolve:()=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
+const requests = new GMRequests();
 interface Wire {empType:"select"|"reply"; id:string;combat:string;request:string;user:string;selected:string[];gm?:string;error?:string}
 async function submit(combat:Combat, request:string, selected:string[]) {
   requireCombatSocket();
   if (!empGM()) throw Error("This function does not work without an active GM logged in.");
   if (game.user!.isGM && empGM()?.id === game.user!.id) return empWork(() => applyEmpSelection(combat,request,selected,game.user!));
   const id=foundry.utils.randomID();
-  await new Promise<void>((resolve,reject) => {
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error("EMP was not confirmed by the GM. The selection remains available to retry."));},10000);
-    pending.set(id,{resolve,reject,timer});
-    game.socket!.emit(`module.${MODULE}`,{empType:"select",id,combat:combat.id!,request,user:game.user!.id!,selected} satisfies Wire);
-  });
+  return requests.request(id, () => game.socket!.emit(`module.${MODULE}`,{empType:"select",id,combat:combat.id!,request,user:game.user!.id!,selected} satisfies Wire),
+    10000, "EMP was not confirmed by the GM. The selection remains available to retry.");
 }
 export async function chooseEmp(combat:Combat,request:EmpRequest) {
   if (!combat.started || request.state !== "pending") return;
@@ -44,13 +43,13 @@ export async function chooseEmp(combat:Combat,request:EmpRequest) {
     const odds=request.mode==="system"?1/groupSizes.size/groupSizes.get(empGroup(item,all))!:empWeight(item,request.mode)/total;
     return `<label class="pneuma-emp-choice"><input type="checkbox" name="item" value="${esc(item.id)}" ${random ? "disabled" : ""}> <span>${esc(item.name)}${parent?` <small>in ${esc(parent.name)}</small>`:""}${item.system.isFoundational?" <small>(foundational)</small>":""}${random?` <small>first draw ${(odds*100).toFixed(1)}%</small>`:""}</span></label>`;
   }).join("");
-  const dialog=new Dialog({title:`${disableLabel(request.source)} — ${actor.name}`,content:`<form class="pneuma-emp-selection"><p>${random?"Randomly disable up to":"Choose"} ${count} item(s), ${request.seconds?"for "+request.seconds+" seconds":"until combat ends"}.</p><p>${request.policy.cascade?"Installed options also lose power with their host. Immunity excludes direct targets only.":"Only selected items will be disabled."}</p>${request.method==="shortlist"?"<p>Showing only "+eligible.length+" randomly offered component(s).</p>":""}${rows}</form>`,buttons:{apply:{label:random?"Draw and disable":"Disable selected",callback:html=>{
-    const root=(html as JQuery)[0]!;
+  const dialog=combatDialog({title:`${disableLabel(request.source)} — ${actor.name}`,content:`<div class="pneuma-emp-selection"><p>${random?"Randomly disable up to":"Choose"} ${count} item(s), ${request.seconds?"for "+request.seconds+" seconds":"until combat ends"}.</p><p>${request.policy.cascade?"Installed options also lose power with their host. Immunity excludes direct targets only.":"Only selected items will be disabled."}</p>${request.method==="shortlist"?"<p>Showing only "+eligible.length+" randomly offered component(s).</p>":""}${rows}</div>`,buttons:{apply:{label:random?"Draw and disable":"Disable selected",callback:html=>{
+    const root=html;
     const selected=Array.from(root.querySelectorAll<HTMLInputElement>('input[name="item"]:checked')).map(input=>input.value);
-    if(!random&&!request.selected&&selected.length!==count){ui.notifications!.warn(`Choose exactly ${count} items.`);void chooseEmp(combat,request);return;}
-    void submit(combat,request.id,selected).catch(report);
+    if(!random&&!request.selected&&selected.length!==count){ui.notifications!.warn(`Choose exactly ${count} items.`);return false;}
+    return submit(combat,request.id,selected);
   }},cancel:{label:"Cancel"}},default:"cancel"},{width:460});
-  dialog.render(true);
+  void dialog.render({force:true});
 }
 export async function createEmp(actor:Actor,options:Pick<EmpRequest,"count"|"chooser"|"mode"|"policy"> & Partial<Pick<EmpRequest,"source"|"sourceActor"|"seconds"|"origin">>, encounter?:Partial<EncounterRef>, sourceMessage?:ChatMessage) {
   const combat=encounter?resolveEncounter(encounter):actorEncounter(actor);
@@ -82,7 +81,7 @@ export function registerEmp() {
     if(frameMovementBlocked(doc.actor,changes,!!game.users?.get(userId)?.isGM)){ui.notifications!.warn("Cannot move: Internal Frame disabled.");return false;}
   });
   registerEmpRefresh(report);
-  game.settings!.register(MODULE,"empImmunity",{name:"EMP: immune items",hint:"GM-maintained list of exact item names or compendium source UUIDs, separated by semicolons. Excludes direct selection; installed options still lose power if their host is disabled.",scope:"world",config:false,type:String,default:""});
+  game.settings!.register<string, typeof MODULE, "empImmunity">(MODULE,"empImmunity",{name:"EMP: immune items",hint:"GM-maintained list of exact item names or compendium source UUIDs, separated by semicolons. Excludes direct selection; installed options still lose power if their host is disabled.",scope:"world",config:false,type:String,default:""});
   Hooks.once("setup",()=>{nativeReady=installEmpNativeGuards();void nativeReady.catch(report);});
   Hooks.once("ready",()=>{
     const module=game.modules!.get(MODULE) as unknown as {api?:Record<string,unknown>};
@@ -95,18 +94,17 @@ export function registerEmp() {
           if(!combat||!user||!Array.isArray(wire.selected))throw Error("Invalid EMP selection.");
           await applyEmpSelection(combat,wire.request,wire.selected,user);
         }).then(()=>game.socket!.emit(`module.${MODULE}`,{...wire,empType:"reply",gm:game.user!.id}),error=>game.socket!.emit(`module.${MODULE}`,{...wire,empType:"reply",gm:game.user!.id,error:String(error.message??error)}));
-      }else if(wire?.empType==="reply"&&wire.user===game.user?.id&&wire.gm===empGM()?.id){
-        const entry=pending.get(wire.id);if(!entry)return;clearTimeout(entry.timer);pending.delete(wire.id);
-        if(wire.error)entry.reject(Error(wire.error));else entry.resolve();
+      }else if(wire?.empType==="reply"){
+        requests.reply(wire, undefined);
       }
     });
     void nativeReady.then(async()=> {
       if(empGM()?.id===game.user?.id)await empWork(reconcileEmp);
-      for(const actor of allActors())if(actor.items.some(item=>!!foundry.utils.getProperty(item,"flags.pneuma-combattools.timedDisables")||foundry.utils.getProperty(item,`flags.${MODULE}.empCombats`)))actor.prepareData();
+      for(const actor of allActors())if(actor.items.some(item=>!!foundry.utils.getProperty(item,"flags.pneuma-combattools.timedDisables")||!!foundry.utils.getProperty(item,`flags.${MODULE}.empCombats`)))actor.prepareData();
     }).catch(report);
   });
-  Hooks.on("renderChatMessage",async(message:ChatMessage,html:JQuery)=>{
-    const outer=html[0];if(!outer||!canRenderCombatCard(message))return;
+  Hooks.on("renderChatMessageHTML",async(message:ChatMessage,html: HTMLElement)=>{
+    const outer=html;if(!outer||!canRenderCombatCard(message))return;
     outer.querySelectorAll('.pneuma-attached-emp').forEach(node=>node.remove());
     const single=foundry.utils.getProperty(message,`flags.${MODULE}.emp`) as {combat:string;request:string}|undefined;
     const attached=foundry.utils.getProperty(message,`flags.${MODULE}.attachedEmp`) as Record<string,{combat:string;request:string}>|undefined;
@@ -153,7 +151,7 @@ export function registerEmp() {
       if (current?.message) messages.add(current.message);
     }
     if (deleted) cardStates.delete(combat.id!); else cardStates.set(combat.id!, next);
-    for (const id of messages) { const message = game.messages?.get(id); if (message) void ui.chat?.updateMessage(message as ChatMessage, false); }
+    for (const id of messages) { const message = game.messages?.get(id); if (message) void refreshChatMessage(message as ChatMessage); }
   };
   Hooks.on("updateCombat",(combat:Combat,changes:Record<string,unknown>)=>{
     if (["round", "turn", "flags."+MODULE+".empRequests"].some(path => updateTouchesPath(changes,path))) refreshCards(combat);

@@ -2,11 +2,11 @@
 
 Current implementation: Combat Tools 0.8.1; source-reviewed 2026-09-23.
 
-QuickHack integrates target-aware native netrunning rolls and encounter connections. Enable it in Module Settings; an active standalone Pneuma Quickhack module suppresses this integration to avoid duplicate handling. Its enable switch blocks new/pending actions without undoing existing effects or connections.
+QuickHack integrates target-aware native netrunning rolls and encounter connections. Enable it in Module Settings. Its enable switch blocks new/pending actions without undoing existing effects or connections.
 
 ## Setup and workflow
 
-Choose availability: RAW catalog, Must Buy QuickHack, or loaded in an equipped cyberdeck. Native installed-program lists govern loading; REZ is not loading. Missing module programs/launcher can be created without rewriting existing inventory. No broad conversion or repair migration is performed.
+Choose availability: RAW catalog, Must Buy QuickHack, or loaded in an equipped cyberdeck. Native installed-program lists govern loading; REZ is not loading. Missing module programs/launcher can be created without rewriting existing inventory.
 
 Start and activate the intended scene encounter, add both tokens, and select the netrunner. Combat Tracker viewing does not choose the encounter. Pending actions keep their originating encounter and reject resets; see [encounter selection](encounters.md). Jack-In/QuickHack checks use 25 grid squares and wall sight to sampled target points. Losing sight blocks actions but does not disconnect; restoring sight permits them again. Interface resolves Jack-In/QuickHack; Netrunners detect automatically, other targets oppose detection with WILL. Detection ties favor detection; QuickHack must beat its DV.
 

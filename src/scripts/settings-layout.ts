@@ -1,17 +1,18 @@
+import {onCombatSettingsRender} from "./combat-form.js";
 const MODULE = "pneuma-combattools";
-export const COMBAT_BAR_SETTING_KEYS = ["combatBar", "combatBarDock", "combatBarFullWidth","combatBarResizeMacros", "combatBarSize", "combatBarOrientation", "combatBarNameOnly", "combatBarDefaultMovement"] as const;
+export const COMBAT_BAR_SETTING_KEYS = ["combatBarDock", "combatBarFullWidth","combatBarResizeMacros", "combatBarSize", "combatBarOrientation", "combatBarNameOnly", "combatBarDefaultMovement"] as const;
 /** Order existing native rows; settings remain registered under their original keys/scopes. */
 const groups = [
-  { id: "combat", title: "Attack & Damage Cards", keys: ["routeSheetAttacks", "hideAttackWeapon", "chatResultDelay", "closeArmorMenu", "ablateBlockedHits", "reportWeaponReloads"] },
-  { id: "evasion", title: "Evasion & Area Attacks", keys: ["evasionEligibility", "configureEvasion", "skipIneligibleEvasion", "npcAutoEvasion", "areaSettingsMenu"] },
-  { id: "movement", title: "Movement & Initiative", keys: ["movementTracking", "pneumaHomebrew"] },
-  { id: "turn-marker", title: "Turn Indicator", keys: ["turnMarkerEnabled", "turnMarkerSettings", "turnMarkerForceDefault", "turnMarkerStyle", "turnMarkerColor", "turnMarkerThickness", "turnMarkerDistance", "turnMarkerOpacity", "turnMarkerSpeed", "turnMarkerDisplay", "nextTurnMarker", "turnPopups", "notificationSounds"] },
-  { id: "injuries", title: "Injuries & Effects", keys: ["enableStabilization", "criticalInjuries", "injuryTurnEndReminder", "empBehaviorMenu", "customStatusesMenu", "statusCleanup"] },
+  { id: "combat", title: "Attack & Damage Cards", keys: ["routeSheetAttacks", "hideAttackWeapon", "chatResultDelay", "reportWeaponReloads"] },
+  { id: "evasion", title: "Combat Rules", keys: ["evasionEligibility", "configureEvasion", "skipIneligibleEvasion", "npcAutoEvasion", "areaSettingsMenu", "closeArmorMenu", "smartAmmoHomebrew", "ablateBlockedHits", "empBehaviorMenu"] },
+  { id: "movement", title: "Movement & Initiative", keys: ["movementTracking", "pneumaHomebrew", "rerollRoundInitiative"] },
+  { id: "turn-marker", title: "Turn Indicator", keys: ["turnMarkerEnabled", "turnMarkerSettings", "turnIndicatorOptions"] },
+  { id: "injuries", title: "Injuries & Effects", keys: ["enableStabilization", "criticalInjuries", "injuryTurnEndReminder", "customStatusesMenu"] },
   { id: "quickhack", title: "QuickHack", keys: ["quickhackEnabled", "quickhackMode", "quickhackMessages", "customQuickhackMenu"] },
-  { id: "combat-bar", title: "Combat Bar", keys: [...COMBAT_BAR_SETTING_KEYS,"combatBarSettings"] },
-  { id: "token-hud", title: "Token HUD & Targeting", keys: ["tokenHUDSettings", "hoverDV", "hoverAutofire", "hoverDVEncounterOnly", "ekgVisibilitySettings"] },
-  { id: "diagnostics", title: "Diagnostics", keys: ["performanceRecorder"] },
+  { id: "combat-bar", title: "Combat Bar", keys: ["combatBar", ...COMBAT_BAR_SETTING_KEYS,"combatBarSettings"] },
+  { id: "token-hud", title: "Token HUD & Targeting", keys: ["tokenHUDSettings", "hoverDV", "hoverDVEncounterOnly", "ekgVisibilitySettings", "hoverEKGSize"] },
   { id: "status-hud", title: "Biomonitor", keys: ["eyeHUD", "biomonitorSettings", "eyeHUDDock", "crewHUDIntegration", "biomonitorShowHP", "forcePlayerHUDAnimations", "eyeHUDAnimateMessages", "biomonitorFlashSeconds"] },
+  { id: "diagnostics", title: "Diagnostics", keys: ["performanceRecorder", "statusCleanup"] },
 ] as const;
 
 /** Keep native saved fields and submission behavior; present their paired values as one choice. */
@@ -33,8 +34,7 @@ export function combatBarPositionControls(root: HTMLElement): void {
   for (const row of dockOnlyRows) if (row) {row.hidden = false; options.append(row);}
   const updateFullWidth = () => {
     const visible = dock.value === "bottom-docked";
-    options.style.visibility = visible ? "visible" : "hidden";
-    options.inert = !visible;
+    options.hidden = !visible;
   };
   updateFullWidth();
   if (!dockRow.querySelector(".pneuma-bar-positions")) dock.addEventListener("change", updateFullWidth);
@@ -56,11 +56,13 @@ export function combatBarPositionControls(root: HTMLElement): void {
     ["bottom-docked", "horizontal", "Bottom-Docked"],
     ["top-center", "horizontal", "Top center"],
   ] as const) {
+    if (position === "bottom-docked" && document.documentElement.hasAttribute("data-pvt-dock-available")) continue;
     const label = document.createElement("label");
     const radio = document.createElement("input");
     radio.type = "radio";
     // Unnamed presentation controls never enter Foundry's settings submission.
-    radio.checked = dock.value === position && (position === "bottom-docked" || position === "top-center" || orientation.value === direction);
+    const displayedDock = dock.value === "bottom-docked" && document.documentElement.hasAttribute("data-pvt-dock-available") ? "bottom-left" : dock.value;
+    radio.checked = displayedDock === position && (position === "bottom-docked" || position === "top-center" || orientation.value === direction);
     radio.tabIndex = radio.checked ? 0 : -1;
     radio.addEventListener("change", () => {
       for (const sibling of radios) { sibling.checked = sibling === radio; sibling.tabIndex = sibling === radio ? 0 : -1; }
@@ -85,12 +87,43 @@ export function combatBarPositionControls(root: HTMLElement): void {
 }
 
 
+function markHomebrewSetting(row: HTMLElement, key: string): void {
+  const mug = key === "ablateBlockedHits" || key === "rerollRoundInitiative";
+  if (!mug && !["closeArmorMenu", "maNoAblation", "pneumaHomebrew", "smartAmmoHomebrew"].includes(key)) return;
+  const label = row.querySelector(":scope > label");
+  if (!label || label.querySelector(".pneuma-homebrew-badge, .pneuma-homebrew-rule-icon")) return;
+  if (mug) {
+    const icon = document.createElement("i");
+    icon.className = "fas fa-beer-mug-empty pneuma-homebrew-rule-icon";
+    icon.title = "Homebrew rule";
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", icon.title);
+    label.append(" ", icon);
+  } else {
+    const image = document.createElement("img");
+    image.className = "pneuma-homebrew-badge";
+    image.src = foundry.utils.getRoute("modules/pneuma-combattools/styles/pneuma-homebrew.png");
+    image.alt = "Pneuma's Homebrew";
+    image.tabIndex = 0;
+    image.dataset.tooltipClass = "pneuma-homebrew-tooltip";
+    image.dataset.tooltipHtml = `<div class="pneuma-homebrew-preview"><img src="${image.src}" alt=""><strong>Pneuma's Homebrew</strong></div>`;
+    image.addEventListener("focus", () => game.tooltip?.activate(image));
+    image.addEventListener("blur", () => game.tooltip?.deactivate());
+    image.addEventListener("keydown", event => { if (event.key === "Escape") game.tooltip?.deactivate(); });
+    image.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
+    label.append(image);
+  }
+}
+
 export function groupModuleSettings(root: HTMLElement): void {
   const rows = new Map<HTMLElement, string>();
   root.querySelectorAll<HTMLElement>(`[name^="${MODULE}."], button[data-key^="${MODULE}."]`).forEach(control => {
     const row = control.closest<HTMLElement>(".form-group");
     const key = (control.getAttribute("name") ?? control.dataset.key ?? "").slice(MODULE.length + 1);
-    if (row && !rows.has(row)) rows.set(row, key);
+    if (row && !rows.has(row)) {
+      rows.set(row, key);
+      markHomebrewSetting(row, key);
+    }
   });
   if (!rows.size) return;
   let wrapper = root.querySelector<HTMLElement>(".pneuma-combat-settings");
@@ -109,7 +142,7 @@ export function groupModuleSettings(root: HTMLElement): void {
     const legend = document.createElement("legend");
     legend.textContent = title;
     group.append(legend, ...entries);
-    wrapper!.append(group);
+    wrapper!.insertBefore(group, wrapper!.querySelector('[data-combat-settings-group="diagnostics"]'));
   };
   for (const group of groups) {
     const ordered: HTMLElement[] = [];
@@ -122,7 +155,6 @@ export function groupModuleSettings(root: HTMLElement): void {
   // Future settings stay accessible instead of disappearing when their group is not yet assigned.
   appendGroup("other", "Other Settings", [...rows.keys()]);
   combatBarPositionControls(root);
-  hoverDVControls(root);
   for (const [id, key] of [["turn-marker", "turnMarkerEnabled"], ["quickhack", "quickhackEnabled"], ["combat-bar", "combatBar"]]) {
     const group = root.querySelector<HTMLElement>(`[data-combat-settings-group="${id}"]`);
     if (group) masterSettingControls(group, key!);
@@ -141,26 +173,10 @@ export function groupModuleSettings(root: HTMLElement): void {
     });
     observer.observe(section, { subtree: true, childList: true, attributeFilter: ["class", "hidden", "style"] });
   }
-  // Foundry v12 search reads the category from each row's immediate parent.
-  for (const row of Array.from(wrapper.querySelectorAll<HTMLElement>(".form-group"))) row.parentElement!.dataset.category = MODULE;
 }
 
 export function registerSettingsLayout(): void {
-  Hooks.on("renderSettingsConfig", (_app: SettingsConfig, html: JQuery) => {
-    if (html[0]) groupModuleSettings(html[0]);
-  });
-}
-
-/** One presentation select preserves both existing client settings and native save behavior. */
-export function hoverDVControls(root:HTMLElement):void{
- const enabled=root.querySelector<HTMLInputElement>('[name="pneuma-combattools.hoverDV"]'),autofire=root.querySelector<HTMLInputElement>('[name="pneuma-combattools.hoverAutofire"]');
- if(!enabled||!autofire||root.querySelector('[data-hover-dv-mode]'))return;
- const row=enabled.closest<HTMLElement>('.form-group')!;enabled.hidden=true;autofire.closest<HTMLElement>('.form-group')!.hidden=true;
- const label=row.querySelector('label');if(label)label.textContent="Hover Weapon DVs";
- const select=document.createElement('select');select.dataset.hoverDvMode="";select.setAttribute('aria-label','Hover Weapon DVs');
- for(const [value,text] of [['off','Off'],['single','Single Shot'],['autofire','Single Shot + Autofire']])select.add(new Option(text,value));
- select.value=enabled.checked?(autofire.checked?'autofire':'single'):'off';
- select.addEventListener('change',()=>{enabled.checked=select.value!=='off';autofire.checked=select.value==='autofire';enabled.dispatchEvent(new Event('change',{bubbles:true}));autofire.dispatchEvent(new Event('change',{bubbles:true}));});enabled.after(select);
+  onCombatSettingsRender(groupModuleSettings);
 }
 
 /** Inert rows preserve native submission values while preventing edits and menu activation. */
@@ -170,6 +186,10 @@ export function masterSettingControls(root: HTMLElement, key: string): void {
   const masterRow = master.closest<HTMLElement>(".form-group");
   const sync = () => root.querySelectorAll<HTMLElement>(".form-group").forEach(row => {
     if (row === masterRow) return;
+    if (key === "combatBar" || key === "turnMarkerEnabled") {
+      const configure = row.querySelector<HTMLButtonElement>('button[data-key]');
+      if (configure) configure.disabled = !master.checked;
+    }
     row.inert = !master.checked;
     row.classList.toggle("pneuma-setting-disabled", !master.checked);
     row.setAttribute("aria-disabled", String(!master.checked));

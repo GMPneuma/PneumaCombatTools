@@ -11,9 +11,9 @@ const weapon = (id, system = {}, extra = {}) => ({id, name:id, type:"weapon", sy
 test("separates weapons and hand-to-hand, excludes quickhacks and carried weapons", () => {
   const rows=attackEntries([weapon("Pistol"),weapon("Blade",{weaponType:"lightMelee",isRanged:false}),
     weapon("Carried",{equipped:"carried"}),weapon("Unarmed",{weaponType:"unarmed",equipped:"equipped"}),
-    weapon("Karate",{weaponType:"martialArts",equipped:"equipped"}),weapon("Unequipped Karate",{weaponType:"martialArts",equipped:"owned"}),weapon("Unequipped Unarmed",{weaponType:"unarmed",equipped:"carried"}),weapon("Renamed hack",{weaponType:"unarmed"},{flags:{"pneuma-quickhack":{action:"quickhack"}}}),
+    weapon("Karate",{weaponType:"martialArts",equipped:"equipped"}),weapon("Unequipped Karate",{weaponType:"martialArts",equipped:"owned"}),weapon("Unequipped Unarmed",{weaponType:"unarmed",equipped:"carried"}),weapon("Renamed hack",{weaponType:"unarmed"},{flags:{"pneuma-combattools":{action:"quickhack"}}}),
     weapon("Quickhack"),weapon("Grenade",{weaponType:"thrownWeapon"}),weapon("Gear",{}, {type:"gear"})]);
-  assert.deepEqual(rows.filter(r=>!r.brawling).map(r=>r.name),["Blade","Pistol"]);
+  assert.deepEqual(rows.filter(r=>!r.brawling).map(r=>r.name),["Blade","Pistol","Quickhack"]);
   assert.deepEqual(rows.filter(r=>r.brawling).map(r=>r.name),["Karate","Unarmed"]);
 });
 test("autofire matches CPR capability checks",()=>{
@@ -110,7 +110,7 @@ test("rejects stale items and lost ownership, blocks duplicate pending calls and
 
 test("Quickhack visibility requires acting actor's Netrunner role without a launcher ownership rule", () => {
  const role={id:"role",name:" Netrunner ",type:"role",system:{}};
- const launcher=weapon("Renamed launcher",{}, {flags:{"pneuma-quickhack":{action:"quickhack"}}});
+ const launcher=weapon("Renamed launcher",{}, {flags:{"pneuma-combattools":{action:"quickhack"}}});
  assert.equal(canShowQuickhack([role,launcher]),true);
  assert.equal(canShowQuickhack([launcher]),false);
  assert.equal(canShowQuickhack([role]),true);
@@ -168,7 +168,7 @@ test("attack and hover share installed cyberweapon and attachment eligibility", 
  const blade=weapon("Cyber blade",{equipped:"owned",isInstalled:true,isWeapon:true,isRanged:false,weaponType:"lightMelee"},{type:"cyberware"});
  const items=[parent,launcher,scope,cyber,spare,utility,blade];
  assert.deepEqual(attackEntries(items).map(r=>r.name),["Cyber","Cyber blade","Launcher"]);
- assert.deepEqual(equippedRanges(items,false).map(r=>r.name).sort(),["Cyber","Launcher"]);
+ assert.deepEqual(equippedRanges(items).map(r=>r.name).sort(),["Cyber","Launcher"]);
  parent.system.equipped="carried";
  assert.deepEqual(attackEntries(items).map(r=>r.name),["Cyber","Cyber blade"]);
 });

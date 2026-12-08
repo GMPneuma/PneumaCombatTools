@@ -1,4 +1,4 @@
-/** Identities verified against CPR v0.92.4 (Foundry v12). */
+/** Identities verified against the v13 CPR Core and DLC pack sources. */
 const identities: Record<string, {id: string; key?: string; type: string}> = {
   "Molotov Cocktail": {id:"1004Olp4DHhMOc1z",type:"weapon"},
   "Evasion": {id:"CzaAkwAjPDplz4nn",key:"skill.evasion",type:"skill"},
@@ -14,10 +14,8 @@ const identities: Record<string, {id: string; key?: string; type: string}> = {
 interface NamedItem {name?: string | null; type: string; _stats?: unknown; flags?: unknown}
 const normalize = (name: string) => name.trim().toLowerCase();
 function sourceMatches(item: NamedItem, id: string): boolean {
-  return ["_stats.compendiumSource", "flags.core.sourceId"].some(path => {
-    const source = path.split(".").reduce<unknown>((value, key) => value && typeof value === "object" ? (value as Record<string,unknown>)[key] : undefined, item);
-    return typeof source === "string" && source.startsWith("Compendium.") && source.endsWith("." + id);
-  });
+  const source = (item._stats as {compendiumSource?: unknown} | null)?.compendiumSource;
+  return typeof source === "string" && source.startsWith("Compendium.") && source.endsWith("." + id);
 }
 export function nativeItemMatches(item: NamedItem, name: string): boolean {
   const identity = identities[name];

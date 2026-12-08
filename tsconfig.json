@@ -8,7 +8,7 @@
       "DOM"
     ],
     "types": [
-      "fvtt-types"
+      "fvtt-v13-types"
     ],
     "rootDir": "src",
     "outDir": "dist",

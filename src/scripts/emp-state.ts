@@ -1,3 +1,5 @@
+import {createSerialQueue} from "./serial-queue.js";
+import {cprModuleURL} from "./cpr-module-url.js";
 import {masterStatuses} from "./status-catalog.js";
 import { allActors, primaryGM as empGM } from "./shared.js";
 import {resolveEncounter,type EncounterRef} from "./encounter.js";
@@ -14,9 +16,8 @@ const path = `flags.${MODULE}`;
 export { primaryGM as empGM } from "./shared.js";
 export const empRequests = (combat: Combat) => foundry.utils.getProperty(combat, `${path}.empRequests`) as Record<string,EmpRequest> | undefined ?? {};
 export const empRecords = (combat: Combat) => foundry.utils.getProperty(combat, `${path}.empRecords`) as Record<string,EmpRecord> | undefined ?? {};
-let queue: Promise<unknown> = Promise.resolve();
-export function empWork<T>(operation: () => Promise<T>): Promise<T> {const next = queue.catch(() => {}).then(operation); queue = next; return next;}
-export const empRandomSelection=(request:EmpRequest)=>request.chooser==="random"||!!request.method&&!["manual","shortlist"].includes(request.method);
+export const empWork = createSerialQueue();
+export const empRandomSelection=(request:EmpRequest)=>request.method==="random";
 export function empSelectionPool<T extends EmpItem>(request:EmpRequest,all:T[]):T[] {
   const eligible=eligibleEmpItems(all,request.policy,request.source);
   return request.method==="shortlist"?eligible.filter(item=>request.offered?.includes(item.id!)):eligible;
@@ -114,7 +115,7 @@ export async function cleanupEndedEmp(actor:Actor) {
 export async function installEmpNativeGuards() {
   const effect = CONFIG.ActiveEffect.documentClass.prototype as ActiveEffect & {determineSuppression():void;system:{isSuppressed:boolean}};
   registerNativeWrapper(effect,"determineSuppression",function(wrapped,...args) {const result=wrapped(...args);if (this.parent instanceof Item && empDisabled(this.parent)) this.system.isSuppressed = true;return result;},"WRAPPER");
-  const modulePath = "/systems/cyberpunk-red-core/modules/item/cpr-item.js";
+  const modulePath = cprModuleURL("modules/item/cpr-item.js");
   const native = (await import(modulePath)).default.prototype as Item & {createRoll(...args:unknown[]):unknown;confirmRoll(...args:unknown[]):unknown};
   for (const method of ["createRoll","confirmRoll"] as const) {
     registerNativeWrapper(native,method,function(wrapped,...args) {
@@ -134,14 +135,10 @@ export async function syncDisableMarker(item:Item) {
 /** Apply functional limb consequences without importing a physical injury or stacking repeated hits. */
 export async function syncDisabledLimbs(actor:Actor) {
   await syncEmpStatus(actor);
-  // Older releases created a second, non-mechanical limb effect. Item causes already own its state.
-  const redundant=actor.effects.filter(effect=>(effect.statuses?.has("pneuma-emp-limb")||!!foundry.utils.getProperty(effect,path+".frameRequest"))&&
-    !!foundry.utils.getProperty(effect,path+".empItem")&&!effect.changes.length);
-  if(redundant.length)await actor.deleteEmbeddedDocuments("ActiveEffect",redundant.map(effect=>effect.id!));
   await syncDisabledFrames(actor);
   const legs=Array.from(actor.items).filter(item=>String(item.type)==="cyberware"&&foundry.utils.getProperty(item,"system.type")==="cyberLeg"&&foundry.utils.getProperty(item,"system.isFoundational")&&(foundry.utils.getProperty(item,"system.isInstalledInActor")??foundry.utils.getProperty(item,"system.isInstalled"))&&empDisabled(item));
   const severity=Math.max(0,...legs.map(item=>empReferences(item).some(id=>game.combats?.get(id)?.started)||activeDisables(item).some(e=>e.source!=="cyberware-malfunction")?6:4));
-  const old=actor.effects.find(e=>foundry.utils.getProperty(e,path+".disabledLegPenalty"));
+  const old=actor.effects.find(e=>!!foundry.utils.getProperty(e,path+".disabledLegPenalty"));
   const injuryPenalty=activeLegInjuryPenalty(actor);
   const amount=Math.max(0,severity-injuryPenalty);
   if(!amount){if(old)await actor.deleteEmbeddedDocuments("ActiveEffect",[old.id!]);return;}
@@ -181,7 +178,7 @@ export function disabledFrameConsequences(actor:Actor):{noMove:boolean;penalty:n
 }
 async function syncDisabledFrames(actor:Actor) {
   const {noMove,penalty,moveReduction}=disabledFrameConsequences(actor);
-  const old=actor.effects.find(e=>foundry.utils.getProperty(e,path+".frameConsequences"));
+  const old=actor.effects.find(e=>!!foundry.utils.getProperty(e,path+".frameConsequences"));
   const changes=[...(noMove?[{key:"system.stats.move.value",mode:5,value:"0",priority:100}]:moveReduction?[{key:"system.stats.move.value",mode:2,value:String(-moveReduction),priority:20},{key:"system.stats.move.value",mode:4,value:"0",priority:99}]:[]),...(penalty?[{key:"bonuses.allActions",mode:2,value:String(-penalty),priority:20}]:[])];
   if(!changes.length){if(old)await actor.deleteEmbeddedDocuments("ActiveEffect",[old.id!]);return;}
   const data={disabled:false,name:"Disabled Internal Frame",img:"icons/svg/lightning.svg",changes,flags:{[MODULE]:{frameConsequences:true}}};

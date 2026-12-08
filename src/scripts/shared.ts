@@ -4,7 +4,7 @@ export const escapeHTML = (value: unknown): string => String(value ?? "").replac
 
 /** Consistent single-writer election; do not use for owner-fallback authority. */
 export function primaryGM(): User | undefined {
-  return game.users?.filter(user => user.active && user.isGM).sort((a,b) => a.id!.localeCompare(b.id!))[0];
+  return game.users?.activeGM ?? undefined;
 }
 
 /** Include synthetic actors while visiting linked actors only once. */

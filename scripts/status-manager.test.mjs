@@ -1,3 +1,4 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
@@ -5,7 +6,7 @@ import Handlebars from 'handlebars';
 globalThis.FormApplication=class {};
 const get=(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o);
 const set=(o,p,v)=>{const keys=p.split('.');let at=o;for(const key of keys.slice(0,-1))at=at[key]??={};at[keys.at(-1)]=v;};
-globalThis.foundry={utils:{getProperty:get}};
+globalThis.foundry=mockFoundry({utils:{getProperty:get}});
 let serial=0,settings,documents,items;
 class Effect {
  constructor(data,parent){Object.assign(this,structuredClone(data));this.id=data._id??'e'+(++serial);this.parent=parent;this.statuses=new Set(data.statuses??[]);this.uuid=parent.uuid+'.ActiveEffect.'+this.id;documents.set(this.uuid,this);}
@@ -59,12 +60,12 @@ test('native drug variants are view-only and legacy replacement templates cannot
  const template=Handlebars.compile(await readFile('src/templates/status-effect-view.hbs','utf8'));
  let dialog;
  globalThis.renderTemplate=async(_path,data)=>template(data);
- globalThis.Dialog=class{constructor(data){dialog=data;}render(){}};
+ foundry.applications.api.DialogV2=class{constructor(data){dialog=data;}addEventListener(){}async render(){}};
  await viewStatusEffect(status,1);
  assert.doesNotMatch(dialog.content,/<(?:details|pre)\b/);
  assert.doesNotMatch(dialog.content,/Duration:/);
  assert.match(dialog.content,/Synthcoke Addicted Primary/);assert.match(dialog.content,/>3</);
- assert.deepEqual(Object.keys(dialog.buttons),['close']);assert.doesNotMatch(dialog.content,/<(?:input|select|textarea|form)\b/);
+ assert.deepEqual(dialog.buttons.map(button=>button.action),['close']);assert.doesNotMatch(dialog.content,/<(?:input|select|textarea|form)\b/);
  assert.equal(JSON.stringify(native.toObject()),before);assert.equal(JSON.stringify(settings),saved);assert.equal(items.length,0);
  const row=(await statusManagerRows()).find(row=>row.id===status.id);assert.equal(row.readOnly,true);assert.equal(row.customized,false);
 });

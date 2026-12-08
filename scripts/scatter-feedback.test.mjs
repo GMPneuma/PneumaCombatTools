@@ -19,14 +19,12 @@ test("margin scatter uses the requested ring, excludes off-scene squares and fal
 test("true random draws only from highlighted on-scene cells other than aim",()=>{
   const area={shape:"square",origin:{x:5,y:5},direction:0,length:30,width:30};
   globalThis.game={user:{id:"gm"}};
-  globalThis.PIXI={Polygon:class {constructor(points){this.points=points;}}};
+  globalThis.PIXI={Polygon:class {constructor(points){this.points=points;} getBounds(){return {fit(){},pad(){}}} contains(x,y){return y===5;}}};
   const backend={create:(_origin,opts)=>opts.boundaryShapes[0]};
   globalThis.CONST={GRID_TYPES:{GRIDLESS:0}};
-  globalThis.CONFIG={Canvas:{polygonBackends:{move:backend,sight:backend}},MeasuredTemplate:{objectClass:class {
-    _getGridHighlightPositions(){return [{x:0,y:0},{x:10,y:0},{x:-10,y:0}];}
-  }}};
+  globalThis.CONFIG={Canvas:{polygonBackends:{move:backend,sight:backend}}};
   globalThis.canvas={scene:{grid:{size:10,distance:2}},dimensions:{sceneRect:{contains:(x,y)=>x>=0&&y>=0}},grid:{
-    type:1,getOffset:({x,y})=>({i:Math.floor(y/10),j:Math.floor(x/10)}),getCenterPoint:p=>p,
+    type:1,getOffsetRange:()=>[0,-1,1,2],getTopLeftPoint:({i,j})=>({x:j*10,y:i*10}),getOffset:({x,y})=>({i:Math.floor(y/10),j:Math.floor(x/10)}),getCenterPoint:p=>p.x===undefined?{x:p.j*10+5,y:p.i*10+5}:p,
     getVertices:({x,y})=>[{x,y},{x:x+10,y},{x:x+10,y:y+10},{x,y:y+10}]
   }};
   assert.deepEqual(scatterImpact(area,"random",9),{x:15,y:5});

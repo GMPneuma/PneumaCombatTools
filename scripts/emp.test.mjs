@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from "./lib-wrapper-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -9,7 +11,7 @@ const collection=rows=>Object.assign(rows,{get:id=>rows.find(r=>r.id===id)});
 function update(data){for(const [path,value] of Object.entries(data)){const parts=path.split('.');let node=this;for(const part of parts.slice(0,-1))node=node[part]??={};const last=parts.at(-1);if(last.startsWith('-='))delete node[last.slice(2)];else node[last]=last==="statuses"?new Set(value):structuredClone(value);}return Promise.resolve(this);}
 function fixture(){
  const gm={id:'gm',isGM:true,active:true},player={id:'p',isGM:false,active:true};
- globalThis.foundry={utils:{getProperty:get}};
+ globalThis.foundry=mockFoundry({utils:{getProperty:get}});
  const item=(id,sys={})=>({id,name:id,type:'cyberware',flags:{},system:{isInstalled:true,isInstalledInActor:true,isElectronic:true,...sys},effects:[{id:'e',disabled:false},{id:'prior',disabled:true}],update});
  const arm=item('arm',{isFoundational:true,type:'cyberArm',installedItems:{list:['weapon','cosmetic']}});
  const weapon=item('weapon',{installedIn:['arm']}),cosmetic=item('cosmetic',{installedIn:['arm']}),eye=item('eye',{isFoundational:true});
@@ -19,7 +21,7 @@ function fixture(){
  const policy={foundational:true,cascade:true,electronics:true,immune:[]};
  const request={id:'r',actor:actor.uuid,count:1,chooser:'player',mode:'equal',policy,state:'pending'};
  const combat={id:'c',started:true,flags:{[module]:{empRequests:{r:request}}},update};
- globalThis.game={user:gm,users:collection([gm,player]),combats:collection([combat]),actors:[actor],scenes:[]};
+ globalThis.game={user:gm,users:mockUsers(collection([gm,player])),combats:collection([combat]),actors:[actor],scenes:[]};
  globalThis.fromUuid=async uuid=>uuid===actor.uuid?actor:null;
  return {actor,arm,weapon,cosmetic,eye,combat,request,policy,gm,player};
 }
@@ -173,7 +175,7 @@ test('configured random modes exclude Fashionware and preserve source count, cho
  const {applyEmpBehavior,normalizeEmpBehavior}=await import('../dist/scripts/emp-behavior.js');
  const f=fixture();f.cosmetic.system.type='fashionware';
  for(const method of ['equal','foundation-more','foundation-less','no-foundation']){
-  const options=applyEmpBehavior({...f.request,count:3,chooser:'gm'},normalizeEmpBehavior({gm:{method,skipAffected:false}}));
+  const options=applyEmpBehavior({...f.request,count:3,chooser:'gm'},normalizeEmpBehavior({gm:{method:"random",skipAffected:false},includeFashionware:false,includeFoundational:method!=="no-foundation",foundationWeight:method}));
   assert.equal(options.count,3);assert.equal(options.chooser,'gm');
   const pool=eligibleEmpItems(f.actor.items,options.policy);
   assert(!pool.includes(f.cosmetic));
@@ -202,7 +204,7 @@ test('shortlist application only accepts saved offers and never broadens a chang
  assert.deepEqual(g.combat.flags[module].empRequests.r.selected,['weapon']);
 });
 test('player random method retains player ownership and retries the saved draw after interruption',async()=>{
- const f=fixture();Object.assign(f.request,{method:'equal',count:1,policy:{...f.policy,cascade:true}});
+ const f=fixture();Object.assign(f.request,{method:'random',count:1,policy:{...f.policy,cascade:true}});
  await assert.rejects(applyEmpSelection(f.combat,'r',[],{id:'stranger'}),/cannot resolve/);
  const random=Math.random;Math.random=()=>0;
  let fail=true;f.weapon.update=async function(data){if(fail){fail=false;throw Error('interrupted random');}return update.call(this,data)};
@@ -234,9 +236,9 @@ test('BioWare homebrew excludes only named cyberware or native identities when e
  assert.equal(normalizeEmpBehavior({}).includeBioware,true);
  assert.equal(eligibleEmpItems(items,applyEmpBehavior(f.request,normalizeEmpBehavior({})).policy).length,6);
  for(const chooser of ['gm','player','random'])for(const method of ['manual','equal','foundation-more','foundation-less','no-foundation','shortlist']){
-  const settings=normalizeEmpBehavior({excludeBioware:true,[chooser]:{method}});
+  const settings=normalizeEmpBehavior({includeBioware:false,[chooser]:{method}});
   const options=applyEmpBehavior({...f.request,chooser},settings);
-  assert.deepEqual(eligibleEmpItems(items,options.policy).map(i=>i.id),['other','gear']);
+  assert.deepEqual(eligibleEmpItems(items,options.policy).map(i=>i.id),['legacy','other','gear']);
   settings.includeBioware=true;
   assert.equal(options.policy.excludeBioware,true,'Request policy is a snapshot');
  }
@@ -249,7 +251,7 @@ test('hardening covers self, child and sibling; protected draws consume picks wi
  assert(!empHardened(f.eye,f.actor.items));
  assert.deepEqual(eligibleEmpItems(f.actor.items,{...f.policy,hardened:'exclude'}).map(i=>i.id),['eye']);
  assert(eligibleEmpItems(f.actor.items,{...f.policy,hardened:'exclude'},'cyberware-malfunction').includes(f.arm));
- Object.assign(f.request,{method:'equal',policy:{...f.policy,hardened:'consume'}});
+ Object.assign(f.request,{method:'random',policy:{...f.policy,hardened:'consume'}});
  const prior=Math.random;Math.random=()=>0;
  try{await applyEmpSelection(f.combat,'r',[],f.player);}finally{Math.random=prior;}
  assert.deepEqual(f.request.selected,['arm']);assert.deepEqual(f.request.affectedNames,[]);
@@ -296,10 +298,7 @@ test('shared eligibility applies to manual, random and shortlist with independen
   assert.equal(pool.includes(f.cosmetic),includeFashionware);assert.equal(pool.includes(f.weapon),includeBioware);assert.equal(pool.includes(f.arm),includeFoundational);
   assert.deepEqual(normalizeEmpBehavior(settings),settings,'Saved settings normalize without changing eligibility');
  }
- const old=normalizeEmpBehavior({gm:{method:'foundation-more'},player:{method:'shortlist',shortlistMethod:'no-foundation'},excludeBioware:true});
- assert.equal(old.gm.method,'random');assert.equal(old.player.method,'shortlist');assert.equal(old.foundationWeight,'foundation-more');assert.equal(old.includeFashionware,false);assert.equal(old.includeBioware,false);
- const noFoundation=normalizeEmpBehavior({player:{method:'shortlist',shortlistMethod:'no-foundation'}});
- assert.equal(noFoundation.includeFoundational,false);
+
 });
 
 test('frame MOVE reduction uses strongest active value, yields to no-move and restores on expiry',async()=>{
@@ -378,7 +377,7 @@ test('startup repairs existing QuickHack movement metadata without removing the 
  assert(f.actor.effects.includes(effect));assert.equal(effect.changes[0].value,'-2');
 });
 
-test('legacy limb marker is removed without losing item causes, MOVE penalty or unrelated effects',async()=>{
+test('reconciliation preserves untracked effects alongside item causes, MOVE penalty or unrelated effects',async()=>{
  const f=fixture();f.arm.system.type='cyberLeg';
  await applyEmpSelection(f.combat,'r',['arm'],f.player);
  const penalty=f.actor.effects.find(e=>get(e,key+'.disabledLegPenalty'));
@@ -386,7 +385,7 @@ test('legacy limb marker is removed without losing item causes, MOVE penalty or 
  f.actor.effects.push({id:'legacy',name:'Microwaver: Cyberleg Disabled',statuses:new Set(['pneuma-emp-limb']),changes:[],flags:{[module]:{empItem:'arm',empCombat:'c'}}});
  f.actor.effects.push({id:'unrelated',name:'Other',statuses:new Set(['pneuma-emp-limb']),changes:[],flags:{}});
  await reconcileEmp();
- assert(!f.actor.effects.some(e=>e.id==='legacy'));
+ assert(f.actor.effects.some(e=>e.id==='legacy'));
  assert(f.actor.effects.some(e=>e.id==='unrelated'));
  assert(f.actor.effects.includes(penalty));assert(empDisabled(f.arm));
  assert.deepEqual(empReferences(f.arm),['c']);assert.equal(penalty.changes[0].value,'-6');
@@ -419,14 +418,14 @@ test('generic Disabled labels do not enforce cyberware or evasion mechanics',asy
  const {syncDisabledLimbs}=await import('../dist/scripts/emp-state.js');await syncDisabledLimbs(f.actor);
  assert(!empDisabled(f.arm));assert.equal(evasionBlocked(f.actor),undefined);assert.equal(f.actor.effects.length,1);
 });
-test('frame consequences derive from request records and remove legacy tracking effects',async()=>{
+test('frame consequences derive from request records and preserve untracked effects',async()=>{
  const f=fixture();f.eye.name='Implanted Linear Frame';f.request.policy={...f.policy,framePenalty:2,frameMoveReduction:3};
  await applyEmpSelection(f.combat,'r',['eye'],f.player);
  assert(!f.actor.effects.some(e=>get(e,key+'.frameRequest')));
  const consequence=f.actor.effects.find(e=>get(e,key+'.frameConsequences'));assert(consequence);
  f.actor.effects.push({id:'legacyframe',statuses:new Set(),changes:[],flags:{[module]:{frameRequest:'r',empItem:'eye',empCombat:'c'}}});
  consequence.disabled=true;await reconcileEmp();assert.equal(consequence.disabled,false);
- assert(!f.actor.effects.some(e=>e.id==='legacyframe'));assert(empDisabled(f.eye));
+ assert(f.actor.effects.some(e=>e.id==='legacyframe'));assert(empDisabled(f.eye));
  f.combat.started=false;await finishEmp(f.combat);assert(!f.actor.effects.some(e=>get(e,key+'.frameConsequences')));
 });
 

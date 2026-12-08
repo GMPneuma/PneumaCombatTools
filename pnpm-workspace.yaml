@@ -1,2 +1,5 @@
 allowBuilds:
   postinstall-postinstall: false
+
+# The pinned v13 Foundry declarations reference pinned Foundry PIXI forks.
+blockExoticSubdeps: false

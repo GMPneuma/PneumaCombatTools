@@ -1,22 +1,19 @@
+import {reloadCombatSettings} from "./combat-form.js";
+import {CombatForm} from "./combat-form.js";
 import { criticalMethods, type CriticalMethod } from "./critical-injury.js";
 
 const MODULE = "pneuma-combattools";
-class CriticalInjurySettings extends FormApplication {
+class CriticalInjurySettings extends CombatForm {
   constructor() { super({}); }
-  static override get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      id: "pneuma-critical-injury-settings", title: "Critical injuries", width: 420,
-      template: "modules/pneuma-combattools/templates/critical-injury-settings.hbs",
-      closeOnSubmit: true,
-    });
-  }
-  override getData() {
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-critical-injury-settings", window: { title: "Critical injuries" }, position: { width: 420 }, form: { closeOnSubmit: true } }; }
+  static override PARTS = { content: { template: "modules/pneuma-combattools/templates/critical-injury-settings.hbs", scrollable: [".pneuma-form-body"] } };
+  protected override async _prepareContext() {
     return { rows: Object.entries(criticalMethods).map(([method, label]) => ({
       key: "critical" + method, label,
       enabled: game.settings!.get(MODULE, `critical${method as CriticalMethod}`),
     })) };
   }
-  protected override async _updateObject(_event: Event, data: Record<string, unknown>) {
+  protected override async saveForm(_event: Event, data: Record<string, unknown>) {
     if (!game.user!.isGM) return;
     let changed = false;
     for (const method of Object.keys(criticalMethods) as CriticalMethod[]) {
@@ -26,12 +23,12 @@ class CriticalInjurySettings extends FormApplication {
       await game.settings!.set(MODULE, key, value);
       changed = true;
     }
-    if (changed) await SettingsConfig.reloadConfirm({world: true});
+    if (changed) await reloadCombatSettings();
   }
 }
 export function registerCriticalSettings(): void {
   for (const [method, label] of Object.entries(criticalMethods)) {
-    game.settings!.register(MODULE, `critical${method as CriticalMethod}`, {
+    game.settings!.register<boolean, typeof MODULE, `critical${CriticalMethod}`>(MODULE, `critical${method as CriticalMethod}`, {
       name: "Critical injuries: " + label,
       scope: "world", config: false, type: Boolean, default: method !== "Quickhack", requiresReload: true,
     });

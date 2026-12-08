@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MinuteBuffer, socketAction } from "../dist/scripts/performance-recorder.js";
@@ -82,7 +84,7 @@ test("GM and player controls export matching readable and machine reports and de
   const globals = {
     game: {
       user: gm,
-      users: [gm, player],
+      users:mockUsers([gm, player]),
       system: { id: "test" },
       modules: [],
       settings: { registerMenu: (_m, _k, data) => (menu = data) },
@@ -104,7 +106,7 @@ test("GM and player controls export matching readable and machine reports and de
         hooks.delete(e);
       },
     },
-    ui: { sidebar: { activeTab: "chat" }, windows: {}, notifications: { info() {}, warn() {} } },
+    ui: { sidebar: { tabGroups: {primary: "chat"} }, windows: {}, notifications: { info() {}, warn() {} } },
     fetch: async (url, request) => {
       submissions.push({url, request});
       return {ok: replyOk, json: async () => ({id: "PNEUMA-5678"})};
@@ -151,24 +153,26 @@ test("GM and player controls export matching readable and machine reports and de
       else delete globalThis[key];
     });
   }
+  globalThis.foundry = mockFoundry();
   const { registerPerformanceRecorder } = await import("../dist/scripts/performance-settings.js");
   registerPerformanceRecorder();
   assert.equal(menu.restricted, false);
   assert.equal(keybinding.onDown(), false);
   instance = new menu.type();
-  globalThis.ui.windows.recorder = instance;
-  instance.activateListeners({
-    find: (selector) => ({
-      on: (_event, handler) => uiClicks.set(selector, handler),
-      is: (filter) => selector === "[data-share-report]" && filter === ":checked" && optIn,
-    }),
+  foundry.applications.instances.set("recorder",instance);
+  await instance.render();
+  instance.bindForm({
+    querySelector: selector => ({get checked(){return optIn;},addEventListener: (_event,handler)=>uiClicks.set(selector,handler)}),
+    querySelectorAll: () => ["full","summary"].map(exportFormat=>({
+      dataset:{export:exportFormat},addEventListener: (_event,handler)=>uiClicks.set("[data-export="+exportFormat+"]",handler),
+    })),
   });
   const click = (name) => uiClicks.get("[data-" + name + "]")();
   const template = Handlebars.compile(
     readFileSync(new URL("../dist/templates/performance-recorder.hbs", import.meta.url), "utf8"),
   );
   click("start");
-  assert.match(template(instance.getData()), /Recording this client/);
+  assert.match(template(await instance._prepareContext()), /Recording this client/);
   const request = { aoeType: "request", user: "p", message: "m", action: "claim", id: "r" };
   const response = { ...request, aoeType: "reply", gm: "g" };
   incoming(channel, request);
@@ -184,7 +188,7 @@ test("GM and player controls export matching readable and machine reports and de
   globalThis.pneumaPerformance.bindWrite(state, "r");
   globalThis.pneumaPerformance.write(state, message, "aoe");
   hooks.get("updateChatMessage")(message, { content: "SECRET" }, {}, "g");
-  hooks.get("renderChatMessage")(message);
+  hooks.get("renderChatMessageHTML")(message);
   const finish = globalThis.pneumaPerformance.work("pneuma-visualtools", "chat.dice", "m");
   now = 16;
   finish();
@@ -195,7 +199,7 @@ test("GM and player controls export matching readable and machine reports and de
   now = 120;
   raf(now);
   listeners.get("pixi")();
-  globalThis.ui.sidebar.activeTab = "actors";
+  globalThis.ui.sidebar.tabGroups.primary = "actors";
   now = 136;
   raf(now);
   assert.equal(keybinding.onDown(), true);
@@ -203,10 +207,10 @@ test("GM and player controls export matching readable and machine reports and de
   assert.equal(submissions.length, 0, "default recording stays local even when marked by hotkey");
   assert.equal(hooks.size, 0);
   assert.equal(raf, undefined);
-  const view = template(instance.getData());
+  const view = template(await instance._prepareContext());
   assert.match(view, /Export full report/);
   assert.match(view, /Export readable summary/);
-  const exp = (format) => uiClicks.get("[data-export]")({ currentTarget: { dataset: { export: format } } });
+  const exp = (format) => uiClicks.get("[data-export="+format+"]")();
   exp("full");
   exp("summary");
   const full = JSON.parse(files[0].data);
@@ -246,14 +250,14 @@ test("GM and player controls export matching readable and machine reports and de
   assert.equal(submissions[0].url,"https://pneuma-report-inbox.jeremygnj.chatgpt.site/api/reports");
   assert.equal(submissions[0].request.credentials,"omit");
   assert.equal(submissions[0].request.body, files[2].data);
-  assert.match(template(instance.getData()), /Retry sending report/);
+  assert.match(template(await instance._prepareContext()), /Retry sending report/);
   replyOk = true;
   click("retry");
   click("retry");
   await new Promise(setImmediate);
   assert.equal(submissions.length, 2);
   assert.equal(submissions[1].request.body, submissions[0].request.body);
-  assert.match(template(instance.getData()), /Pneuma received report PNEUMA-5678/);
+  assert.match(template(await instance._prepareContext()), /Pneuma received report PNEUMA-5678/);
 
   click("start");
   now += 20;
@@ -261,7 +265,7 @@ test("GM and player controls export matching readable and machine reports and de
   await new Promise(setImmediate);
   assert.equal(submissions.length, 3);
   assert.equal(JSON.parse(submissions[2].request.body).lagMarkMs,20);
-  assert.doesNotMatch(template(instance.getData()), /data-share-report[^>]*checked/);
+  assert.doesNotMatch(template(await instance._prepareContext()), /data-share-report[^>]*checked/);
   optIn = false;
   click("start");
   click("stop");

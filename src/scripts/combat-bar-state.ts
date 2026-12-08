@@ -1,7 +1,7 @@
 import {displayedEncounter,sceneEncounter} from "./encounter.js";
 const MODULE = "pneuma-combattools";
 export const MOVEMENT_MODES = {
-  default: "Default", none: "No Movement", combat: "Combat Move", free: "Free-Move",
+  default: "Default", none: "No Movement", combat: "Combat Move",
 } as const;
 export type MovementMode = keyof typeof MOVEMENT_MODES;
 
@@ -24,9 +24,35 @@ export function validMode(value: unknown): MovementMode {
   return typeof value === "string" && Object.hasOwn(MOVEMENT_MODES, value) ? value as MovementMode : "default";
 }
 
-/** Follow the scene's active encounter, not whichever encounter a GM previews in the sidebar. */
-export function barCombat(sceneId: string | null | undefined = canvas.scene?.id): Combat | undefined {
-  return displayedEncounter(sceneId);
+interface NetCombatContext {
+  meatspaceSceneUuid: string;
+  combatId: string | null;
+}
+
+interface NetToolsApi {
+  getCombatContext?: (scene: Scene) => NetCombatContext | undefined;
+  getAvatarCombatant?: (token: TokenDocument) => Combatant | undefined;
+}
+
+function netToolsApi(): NetToolsApi | undefined {
+  const module = game.modules?.get("pneuma-nettools") as {
+    active: boolean;
+    api?: NetToolsApi;
+  } | undefined;
+  return module?.active ? module.api : undefined;
+}
+
+export function netCombatContext(scene: Scene | null | undefined): NetCombatContext | undefined {
+  return scene ? netToolsApi()?.getCombatContext?.(scene) : undefined;
+}
+
+/** NET runs follow their bound meatspace encounter. Ordinary scenes use their local encounter. */
+export function barCombat(sceneId: string | null | undefined = canvas!.scene?.id): Combat | undefined {
+  const scene = sceneId === canvas?.scene?.id ? canvas?.scene : sceneId && game.scenes?.get(sceneId);
+  const context = scene ? netCombatContext(scene) : undefined;
+  if (!context) return displayedEncounter(sceneId);
+  const combat = context.combatId ? game.combats?.get(context.combatId) : undefined;
+  return combat?.active && combat.started && combat.scene?.uuid === context.meatspaceSceneUuid ? combat : undefined;
 }
 
 export function movementMode(): MovementMode {
@@ -49,11 +75,11 @@ export interface BarEntry {
 
 export function barEntries(combat = barCombat()): BarEntry[] {
   const user = game.user;
-  if (!user || !canvas.ready) return [];
+  if (!user || !canvas?.ready) return [];
   if (combat) return combat.turns.filter(combatant => combatant.visible && String((combatant.actor ?? combatant.token?.actor)?.type) !== "container").map(combatant => ({
     id: combatant.id!, name: combatant.name ?? combatant.actor?.name ?? "Combatant",
     img: combatant.actor?.img || "icons/svg/mystery-man.svg",
-    token: combatant.sceneId === canvas.scene?.id ? combatant.token?.object ?? undefined : undefined,
+    token: combatant.sceneId === canvas!.scene?.id ? combatant.token?.object ?? undefined : undefined,
     combatant, active: combatant.id === combat.combatant?.id,
     hidden: combatant.hidden || !!combatant.token?.hidden, defeated: combatant.isDefeated,
   }));
@@ -66,7 +92,7 @@ export function barEntries(combat = barCombat()): BarEntry[] {
   }
   return [...actors.values()].map(actor => ({
     id: `actor:${actor.id}`, name: actor.name!, img: actor.img || "icons/svg/mystery-man.svg", actor,
-    token: canvas.tokens?.placeables.find(token => token.actor?.id === actor.id && !token.isPreview && (user.isGM || !token.document.hidden && token.isVisible)),
+    token: canvas!.tokens?.placeables.find(token => token.actor?.id === actor.id && !token.isPreview && (user.isGM || !token.document.hidden && token.isVisible)),
     active: false, hidden: false, defeated: false,
   }));
 }
@@ -85,31 +111,36 @@ export function movementBlocked(doc: TokenDocument, changes: Record<string, unkn
   const mode = movementMode();
   if (mode === "none") return true;
   if (mode !== "combat") return false;
+  const row = netToolsApi()?.getAvatarCombatant?.(doc);
+  if (row) {
+    const fight = row.parent, user = game.users?.get(userId);
+    return !(fight?.active && fight.started && fight.combatant?.id === row.id && user && row.actor?.testUserPermission(user, "OWNER"));
+  }
   // Compare token UUIDs, not actors: a second token of the same actor has a separate turn.
   return combat?.combatant?.token?.uuid !== doc.uuid;
 }
 
 export function registerBarMovement(refresh: () => void): void {
   const warnings = new Map<MovementMode,number>();
-  game.settings!.register(MODULE, "combatBarMovement", {
+  game.settings!.register<string, typeof MODULE, "combatBarMovement">(MODULE, "combatBarMovement", {
     scope: "world", config: false, type: String, default: "default", onChange: refresh,
   });
-  game.settings!.register(MODULE, "combatBarDefaultMovement", {
+  game.settings!.register<string, typeof MODULE, "combatBarDefaultMovement">(MODULE, "combatBarDefaultMovement", {
     name: "Combat bar: movement for new combats",
     hint: "Select the shared player movement mode automatically when a new encounter starts.",
-    scope: "world", config: true, type: String, choices: MOVEMENT_MODES, default: "default",
+    scope: "world", config: false, type: String, choices: MOVEMENT_MODES, default: "default",
     onChange: refresh,
   });
   type StartOptions = {pneumaBarCombatStarted?: boolean};
   // Carry the transition through the native update; only a successful start changes the shared mode.
-  Hooks.on("preUpdateCombat", (combat: Combat, changes: Record<string, unknown>, options: StartOptions) => {
-    options.pneumaBarCombatStarted = !combat.started && Number(changes.round) > 0;
+  Hooks.on("preUpdateCombat", (combat: Combat, changes: Record<string, unknown>, options) => {
+    (options as StartOptions).pneumaBarCombatStarted = !combat.started && Number(changes.round) > 0;
   });
-  Hooks.on("updateCombat", (combat: Combat, _changes: unknown, options: StartOptions = {}) => {
-    if (!options.pneumaBarCombatStarted || !combat.started) return;
-    const gm = game.users?.find(user => user.active && user.isGM);
+  Hooks.on("updateCombat", (combat: Combat, _changes: unknown, options) => {
+    if (!(options as StartOptions | undefined)?.pneumaBarCombatStarted || !combat.started) return;
+    const gm = game.users?.activeGM;
     if (gm?.id !== game.user?.id) return;
-    void game.settings!.set(MODULE, "combatBarMovement", game.settings!.get(MODULE, "combatBarDefaultMovement"))
+    void game.settings!.set(MODULE, "combatBarMovement", validMode(game.settings!.get(MODULE, "combatBarDefaultMovement")))
       .catch(error => ui.notifications!.error(String(error)));
   });
   Hooks.on("preUpdateToken", (doc: TokenDocument, changes: Record<string, unknown>, _options: unknown, userId: string) => {

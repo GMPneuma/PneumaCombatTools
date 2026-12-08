@@ -5,7 +5,7 @@ const browser=await chromium.launch({channel:'msedge',headless:true});
 try {
  const page=await browser.newPage({viewport:{width:450,height:800}});
  page.on('pageerror',error=>console.error(error));
- await page.setContent('<main><div id="chat-controls"><i class="fa-dice-d20"></i></div><div id="cards"></div></main>');
+ await page.setContent('<base href="https://fixture.test/"><main><div id="chat-controls"><i class="fa-dice-d20"></i></div><div id="cards"></div></main>');
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
  await page.addStyleTag({content:'body{background:#ddd;font:14px Arial;padding:12px} .rollcard{padding:8px;border:1px solid #888;margin:8px 0} button{cursor:pointer} h3{margin:4px 0}'});
  await page.evaluate(()=>{
@@ -27,7 +27,7 @@ try {
   window.damageContent=ex=>'<div class="pneuma-damage-result"><section class="pneuma-resolution-damage-roll">'+ex.damage.result.html+halfArmorControl(ex.damage.result.values.ignorePercent,ex.damage.result.values.interactArmor!==false)+'<div class="pneuma-damage-effects-slot"></div></section><div class="pneuma-damage-application"><div class="pneuma-damage-application-box"></div></div></div>';
   window.canonicalDamageStatus=id=>id;window.inherentDamageStatuses=()=>[];window.validateDamageStatuses=effects=>effects??[];window.damageStatusChoices=()=>[];window.chooseDamageStatuses=async()=>['prone'];
   window.selectedDamageTarget=()=> 'Token.1';window.handleDamage=async(req,user,ex,save)=>{window.applied=req;await save();};
-  window.applyFromCard=async(ex,send,shift,target,application,halfArmor,interactArmor,ablateArmor)=>send('damageApply',{targetUuid:target,halfArmor,interactArmor,ablateArmor});
+  window.applyFromCard=async(ex,send,{targetUuid=ex.defender,halfArmor,interactArmor,ablateArmor})=>send('damageApply',{targetUuid,halfArmor,interactArmor,ablateArmor});
   window.DiceHandler={handle3dDice:async()=>{}};window.LOGGER={debug:()=>{}};
   window.SystemUtils={Localize:k=>k,getUserTargetedOrSelected:()=>[]};
   window.facesQueue=[];
@@ -47,7 +47,7 @@ try {
  const nativeRoot=process.env.TEMP+'/crewtools-cpr-native/fvtt-cyberpunk-red-core-v0.92.4-75b8c9d7cb76ed1ea2797a3404ce77172d424b6b/src';
  const native=await readFile(process.env.PNEUMA_CPR_ROLLS || nativeRoot+'/modules/rolls/cpr-rolls.js','utf8');
  await page.addScriptTag({type:'module',content:native.replace(/^import .*$/gm,'')+'\nwindow.manualNativeClasses={CPRRoll,CPRDamageRoll,CPRTableRoll};'});
- for(const [file,names] of [['half-armor','armorIgnorePercent,halfArmorControl,ablateArmorSelected,halfArmorSelected,interactArmorSelected,bindHalfArmor,registerHalfArmor'],['manual-roll-state','MANUAL_MODULE,manualEscape,manualNumber,groupOutcome,groupContent']]) {
+ for(const [file,names] of [['half-armor','armorIgnorePercent,halfArmorControl,damageCardOptions,bindHalfArmor,registerHalfArmor'],['manual-roll-state','MANUAL_MODULE,manualEscape,manualNumber,groupOutcome,groupContent']]) {
   const code=(await readFile('dist/scripts/'+file+'.js','utf8')).replace(/^import .*$/gm,'').replace(/^export \{ escapeHTML as manualEscape \} from .*;$/gm,'');await page.addScriptTag({type:'module',content:code+'\nObject.assign(window,{'+names+'});'});
  }
  const favoriteSource=(await readFile('dist/scripts/roll-favorites.js','utf8')).replace(/^import .*$/gm,'');
@@ -107,13 +107,16 @@ try {
   check(getComputedStyle(cards.querySelector('[data-outcome="success"]')).color==='rgb(40, 122, 53)','green success');
   const fail=document.createElement('span');fail.className='pneuma-group-outcome';fail.dataset.outcome='fail';cards.append(fail);check(getComputedStyle(fail).color==='rgb(181, 32, 32)','red fail');
   game.user=game.users.get('gm');cards.innerHTML=message.content;bindManualCard(message,cards);check(cards.textContent.includes('DV 13')&&cards.querySelectorAll('button').length===1,'GM controls');
-  registerManualRolls();hooks.renderChatLog[0](null,[document.body]);
-  const rollIcon=document.querySelector('[data-pneuma-manual-rolls]');check(rollIcon.querySelectorAll('.pneuma-roll-sparkle').length===5,'five sparkles on the actual Roll icon');
-  hooks.renderChatLog[0](null,[document.body]);check(rollIcon.querySelectorAll('.pneuma-roll-sparkle').length===5,'repeated render does not duplicate sparkles');
-  const burst=rollIcon.querySelector('.pneuma-roll-sparkles'),burstAnimation=burst.getAnimations()[0];burstAnimation.pause();
-  for(const [time,visible] of [[1000,true],[3100,false],[14900,false],[15100,true]]){burstAnimation.currentTime=time;check((Number(getComputedStyle(burst).opacity)>0)===visible,'3-second burst / 15-second cycle at '+time);}
+  registerManualRolls();hooks.renderChatInput[0](null,{'#chat-controls':document.querySelector('#chat-controls')});
+  const rollIcon=document.querySelector('[data-pneuma-manual-rolls]');const burst=rollIcon.querySelector('.pneuma-roll-sparkles');
+  check(getComputedStyle(burst).backgroundImage.includes('roll-menu-sparkles.png'),'roll icon uses the sparkle APNG');
+  hooks.renderChatInput[0](null,{'#chat-controls':document.querySelector('#chat-controls')});
+  check(rollIcon.querySelectorAll('.pneuma-roll-sparkles').length===1 && !burst.childElementCount,'one decoration after repeated render');
+  rollIcon.setAttribute('aria-expanded','true');
+  check(getComputedStyle(burst).backgroundImage==='none','open menu suppresses APNG');
+  rollIcon.setAttribute('aria-expanded','false');
   check(getComputedStyle(burst).pointerEvents==='none','sparkles do not intercept clicks');
-  document.querySelector('.fa-dice-d20').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));check(!!document.querySelector('[data-roll-choice=group]'),'GM menu');document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));check(!document.querySelector('.pneuma-roll-flyout'),'escape closes');
+  rollIcon.click();check(!!document.querySelector('[data-roll-choice=group]'),'GM menu');document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));check(!document.querySelector('.pneuma-roll-flyout'),'escape closes');
   game.user=game.users.get('p1');openManualRolls();check(!document.querySelector('[data-roll-choice=group]'),'player menu');document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));check(!document.querySelector('.pneuma-roll-flyout'),'outside click closes');game.user=game.users.get('gm');
   await basePrompt();window.baseDialog=dialog;let holder=document.createElement('div');holder.innerHTML=baseDialog.content;baseDialog.render([holder]);check(holder.querySelector(".pneuma-custom-roll").disabled,"custom starts locked");check(Object.keys(baseDialog.buttons).join()==='roll',"single roll button");window.customFormPreview=baseDialog.content;holder.querySelector('[name=base]').value='7';facesQueue.push([10],[4]);await baseDialog.buttons.roll.callback([holder]);check(lastRoll.resultTotal===21&&lastRoll.criticalRoll===4,'native Critical Success on natural 10');
   facesQueue.push([1],[8]);await baseDialog.buttons.roll.callback([holder]);check(lastRoll.resultTotal===0&&lastRoll.criticalRoll===8,'native Critical Failure on natural 1');

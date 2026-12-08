@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
 installMockLibWrapper();
 globalThis.Hooks ??= {once(){},on(){}};
@@ -6,7 +8,7 @@ import {test} from "node:test";
 import {registerHooks} from "node:module";
 const get=(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o),set=(o,p,v)=>{const keys=p.split('.');for(const k of keys.slice(0,-1))o=o[k]??={};o[keys.at(-1)]=v;};
 registerHooks({resolve(s,c,next){if(s==="/systems/cyberpunk-red-core/modules/extern/cpr-dice-handler.js")return {shortCircuit:true,url:'data:text/javascript,export default {handle3dDice:async(r,mode)=>globalThis.diceModes.push(mode)}'};return next(s,c);}});
-globalThis.FormApplication=class{};globalThis.foundry={utils:{getProperty:get,setProperty:set,deepClone:structuredClone,randomID:()=>String(++serial)}};
+globalThis.FormApplication=class{};globalThis.foundry=mockFoundry({utils:{getProperty:get,setProperty:set,deepClone:structuredClone,randomID:()=>String(++serial)}});
 let serial=0;
 class Collection extends Map {[Symbol.iterator](){return this.values()}filter(fn){return [...this.values()].filter(fn)}find(fn){return [...this.values()].find(fn)}some(fn){return [...this.values()].some(fn)}}
 class Doc {constructor(data,parent){Object.assign(this,data);this.id=data._id??String(++serial);this.parent=parent;this.uuid=parent?parent.uuid+"."+(data.type?"Item":"ActiveEffect")+"."+this.id:undefined;this.effects=new Collection();this.statuses=new Set(data.statuses??[])}async update(changes){for(const [k,v] of Object.entries(changes))set(this,k,k==="statuses"?new Set(v):v);return this}}
@@ -99,8 +101,8 @@ test('cleanup notice is public and retains actor scope after combat deletion',as
 function setup(){
  const gm={id:'gm',isGM:true,active:true},owner={id:'owner',isGM:false,active:true},actor=new Actor();
  globalThis.canvas={scene:{id:'s'}};
- globalThis.game={user:gm,users:new Collection([[gm.id,gm],[owner.id,owner]]),time:{worldTime:100},settings:{get:()=>''},i18n:{localize:s=>s},actors:[actor],scenes:[],combats:new Collection(),packs:{get:pack=>({getDocument:async id=>{const s=masterStatuses.find(s=>s.binding?.pack===pack&&s.binding.itemId===id);return {type:'criticalInjury',toObject:()=>({_id:id,name:s.name,type:'criticalInjury',effects:[],system:{}})}}})}};
- globalThis.fromUuid=async uuid=>uuid===actor.uuid?actor:null;globalThis.CONFIG={statusEffects:[{id:'prone',name:'Prone'}]};globalThis.diceModes=[];
+ globalThis.game={user:gm,users:mockUsers(new Collection([[gm.id,gm],[owner.id,owner]])),time:{worldTime:100},settings:{get:()=>''},i18n:{localize:s=>s},actors:[actor],scenes:[],combats:new Collection(),packs:{get:pack=>({getDocument:async id=>{const s=masterStatuses.find(s=>s.binding?.pack===pack&&s.binding.itemId===id);return {type:'criticalInjury',toObject:()=>({_id:id,name:s.name,type:'criticalInjury',effects:[],system:{}})}}})}};
+ globalThis.fromUuid=async uuid=>uuid===actor.uuid?actor:null;globalThis.CONFIG={statusEffects:[{id:'prone',name:'Prone'}]};globalThis.diceModes=[];game.dice3d={async showForRoll(_roll,_user,_sync,whisper){if(whisper?.join()===gm.id)diceModes.push("blindroll");}};
  globalThis.Roll=class {constructor(formula){this.formula=formula}async evaluate(){this.total=this.formula==='3d6'?12:8;return this}async render(){return '<div>'+this.total+'</div>'}};
  globalThis.ui={notifications:{error:m=>{throw Error(m)}}};globalThis.hooks={};globalThis.Hooks={on:(n,f)=>{(hooks[n]??=[]).push(f)},once:(n,f)=>{(hooks[n]??=[]).push(f)},callAll:(n,...args)=>{for(const fn of hooks[n]??[])fn(...args);}};
  let saves=0;return {actor,gm,owner,save:async()=>{saves++},saves:()=>saves};
@@ -270,7 +272,7 @@ test('combat reset/delete clears manually applied fire and disables item-owned f
   registerInstantLifetimes();for(const hook of hooks.createCombat??[])hook(c);
   c.started=false;for(const hook of hooks[action]??[])hook(c);
   await new Promise(r=>setTimeout(r,0));
-  assert.deepEqual([...f.actor.effects].map(e=>e.name),['Unrelated status'],action);
+  assert.deepEqual([...f.actor.effects].map(e=>e.name),['Legacy fire','Unrelated status'],action);
   assert.equal(effect.disabled,true,action);assert(f.actor.items.has(item.id));
   assert.equal(f.actor.system.derivedStats.hp.value,40,'Combat end must not apply another fire tick');
  }

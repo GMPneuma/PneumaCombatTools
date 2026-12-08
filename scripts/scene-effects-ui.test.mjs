@@ -33,6 +33,7 @@ try {
   window.fromUuid=async uuid=>uuid===actor.uuid?actor:({uuid,documentName:'Token',name:'Target',actor});
   window.Roll={validate:()=>true};
   window.renderTemplate=async(path,roll)=>path==='damage'?`<div class="rollcard"><div class="rollcard-top"><div class="cpr-block">Damage</div></div><div class="rollcard-bottom"><span class="dice-result">7</span><a data-action="applyDamage" data-total-damage="7" data-bonus-damage="0" data-damage-location="body" data-ablation="2" data-ammo-variety="basic" data-ignore-armor-percent="50" data-ignore-below-sp="0" data-damage-lethal="true"></a></div></div>`:'<div class="rollcard"><a data-action="toggleVisibility" data-visible-element="d6-data-details">7</a><div class="d6-data-details">Native breakdown</div><a data-action="reverseDamage">Undo</a></div>';
+  window.foundry.applications={handlebars:{renderTemplate:window.renderTemplate}};
   window.ChatMessage={applyRollMode(){},create:async data=>{const m={...data,id:'card'+ ++seq,visible:true,whisper:[],async update(changes){for(const [path,value] of Object.entries(changes)){const keys=path.split('.');let dest=this;for(const key of keys.slice(0,-1))dest=dest[key]??={};dest[keys.at(-1)]=structuredClone(value);}return this;}};messages.set(m.id,m);return m;}};
   const api=await import('/scripts/scene-effects.js');api.registerSceneEffects();
   const req={provider:'provider',group:'g',source:'s1',index:0,target:'Token.one',title:'Fire trap',label:'Direct Damage',formula:'1d6',damage:{armor:'half',ablation:2}};

@@ -1,3 +1,4 @@
+import {cprModuleURL} from "./cpr-module-url.js";
 import {hasInjury} from "./injury-rules.js";
 import {withActorMutation} from "./actor-mutation.js";
 import {registerNativeWrapper} from "./native-wrappers.js";
@@ -35,7 +36,7 @@ export function blockedArmorApplication(html:string):string {
 }
 
 /** Repack the native result and breakdown; no damage formula is calculated here. */
-export function compactDamageApplication(html: string, name: string, location: string, id: string, actorUuid?:string): string {
+export function compactDamageApplication(html: string, name: string, location: string, id: string, actorUuid?:string, targetUuid?:string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const number = doc.querySelector<HTMLElement>('[data-action="toggleVisibility"][data-visible-element="d6-data-details"]');
   const details = doc.querySelector<HTMLElement>(".d6-data-details");
@@ -55,6 +56,7 @@ export function compactDamageApplication(html: string, name: string, location: s
   if (undo) {undo.classList.add('pneuma-damage-undo');row.append(undo);}
   const card = doc.createElement("div"); card.className = "rollcard pneuma-damage-applied";
   card.dataset.damageInstance=id;
+  if(targetUuid)card.dataset.damageTarget=targetUuid;
   if(actorUuid)card.dataset.damageActor=actorUuid;
   card.append(row, details);
   return card.outerHTML;
@@ -62,17 +64,17 @@ export function compactDamageApplication(html: string, name: string, location: s
 
 /** Capture only this call's native summary, using a distinct actor view as its identity. */
 export async function captureDamageApplication(actor: Actor, name: string, location: string, id: string,
-  apply: (actorView: Actor) => Promise<void>, coverUp?:CoverUpDamage, inspect?: (data:NativeDamageData)=>void, aimedHead=false): Promise<string[]> {
-  const path = "/systems/cyberpunk-red-core/modules/chat/cpr-chat.js";
+  apply: (actorView: Actor) => Promise<void>, coverUp?:CoverUpDamage, inspect?: (data:NativeDamageData)=>void, aimedHead=false, targetUuid?:string): Promise<string[]> {
+  const path = cprModuleURL("modules/chat/cpr-chat.js");
   const chat = (await import(path)).default as NativeDamageChat;
-  return captureWithChat(chat, actor, name, location, id, apply,coverUp,inspect,aimedHead);
+  return captureWithChat(chat, actor, name, location, id, apply,coverUp,inspect,aimedHead,targetUuid);
 }
 export async function captureWithChat(chat: NativeDamageChat, actor: Actor, name: string, location: string, id: string,
-  apply: (actorView: Actor) => Promise<void>, coverUp?:CoverUpDamage, inspect?: (data:NativeDamageData)=>void, aimedHead=false): Promise<string[]> {
-  return withActorMutation(actor,()=>captureLocked(chat,actor,name,location,id,apply,coverUp,inspect,aimedHead));
+  apply: (actorView: Actor) => Promise<void>, coverUp?:CoverUpDamage, inspect?: (data:NativeDamageData)=>void, aimedHead=false, targetUuid?:string): Promise<string[]> {
+  return withActorMutation(actor,()=>captureLocked(chat,actor,name,location,id,apply,coverUp,inspect,aimedHead,targetUuid));
 }
 async function captureLocked(chat: NativeDamageChat, actor: Actor, name: string, location: string, id: string,
-  apply: (actorView: Actor) => Promise<void>, coverUp?:CoverUpDamage, inspect?: (data:NativeDamageData)=>void, aimedHead=false): Promise<string[]> {
+  apply: (actorView: Actor) => Promise<void>, coverUp?:CoverUpDamage, inspect?: (data:NativeDamageData)=>void, aimedHead=false, targetUuid?:string): Promise<string[]> {
   installDamageCapture(chat);
   // Native getters and mutations still execute on the real document. Only the
   // actor reference passed to its summary renderer is distinct for this call.
@@ -105,9 +107,9 @@ async function captureLocked(chat: NativeDamageChat, actor: Actor, name: string,
     for (const data of captured) inspect?.(data);
     if (!captured.length) throw new Error("Native damage applied without a captured result. Check the recipient before continuing.");
     return await Promise.all(captured.map(async (data, index) => {
-      const html=await renderTemplate("systems/cyberpunk-red-core/templates/chat/cpr-damage-application-card.hbs",data);
+      const html=await foundry.applications.handlebars.renderTemplate("systems/cyberpunk-red-core/templates/chat/cpr-damage-application-card.hbs",data);
       return compactDamageApplication(data.pneumaBlockedAblation?blockedArmorApplication(html):html,
-      name, data.location ?? location, id + "-" + index, actor.uuid)+(data.pneumaCrackedSkull?'<p class="pneuma-injury-damage">Cracked Skull: penetrating headshot damage ×3; bonus damage unchanged.</p>':"")+(coverUp?'<p class="pneuma-cover-up-damage">Cover Up: armor SP ×2; '+(coverUp.ablation>0?'all worn head and body armor ablates ×2, including blocked damage.':'no armor ablation for this application.')+'</p>':"");
+      name, data.location ?? location, id + "-" + index, actor.uuid, targetUuid)+(data.pneumaCrackedSkull?'<p class="pneuma-injury-damage">Cracked Skull: penetrating headshot damage ×3; bonus damage unchanged.</p>':"")+(coverUp?'<p class="pneuma-cover-up-damage">Cover Up: armor SP ×2; '+(coverUp.ablation>0?'all worn head and body armor ablates ×2, including blocked damage.':'no armor ablation for this application.')+'</p>':"");
     }));
   } finally {
     damageCaptures.delete(view);

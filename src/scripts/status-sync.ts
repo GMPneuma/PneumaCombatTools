@@ -14,8 +14,7 @@ function matchingItems(actor: Actor, status: Bound): Item[] {
   const b = status.binding;
   return Array.from(actor.items).filter(item => {
     if (String(item.type) !== (b.kind === "injury" ? "criticalInjury" : "drug")) return false;
-    const source = String(foundry.utils.getProperty(item, "_stats.compendiumSource")
-      ?? foundry.utils.getProperty(item, "flags.core.sourceId") ?? "");
+    const source = String(foundry.utils.getProperty(item, "_stats.compendiumSource") ?? "");
     return flag(item, "statusId") === status.id || (!!b.itemId&&source.endsWith("." + b.itemId)) || item.name === b.itemName;
   });
 }
@@ -128,9 +127,11 @@ async function refreshMarkers(actor: Actor): Promise<void> {
   }
 }
 export function statusAuthority(actor: Actor): boolean {
-  const users = game.users?.filter(user => user.active && (user.isGM || actor.testUserPermission(user, "OWNER"))) ?? [];
-  users.sort((a, b) => Number(b.isGM) - Number(a.isGM) || a.id!.localeCompare(b.id!));
-  return users[0]?.id === game.user?.id;
+  const gm = game.users?.activeGM;
+  if (gm) return gm.id === game.user?.id;
+  const owners = game.users?.filter(user => user.active && actor.testUserPermission(user, "OWNER")) ?? [];
+  owners.sort((a, b) => a.id!.localeCompare(b.id!));
+  return !!owners.length && owners[0]!.id === game.user?.id;
 }
 const refreshRequests = new Map<string, {promise: Promise<void>; dirty: boolean}>();
 export function syncActorStatuses(actor: Actor, changedIds: string[] = [], initialize = false, requestedActive?: boolean): Promise<void> {
@@ -190,15 +191,15 @@ export function registerStatusSync(): void {
     if (!statusAuthority(actor)) return;
     void syncActorStatuses(actor, ids, initialize).catch(error => ui.notifications!.error("Status sync: " + (error as Error).message));
   };
-  for (const hook of ["createItem", "updateItem", "deleteItem"]) {
+  for (const hook of ["createItem", "updateItem", "deleteItem"] as const) {
     Hooks.on(hook, (item: Item, changesOrOptions: object, optionsOrUser: object | string) => {
       const context = hook === "updateItem" ? optionsOrUser : changesOrOptions;
       if (typeof context === "object" && "pneumaStatusSync" in context) return;
-      if (hook === "updateItem" && !["name","type","effects","system","flags."+MODULE+".statusId","flags.core.sourceId","_stats.compendiumSource"].some(path=>updateTouchesPath(changesOrOptions,path))) return;
+      if (hook === "updateItem" && !["name","type","effects","system","flags."+MODULE+".statusId","_stats.compendiumSource"].some(path=>updateTouchesPath(changesOrOptions,path))) return;
       if (item.parent instanceof Actor && (["criticalInjury", "drug"].includes(String(item.type)) || Array.from(item.effects??[]).some(e=>generalByName.has(e.name??"")))) notify(item.parent);
     });
   }
-  for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
+  for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] as const) {
     Hooks.on(hook, (effect: ActiveEffect, changesOrOptions: object, optionsOrUser: object | string) => {
       const context = hook === "updateActiveEffect" ? optionsOrUser : changesOrOptions;
       if (typeof context === "object" && "pneumaStatusSync" in context) return;
@@ -214,7 +215,7 @@ export function registerStatusSync(): void {
     });
   }
   const canvasActors = () => {
-    for (const token of canvas.tokens?.placeables ?? []) if (token.actor) notify(token.actor, [], true);
+    for (const token of canvas!.tokens?.placeables ?? []) if (token.actor) notify(token.actor, [], true);
   };
   Hooks.on("canvasReady", canvasActors);
   Hooks.on("createToken", (token: TokenDocument) => { if (token.actor) notify(token.actor, [], true); });

@@ -1,3 +1,4 @@
+import {tokenHUD} from "./hud-v13.js";
 import {primaryGM} from "./shared.js";
 import {registerNativeWrapper} from "./native-wrappers.js";
 export const DEFAULT_STATUS_COLOR="#888888";
@@ -34,13 +35,13 @@ export function coloredStatusIcon(source:string,color:string):Promise<string|und
     promise=new Promise<string|undefined>((resolve,reject)=>{
       const original=new Image();original.crossOrigin="anonymous";
       original.onload=()=>{try{
-        const canvas=document.createElement("canvas");canvas.width=128;canvas.height=128;
-        const ctx=canvas.getContext("2d")!;ctx.drawImage(original,0,0,128,128);
+        const canvas=document.createElement("canvas");canvas!.width=128;canvas!.height=128;
+        const ctx=canvas!.getContext("2d")!;ctx.drawImage(original,0,0,128,128);
         const pixels=ctx.getImageData(0,0,128,128).data;
         // Require transparent corners; boxed native Item art must not be flattened.
         if([0,127,127*128,128*128-1].some(pixel=>pixels[pixel*4+3]!>0)){resolve(undefined);return;}
         ctx.globalCompositeOperation="source-in";ctx.fillStyle=color;ctx.fillRect(0,0,128,128);
-        resolve(canvas.toDataURL("image/png"));
+        resolve(canvas!.toDataURL("image/png"));
       }catch(error){reject(error);}};
       original.onerror=()=>reject(Error("Icon unavailable"));original.src=source;
     });
@@ -84,7 +85,7 @@ export async function colorTokenEffects(token:Token):Promise<void> {
     const sprite=child as PIXI.Sprite;
     try{
       const painted=await coloredStatusIcon(row.img,color);if(!painted)return;
-      const texture=await loadTexture(painted);if(!(texture instanceof PIXI.Texture)||sprite.destroyed)return;
+      const texture=await foundry.canvas.loadTexture(painted);if(!(texture instanceof PIXI.Texture)||sprite.destroyed)return;
       const width=sprite.width,height=sprite.height;
       sprite.texture=texture;sprite.tint=0xffffff;
       sprite.width=width;sprite.height=height;
@@ -102,19 +103,20 @@ let dirty=false;
 export function refreshStatusColors():Promise<void> {
   dirty=true;if(refresh)return refresh;
   refresh=(async()=>{do{dirty=false;if(!provideRows)return;setStatusColorRows(await provideRows());}while(dirty);
-    if(canvas.ready)for(const token of canvas.tokens?.placeables??[])token.renderFlags.set({redrawEffects:true});
-    if(canvas.tokens?.hud?.element?.[0])paintStatusMenu(canvas.tokens.hud.element[0]);
+    if(canvas?.ready)for(const token of canvas!.tokens?.placeables??[])token.renderFlags.set({redrawEffects:true});
+    const hudElement = tokenHUD()?.element;
+    if (hudElement) paintStatusMenu(hudElement);
   })().finally(()=>{refresh=undefined;});return refresh;
 }
 export function registerStatusColors(provider:()=>Promise<ColorStatus[]>):void {
   provideRows=provider;
   const update=()=>{void refreshStatusColors().catch(error=>ui.notifications!.error("Status colors: "+(error as Error).message));};
-  game.settings!.register(MODULE,"statusSectionColors",{scope:"world",config:false,type:Object,
+  game.settings!.register<SettingConfig["pneuma-combattools.statusSectionColors"], typeof MODULE, "statusSectionColors">(MODULE,"statusSectionColors",{scope:"world",config:false,type:Object,
     default:Object.fromEntries(STATUS_COLOR_TABS.map(tab=>[tab,DEFAULT_STATUS_COLOR])) as SectionColors,onChange:update});
   registerNativeWrapper(CONFIG.Token.objectClass.prototype,"_drawEffects",async function(wrapped,...args){
     const result=await wrapped(...args);await colorTokenEffects(this);return result;
   },"WRAPPER");
-  game.settings!.register(MODULE,"greyStatusDefaults",{scope:"world",config:false,type:Boolean,default:false});
+  game.settings!.register<boolean, typeof MODULE, "greyStatusDefaults">(MODULE,"greyStatusDefaults",{scope:"world",config:false,type:Boolean,default:false});
   Hooks.once("ready",async()=>{
     if(game.user?.id===primaryGM()?.id&&!game.settings!.get(MODULE,"greyStatusDefaults")) {
       const colors=sectionColors();

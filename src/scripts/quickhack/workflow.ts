@@ -1,4 +1,3 @@
-import {quickhackAssetPath} from "./asset-paths.js";
 import {tokenEncounter,encounterRef,resolveEncounter} from "../encounter.js";
 import { requireCombatSocket } from "../socket-health.js";
 import { showSavedDice, messageDiceAudience } from "../native-combat.js";
@@ -30,21 +29,21 @@ export const actorQuickhacks = (actor: Actor) => {
     return result;
   };
   const owned = icons(items);
-  const world = hacks.some(hack => !quickhackAssetPath(hack.img) && !quickhackAssetPath(owned.get(hack.id)))
+  const world = hacks.some(hack => !hack.img && !owned.get(hack.id))
     ? icons([...game.items ?? []] as unknown as QuickhackItem[]) : new Map<string, string>();
   return hacks.map(hack => ({
-    ...hack, img: quickhackAssetPath(hack.img) ?? quickhackAssetPath(owned.get(hack.id))
-      ?? quickhackAssetPath(world.get(hack.id))
-      ?? (hack.tier==="Custom"?`modules/${MODULE}/styles/quickhack-gray.png`:`modules/${MODULE}/styles/quickhacks/${hack.id}-gray.png`),
+    ...hack, img: hack.img || owned.get(hack.id)
+      || world.get(hack.id)
+      || (hack.tier==="Custom"?`modules/${MODULE}/styles/quickhack-gray.png`:`modules/${MODULE}/styles/quickhacks/${hack.id}-gray.png`),
   }));
 };
 export function validTokens(source: Token, target: Token) {
   if (!enabled() || !source.actor || !target.actor || ["container", "blackIce", "demon"].includes(String(source.actor.type)) || ["container", "blackIce", "demon"].includes(String(target.actor.type)) || !canOperate(source.actor)
     || source === target || !target.isVisible || !roleFor(source.actor)
-    || canvas.tokens?.get(source.id!) !== source || canvas.tokens?.get(target.id!) !== target) return false;
-  const distance = Number(canvas.scene?.grid.distance);
-  if (!(distance > 0) || !canvas.grid) return false;
-  return isWithinJackInRange(canvas.grid.measurePath([source.center, target.center], {}).distance / distance);
+    || canvas!.tokens?.get(source.id!) !== source || canvas!.tokens?.get(target.id!) !== target) return false;
+  const distance = Number(canvas!.scene?.grid.distance);
+  if (!(distance > 0) || !canvas!.grid) return false;
+  return isWithinJackInRange(canvas!.grid.measurePath([source.center, target.center], {}).distance / distance);
 }
 const pending = new Set<string>();
 export async function executeQuickhack(source: Token, target: Token, id: string, skipDialog = false) {

@@ -1,3 +1,4 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {viewerDefaultIndicator,viewedTokenIndicator,saveLocalDefaultIndicator,defaultIndicator,indicatorForToken,saveTokenIndicator,indicatorForActor,indicatorOwner,normalizeIndicator,personalIndicator} from '../dist/scripts/turn-marker-profile.js';
@@ -20,7 +21,7 @@ test('legacy speed and opacity values clamp to current limits',()=>{assert.equal
 
 test('saved Quadrant Circuit selections resolve to Netrunner',()=>{assert.equal(normalizeIndicator({turnMarkerStyle:'circuit'}).turnMarkerStyle,'netrunner');});
 
-test("Configure Settings exposes the complete indicator editor to players and GMs",()=>{fixture();let menu;game.settings.registerMenu=(module,key,config)=>{menu={module,key,...config}};registerTurnMarkerSettings();assert.equal(menu.key,"turnMarkerSettings");assert.equal(menu.restricted,false);assert.equal(menu.type,TurnMarkerSettings);assert.equal(menu.label,"Configure");});
+test("Configure Settings exposes the complete indicator editor to players and GMs",()=>{fixture();let menu;game.settings.registerMenu=(module,key,config)=>{menu={module,key,...config}};registerTurnMarkerSettings();assert.equal(menu.key,"turnMarkerSettings");assert.equal(menu.restricted,false);assert.equal(menu.type,TurnMarkerSettings);assert.equal(menu.name,"Turn Indicator Styles");assert.equal(menu.label,"Styles");});
 
 test('GM token profiles are independent for shared actors, override players and reset to inheritance',async()=>{
  const {users,actor,values}=fixture();users[1].profile={turnMarkerStyle:'medtech'};const scene={tokens:new Map()};const make=id=>{const token={id,actor,parent:scene,getFlag(){return this.profile},async setFlag(_m,_k,p){this.profile=p},async unsetFlag(){delete this.profile}};scene.tokens.set(id,token);return token;};const a=make('a'),b=make('b');

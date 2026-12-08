@@ -46,7 +46,7 @@ export function forceOutEntries(target: Actor | undefined) {
   if (!target || !enabled() || !canOperate(target)) return [];
   const rows = combatConnections().filter(c=>c.state === "active" && c.targetActorUuid === target.uuid && c.awareness?.alerted).map(connection=>{
     const source = game.actors?.find(actor=>actor.uuid===connection.sourceActorUuid)
-      ?? canvas.tokens?.placeables?.find(token=>token.actor?.uuid===connection.sourceActorUuid)?.actor;
+      ?? canvas!.tokens?.placeables?.find(token=>token.actor?.uuid===connection.sourceActorUuid)?.actor;
     return {messageId:connection.id,name:source&&connectionRevealed(connection,source,target)?source.name??label("Result.UnknownNetrunner"):label("Result.UnknownNetrunner")};
   });
   return rows.map((row,index)=>({...row,label:"Eject NetRunner — "+row.name+(rows.length>1?" ("+(index+1)+")":"")}));

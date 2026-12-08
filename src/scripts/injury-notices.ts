@@ -1,3 +1,4 @@
+import {cprModuleURL} from "./cpr-module-url.js";
 import { allActors, primaryGM as electedGM } from "./shared.js";
 import {hasInjury} from "./injury-rules.js";
 import {postHUDMessage} from "./hud-messages.js";
@@ -26,7 +27,7 @@ type Reminder={combat:string;round:number;turn:number;injury:string;movementTurn
 const reminders=(actor:Actor)=>foundry.utils.getProperty(actor,path) as Reminder[]|undefined??[];
 function alert(actor:Actor,text:string,id?:string){
  const recipients=game.users?.filter(u=>u.active&&(u.isGM||actor.testUserPermission(u,"OWNER"))).map(u=>u.id!)??[];
- if(recipients.length)postHUDMessage({source:M,id,text:((actor.name??"Character")+": "+text).slice(0,200),recipients,duration:30});
+ if(recipients.length)postHUDMessage({mode:"timed",source:M,id,text:((actor.name??"Character")+": "+text).slice(0,200),recipients,duration:30});
 }
 let queue=Promise.resolve();
 function enqueue(fn:()=>Promise<void>){if(primary()){queue=queue.catch(()=>{}).then(fn);void queue.catch(e=>ui.notifications!.error("Injury reminder: "+String(e)));}}
@@ -54,7 +55,7 @@ export function applyInjuryMoveFloor(actor:Actor){
  if(Number.isFinite(stats.stats?.move?.value))stats.stats.move.value=Math.max(1,stats.stats.move.value);
 }
 export function registerInjuryNotices(){
- game.settings!.register(M,"injuryTurnEndReminder",{name:"Injury damage: turn-end HUD reminder",hint:"Remind owners and GM about unpaid Broken Ribs / Foreign Object movement-damage cards. Does not apply damage or spend actions.",scope:"world",config:true,type:Boolean,default:true});
+ game.settings!.register<boolean, typeof M, "injuryTurnEndReminder">(M,"injuryTurnEndReminder",{name:"Injury damage: turn-end HUD reminder",hint:"Remind owners and GM about unpaid Broken Ribs / Foreign Object movement-damage cards. Does not apply damage or spend actions.",scope:"world",config:true,type:Boolean,default:true});
  const known=new Map<string,Set<string>>();
  const queuedChecks=new Set<string>();
  const snapshot=(actor:Actor)=>new Set(Object.keys(injuryGuidance).filter(n=>hasInjury(actor,n)));
@@ -73,7 +74,7 @@ export function registerInjuryNotices(){
    if(needsMoveFloor(actor))actor.prepareData();
   }
  });
- for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,(doc:Item|ActiveEffect)=>{
+ for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,(doc:Item|ActiveEffect)=>{
   const actor=doc.parent instanceof Actor?doc.parent:doc.parent instanceof Item?doc.parent.parent:null;
   if(actor instanceof Actor && primary() && !queuedChecks.has(actor.uuid)) {
    queuedChecks.add(actor.uuid);
@@ -83,7 +84,7 @@ export function registerInjuryNotices(){
  Hooks.on("updateToken",(token:TokenDocument,changes:Record<string,unknown>)=>{
   const partial=foundry.utils.getProperty(changes,"flags."+M+".movement")??changes["flags."+M+".movement"];
   if(!partial||!token.actor)return;
-  const record={...foundry.utils.getProperty(token,"flags."+M+".movement"),...partial} as {onFoot?:number;combat:string;turn:string};
+  const record={...(foundry.utils.getProperty(token,"flags."+M+".movement") as Record<string, unknown> | undefined),...partial} as {onFoot?:number;combat:string;turn:string};
   enqueue(async()=>{
    const combat=game.combats?.get(record.combat);if(!combat?.started)return;
    if(!(Number(record.onFoot)>4)){
@@ -123,7 +124,7 @@ export function registerInjuryNotices(){
  Hooks.on("deleteCombat",(c:Combat)=>{previous.delete(c.id!);enqueue(()=>clear(c));});
  const shown=new WeakSet<object>();
  Hooks.once("ready",async()=>{
-  const native="/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";
+  const native=cprModuleURL("modules/rolls/cpr-rolls.js");
   const rolls=await import(native);
   registerNativeWrapper(rolls.CPRRoll.prototype,"handleRollDialog",async function(wrapped,event:unknown,actor:Actor,...args:unknown[]){
    const skill=String(this.skillName??"").toLowerCase();
@@ -131,7 +132,7 @@ export function registerInjuryNotices(){
     shown.add(this);
     const injuries=skill==="perception"?["Lost Eye","Damaged Eye","Lost Ear","Damaged Ear"]:["Broken Jaw","Crushed Windpipe"];
     const notes=injuries.filter(n=>hasInjury(actor,n)).map(n=>injuryGuidance[n]);
-    if(notes.length)postHUDMessage({source:M,text:notes.join(" ").slice(0,200),duration:30});
+    if(notes.length)postHUDMessage({mode:"timed",source:M,text:notes.join(" ").slice(0,200),duration:30});
    }
    return wrapped(event,actor,...args);
   },"WRAPPER");

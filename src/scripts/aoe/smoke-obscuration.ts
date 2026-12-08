@@ -23,7 +23,7 @@ export function lineCrossesSmokeCell(a:Point,b:Point,cell:number[]):boolean {
   return cuts.slice(1).some((t,i)=>t-cuts[i]!>1e-9&&inside({x:a.x+dx*(t+cuts[i]!)/2,y:a.y+dy*(t+cuts[i]!)/2}));
 }
 /** Check only saved, unexpired smoke footprints in this attack's scene. */
-export function attackCrossesSmoke(a:Point,b:Point,scene:Scene|null|undefined=canvas.scene):boolean {
+export function attackCrossesSmoke(a:Point,b:Point,scene:Scene|null|undefined=canvas!.scene):boolean {
   return !!scene?.templates.some(template=>{
     const smoke=foundry.utils.getProperty(template,"flags.pneuma-combattools.smoke") as SmokeArea|undefined;
     if(template.hidden||!smoke||(smoke.duration?durationExpired(smoke.duration):smoke.expires<=game.time!.worldTime))return false;

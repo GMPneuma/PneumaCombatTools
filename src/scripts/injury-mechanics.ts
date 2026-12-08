@@ -1,3 +1,5 @@
+import {GMRequests} from "./gm-request.js";
+import {cprModuleURL} from "./cpr-module-url.js";
 import {registerConditionCardRefresh} from "./pending-card-refresh.js";
 import {bindCardAction} from "./card-structure.js";
 import {withActorMutation} from "./actor-mutation.js";
@@ -100,17 +102,16 @@ export function installInjuryRollGuards(itemPrototype:object,rollPrototype:objec
   registerNativeWrapper(rollPrototype,"roll",function(wrapped,...args:unknown[]){const actor=actors.get(this);if(actor)check(this,actor);return wrapped(...args);},"MIXED");
 }
 interface Packet {ribsType:"apply"|"result";id:string;user:string;message?:string;error?:string;gm?:string}
-const pending=new Map<string,{resolve:()=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
+const requests = new GMRequests();
 function requestDamage(message:string):Promise<void>{
   requireCombatSocket();const authority=gm();if(!authority)throw Error("This function does not work without an active GM logged in.");
   if(game.user!.id===authority.id)return applyRibsDamage(message,game.user!);
-  const id=foundry.utils.randomID();return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error("GM response timed out. Retry the injury card."));},15000);
-    pending.set(id,{resolve,reject,timer});game.socket!.emit(channel,{ribsType:"apply",id,user:game.user!.id,message});
-  });
+  const id=foundry.utils.randomID();
+  return requests.request(id, () => game.socket!.emit(channel,{ribsType:"apply",id,user:game.user!.id,message}),
+    15000, "GM response timed out. Retry the injury card.");
 }
 export function registerInjuryMechanics():void {
-  for(const hook of ["createChatMessage","updateChatMessage"])Hooks.on(hook,indexInjuryCard);
+  for(const hook of ["createChatMessage","updateChatMessage"] as const)Hooks.on(hook,indexInjuryCard);
   Hooks.on("deleteChatMessage",removeInjuryCard);
   Hooks.on("updateToken",(doc:TokenDocument,changes:Record<string,unknown>)=>{
     const record=get<MoveRecord>(changes,`flags.${MODULE}.movement`)??changes[`flags.${MODULE}.movement`] as MoveRecord|undefined;
@@ -121,15 +122,15 @@ export function registerInjuryMechanics():void {
     const actor=fromUuidSync(data.actor as Actor["uuid"]) as Actor|null;
     return JSON.stringify([!!actor&&(game.user!.isGM||actor.isOwner),injuryCardEligible(data,actor)]);
   });
-  Hooks.on("renderChatMessage",async(message:ChatMessage,html:JQuery)=>{
+  Hooks.on("renderChatMessageHTML",async(message:ChatMessage,html: HTMLElement)=>{
     const data=get<RibsCard>(message);if(!data)return;
     const actor=await fromUuid(data.actor) as Actor|null;
     const eligible=injuryCardEligible(data,actor);
-    const root=html[0]?.querySelector<HTMLElement>(".pneuma-injury-card");if(root)root.dataset.injury=injuryId(data);
+    const root=html?.querySelector<HTMLElement>(".pneuma-injury-card");if(root)root.dataset.injury=injuryId(data);
     if(!data.applied&&!eligible){
       if(root){root.dataset.state="withdrawn";const summary=root.querySelector(".pneuma-injury-summary")??root.querySelector(".rollcard-bottom p");if(summary)summary.textContent="This injury warning is no longer applicable.";}
     }
-    for(const button of html.find<HTMLButtonElement>("[data-ribs-apply]").toArray()){
+    for(const button of Array.from(html.querySelectorAll<HTMLButtonElement>("[data-ribs-apply]"))){
       if(!actor||(!game.user?.isGM&&!actor.isOwner)){button.remove();continue;}
       button.disabled=data.applied===true||!eligible;
       bindCardAction(button,async event=>{event.preventDefault();if(button.disabled)return;button.disabled=true;try{await requestDamage(message.id!);}catch(e){ui.notifications!.error(String(e));button.disabled=false;}});
@@ -139,14 +140,13 @@ export function registerInjuryMechanics():void {
     game.socket!.on(channel,(p:Packet)=>{
       if(!p||!["apply","result"].includes(p.ribsType))return;
       if(p.ribsType==="result"){
-        if(p.user!==game.user?.id||p.gm!==gm()?.id)return;const wait=pending.get(p.id);if(!wait)return;
-        clearTimeout(wait.timer);pending.delete(p.id);if(p.error)wait.reject(Error(p.error));else wait.resolve();
+        requests.reply(p, undefined);
       }else if(game.user?.id===gm()?.id){const user=game.users?.get(p.user) as User|undefined;if(!user||!p.message)return;
         const reply=(error?:string)=>game.socket!.emit(channel,{ribsType:"result",id:p.id,user:p.user,gm:game.user!.id,error});
         void applyRibsDamage(p.message,user,p.id).then(()=>reply(),e=>reply(String(e)));
       }
     });
-    try{const path="/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";const rolls=await import(path);installInjuryRollGuards(CONFIG.Item.documentClass.prototype,rolls.CPRRoll.prototype);}
+    try{const path=cprModuleURL("modules/rolls/cpr-rolls.js");const rolls=await import(path);installInjuryRollGuards(CONFIG.Item.documentClass.prototype,rolls.CPRRoll.prototype);}
     catch(e){ui.notifications!.error("Injury roll integration: "+String(e));}
   });
 }

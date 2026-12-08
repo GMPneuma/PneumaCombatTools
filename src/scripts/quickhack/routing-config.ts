@@ -1,4 +1,3 @@
-// Routing retained from PneumaQuickHack.
 export interface Scenario { sourceIsPlayer: boolean; targetIsPlayer: boolean }
 export interface RoutingConfig { npcToPlayerJackInAudience: string; npcToPlayerJackInShowTotals: boolean; npcToPlayerJackInRevealAttacker: boolean; npcToPlayerQuickhackAudience: string; npcToPlayerQuickhackRevealAttacker: boolean; playerToNpcJackInAudience: string }
 export const AUDIENCE = Object.freeze({

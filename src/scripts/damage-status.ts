@@ -1,3 +1,4 @@
+import {promptCombatDialog} from "./combat-dialog.js";
 import { escapeHTML as escape } from "./shared.js";
 import {instantEffects} from "./instant-catalog.js";
 import {masterStatuses} from "./status-catalog.js";
@@ -45,7 +46,7 @@ export async function chooseDamageStatuses(selected: string[], slot = selected.l
   const original = selected[slot];
   const current = original ? canonicalDamageStatus(original) : undefined;
   const choices = damageStatusChoices().filter(effect=>!options?.allowedIds||options.allowedIds.includes(effect.id));
-  const content = '<form class="pneuma-damage-status-picker">'
+  const content = '<div class="pneuma-damage-status-picker">'
     + '<label class="pneuma-damage-status-choice"><input type="radio" name="statusEffect" value=""'
     + (!current ? ' checked' : '') + '>None</label>'
     + Object.entries(effectGroups).map(([group,title])=>{
@@ -55,12 +56,12 @@ export async function chooseDamageStatuses(selected: string[], slot = selected.l
         + rows.map(effect=>'<label class="pneuma-damage-status-choice"><input type="radio" name="statusEffect" value="'+escape(effect.id)+'"'
           +(current===effect.id?' checked':'')+(selected.some(id=>canonicalDamageStatus(id)===effect.id)&&current!==effect.id?' disabled':'')+'>'
           +(effect.img?'<img src="'+escape(effect.img)+'" alt="" width="20" height="20">':'')+'<span>'+escape(effect.name)+'</span></label>').join("")+'</details>';
-    }).join("") + '</form>';
-  return Dialog.prompt({
-    title: current ? "Change status effect" : "Add effects", content, label: "Save", rejectClose: false,
+    }).join("") + '</div>';
+  return promptCombatDialog({
+    title: current ? "Change status effect" : "Add effects", content, label: "Save",
     options: {classes: ["dialog", "pneuma-combat-save-dialog"]},
     callback: html => {
-      const id = html[0]!.querySelector<HTMLInputElement>('input:checked')?.value ?? "";
+      const id = html.querySelector<HTMLInputElement>('input:checked')?.value ?? "";
       if(id&&!choices.some(effect=>effect.id===id))throw Error("The selected effect is unavailable for this workflow.");
       const next = [...selected];
       if (slot < next.length) { if (id) next[slot] = original && canonicalDamageStatus(original)===id ? original : id; else next.splice(slot, 1); }

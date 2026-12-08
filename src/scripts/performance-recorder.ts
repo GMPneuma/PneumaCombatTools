@@ -63,7 +63,7 @@ export function changedFields(value: unknown): string[] {
 }
 
 function chatSize() {
-  const logs = document.querySelectorAll("#chat-log, #chat-log-popout");
+  const logs = document.querySelectorAll(".chat-scroll");
   let chatCards = 0,
     chatElements = 0;
   for (const log of Array.from(logs)) {
@@ -78,17 +78,17 @@ function sample(chat: ReturnType<typeof chatSize>) {
   return {
     ...chat,
     jsHeapMiB: heap ? round(heap.usedJSHeapSize / 1048576) : null,
-    scene: canvas.scene?.id,
-    sceneTokens: canvas.scene?.tokens.size,
+    scene: canvas!.scene?.id,
+    sceneTokens: canvas!.scene?.tokens.size,
     combatants: game.combat?.combatants.size ?? 0,
     connectedUsers: game.users?.filter((u) => u.active).length,
-    sidebar: ui.sidebar?.activeTab,
+    sidebar: ui.sidebar?.tabGroups.primary,
     chatPopoutOpen: !!document.getElementById("chat-popout"),
     sidebarCollapsed: document.getElementById("sidebar")?.classList.contains("collapsed") ?? false,
     foreground: !document.hidden,
     pendingRequests: 0,
     handling: 0,
-    canvasTickerFPS: canvas.ready && canvas.app?.ticker ? round(canvas.app.ticker.FPS) : null,
+    canvasTickerFPS: canvas?.ready && canvas!.app?.ticker ? round(canvas!.app.ticker.FPS) : null,
   };
 }
 
@@ -285,7 +285,7 @@ export class PerformanceCapture {
   private live = true;
   private frameAt?: number;
   private get tick() {
-    return canvas.ready ? canvas.app?.ticker : undefined;
+    return canvas?.ready ? canvas!.app?.ticker : undefined;
   }
   private metadata = {
     browser: navigator.userAgent,
@@ -378,8 +378,8 @@ export class PerformanceCapture {
   }
   start() {
     const listen = (event: string, fn: (...args: any[]) => void) => {
-      const id = Hooks.on(event, fn);
-      this.cleanups.push(() => Hooks.off(event, id));
+      const id = Hooks.on(event as Hooks.HookName, fn);
+      this.cleanups.push(() => Hooks.off(event as Hooks.HookName, id));
     };
     for (const doc of [
       "Actor",
@@ -412,7 +412,7 @@ export class PerformanceCapture {
         });
       }
     }
-    listen("renderChatMessage", (message: MessageRef) =>
+    listen("renderChatMessageHTML", (message: MessageRef) =>
       this.metric(["chat.render", message.id ?? null, cardKind(message)]),
     );
     listen("renderActorSheet", (sheet: { actor?: MessageRef }) =>
@@ -458,7 +458,7 @@ export class PerformanceCapture {
           [
             "browser.frame",
             dt >= 100 ? "100ms+" : dt >= 50 ? "50–100ms" : dt >= 33 ? "33–50ms" : "under33ms",
-            ui.sidebar?.activeTab ?? null,
+            ui.sidebar?.tabGroups.primary ?? null,
           ],
           dt,
         );

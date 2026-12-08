@@ -1,3 +1,5 @@
+import {mockUsers} from "./users-fixture.mjs";
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -8,7 +10,7 @@ const moduleURL=process.env.PNEUMA_MARKER_TEST_OUTPUT
 const {clearGrenadeMarkers}=await import(moduleURL);
 const M='pneuma-combattools';
 function fixture(){
- globalThis.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
+ globalThis.foundry=mockFoundry({utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}});
  const template=(id,flags)=>({id,flags:{[M]:flags}});
  const rows=[template('blast',{grenadeCombat:'combat'}),template('aim',{grenadeCombat:'combat',originalAim:true}),
    template('other',{grenadeCombat:'other'}),template('outside',{grenadeCombat:null}),template('smoke',{smoke:{duration:{combat:'combat'}}}),
@@ -19,12 +21,12 @@ function fixture(){
    ['old-card',{flags:{[M]:{aoe:{kind:'explosive',exchange:{combatId:'combat'}}}}}],
    ['shell-card',{flags:{[M]:{aoe:{kind:'shell',exchange:{combatId:'combat'}}}}}]
  ]);
- globalThis.game={user:{id:'gm',isGM:true},users:[{id:'gm',isGM:true,active:true},{id:'other-gm',isGM:true,active:true}],scenes:[scene],messages};
+ globalThis.game={user:{id:'gm',isGM:true},users:mockUsers([{id:'gm',isGM:true,active:true},{id:'other-gm',isGM:true,active:true}]),scenes:[scene],messages};
  return {rows,removed,messages};
 }
-test('combat cleanup deletes both grenade markers and legacy associated markers, preserving unrelated templates',async()=>{
+test('combat cleanup deletes both grenade markers by encounter ID, preserving unrelated templates',async()=>{
  const f=fixture();await clearGrenadeMarkers({id:'combat'});
- assert.deepEqual(f.removed,['blast','aim','legacy']);
+ assert.deepEqual(f.removed,['blast','aim']);
 });
 
 test('GM toolbar hides paired markers once per card, includes orphans, and follows scene visibility', async () => {
@@ -46,7 +48,7 @@ test('GM toolbar hides paired markers once per card, includes orphans, and follo
   const hooks = {};
   globalThis.FormApplication = class {};
   globalThis.Hooks = {once(){}, on: (name, fn) => { hooks[name] = fn; }};
-  const controls = [{name:'token', tools:[]}];
+  const controls = {tokens:{name:"tokens",tools:{}}};
   globalThis.ui = {controls:{controls, render(){}}};
   const {registerFootprintControl} = await import(new URL('./footprint-control.js', moduleURL));
   const cards = [];
@@ -56,12 +58,12 @@ test('GM toolbar hides paired markers once per card, includes orphans, and follo
   }, assert.fail);
   game.user.isGM = false;
   hooks.getSceneControlButtons(controls);
-  assert.equal(controls[0].tools.length, 0);
+  assert.equal(Object.keys(controls.tokens.tools).length, 0);
   game.user.isGM = true;
   hooks.getSceneControlButtons(controls);
-  const [tool] = controls[0].tools;
+  const [tool] = Object.values(controls.tokens.tools);
   assert.equal(tool.visible, true);
-  tool.onClick();
+  tool.onChange({},true);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(cards, ['old-card']);
   assert.deepEqual(hidden, ['other','outside']);
@@ -85,7 +87,7 @@ test('only the elected active GM performs marker deletion',async()=>{
 });
 test('cleanup finds encounter markers across scenes',async()=>{
  const f=fixture();game.scenes.push({templates:[{id:'remote',flags:{[M]:{grenadeCombat:'combat'}}}],async deleteEmbeddedDocuments(_type,ids){f.removed.push(...ids);}});
- await clearGrenadeMarkers({id:'combat'});assert.deepEqual(f.removed,['blast','aim','legacy','remote']);
+ await clearGrenadeMarkers({id:'combat'});assert.deepEqual(f.removed,['blast','aim','remote']);
 });
 test('encounter end/reset and deletion trigger cleanup; ordinary combat updates do not',async()=>{
  let f=fixture();const hooks={};
@@ -99,7 +101,7 @@ test('encounter end/reset and deletion trigger cleanup; ordinary combat updates 
  hooks.updateCombat[0]({id:'combat',started:true},{round:2});
  await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.removed,[]);
  hooks.updateCombat[0]({id:'combat',started:false},{round:0});
- await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.removed,['blast','aim','legacy']);
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.removed,['blast','aim']);
  f=fixture();hooks.deleteCombat[0]({id:'combat'});
- await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.removed,['blast','aim','legacy']);
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.removed,['blast','aim']);
 });

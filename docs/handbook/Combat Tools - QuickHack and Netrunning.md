@@ -2,7 +2,7 @@
 
 ## Setup
 
-Enable QuickHack in Module Settings and disable the standalone Pneuma Quickhack module. Configure availability as **RAW**, **Must Buy QuickHack**, or **Must Be Loaded in Equipped Cyberdeck**. These are module setting labels, not a claim that all integrated QuickHack mechanics are standard core rules.
+Enable QuickHack in Module Settings. Configure availability as **RAW**, **Must Buy QuickHack**, or **Must Be Loaded in Equipped Cyberdeck**. These are module setting labels, not a claim that all integrated QuickHack mechanics are standard core rules.
 
 Equipped-deck availability follows native installed-program lists; REZ is not proof that a program is loaded. Missing module content can be created without replacing existing inventory. Custom hacks, Net Action spending, Neuroport requirements and Self-ICE/Passwall automation remain manual/deferred.
 

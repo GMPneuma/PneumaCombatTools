@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
@@ -11,8 +12,8 @@ registerHooks({resolve(specifier,context,next){
 const get=(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o);
 function setup(){
  const gm={id:'gm',active:true,isGM:true};
- globalThis.game={user:gm,users:[gm],scenes:[],combats:new Map()};
- globalThis.foundry={utils:{getProperty:get}};
+ globalThis.game={user:gm,users:mockUsers([gm]),scenes:[],combats:new Map()};
+ globalThis.foundry={utils:{getProperty:get,getRoute:path=>'/'+path}};
  let updates=0;
  const actor={id:'body',uuid:'Scene.s.Token.body.Actor.body',isToken:true,flags:{},async update(data){updates++;this.flags['pneuma-combattools']={hazardAttack:data['flags.pneuma-combattools.hazardAttack']};return this;}};
  const token={actor,actorId:'body',parent:{id:'s'},flags:{'pneuma-scenetools':{hazardBody:'hazard'}}};

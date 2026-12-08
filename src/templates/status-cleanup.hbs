@@ -1,4 +1,5 @@
-<form autocomplete="off">
+<div class="pneuma-form-content">
+  <div class="pneuma-form-body">
   <p><strong>{{label}}</strong></p>
   <p>Actors in any started encounter are blocked. Linked tokens share their actor's effects. Permanent critical injuries are preserved unless included below.</p>
   <div class="form-group"><label for="pneuma-cleanup-injuries">Include permanent critical injuries</label><input id="pneuma-cleanup-injuries" type="checkbox" name="includeInjuries" {{checked includeInjuries}}></div>
@@ -13,5 +14,6 @@
     {{#if empty}}<p>No status effects found in this scope.</p>{{/if}}
   </div>
   {{#if results}}<h3>Cleanup results</h3><ul>{{#each results}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>
   <footer class="sheet-footer flexrow"><button type="button" data-cleanup-refresh><i class="fas fa-sync"></i> Refresh</button><button type="submit"><i class="fas fa-broom"></i> Clear Selected</button></footer>
-</form>
+</div>

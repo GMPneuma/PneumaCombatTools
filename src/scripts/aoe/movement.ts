@@ -1,24 +1,25 @@
+import {createSerialQueue} from "../serial-queue.js";
 import { primaryGM as electedGM } from "../shared.js";
-import {sceneEncounter,displayedEncounter,encounterRef,type EncounterRef,resolveEncounter} from "../encounter.js";
+import {sceneEncounter,displayedEncounter,type EncounterRef,resolveEncounter} from "../encounter.js";
 import {areaSettings,MODULE} from "./settings.js";
 import type {Point} from "./geometry.js";
 import {isProne} from "../prone.js";
-interface Movement {turn:string;spent:number;debt:number;escape?:{id:string;cost:number}}
+import {storedMovement,movementRound,isVehiclePlacement,sceneMeters,walkAllowance} from "../movement-rules.js";
+interface Movement {turn:string;spent:number;debt:number;escape?:{id:string;cost:number;point:Point}}
 const key="aoeMovement";
-let queue:Promise<unknown>=Promise.resolve();
-export function movementWork<T>(work:()=>Promise<T>):Promise<T>{const next=queue.catch(()=>{}).then(work);queue=next;return next;}
+export const movementWork = createSerialQueue();
 const authority=()=>electedGM()?.id===game.user?.id;
 export function movementEntry(token:TokenDocument, combat:Combat|null|undefined=sceneEncounter(token.parent?.id)) {
   if(!combat?.started)return;
   const participant=combat.combatants.find(c=>c.token?.uuid===token.uuid);
   if(!participant)return;
-  const index=combat.turns.findIndex(c=>c.id===participant.id);
-  const turn=String(Number(combat.round)-(Number(combat.turn)<index?1:0));
-  const walk=foundry.utils.getProperty(token.actor!,"system.derivedStats.walk.value");
-  const budget=Math.max(0,walk!==undefined&&Number.isFinite(Number(walk))?Number(walk):Number(foundry.utils.getProperty(token.actor!,"system.stats.move.value"))*2||0);
+  const turn=movementRound(combat,participant);
+  const budget=walkAllowance(token.actor);
+  const record=storedMovement(token,combat.id!,participant.id+":"+turn);
+  const walking=record?record.onFoot-record.budgetExempt:0;
   const saved=foundry.utils.getProperty(participant,`flags.${MODULE}.${key}`) as Movement|undefined;
   const current:Movement=saved?.turn===turn?{...saved}:{turn,spent:Math.min(saved?.debt??0,budget),debt:Math.max(0,(saved?.debt??0)-budget)};
-  return {participant,budget,current,remaining:Math.max(0,budget-current.spent)};
+  return {participant,budget,current,remaining:Math.max(0,budget-Math.max(0,current.spent+walking))};
 }
 export function chargeMovement(remaining:number,debt:number,budget:number,distance:number,borrow:boolean) {
   const shortage=Math.max(0,distance-remaining);
@@ -27,8 +28,7 @@ export function chargeMovement(remaining:number,debt:number,budget:number,distan
   return {spent:Math.min(remaining,distance),debt:debt+shortage};
 }
 export function distanceMoved(a:Point,b:Point):number {
-  const units=String(canvas.scene?.grid.units??"").toLowerCase();
-  return canvas.grid!.measurePath([a,b],{}).distance*(["ft","feet","foot"].includes(units)?0.3048:1);
+  return sceneMeters(canvas!.grid!.measurePath([a,b],{}).distance,canvas!.scene?.grid.units);
 }
 /** The caller validates coverage/walls; token movement and its receipt share one update. */
 export async function moveEvader(token:Token,point:Point,costs:boolean,borrow:boolean,receipt:string, encounter?:Partial<EncounterRef>) {
@@ -40,14 +40,28 @@ export async function moveEvader(token:Token,point:Point,costs:boolean,borrow:bo
     const prior=foundry.utils.getProperty(token.document,`flags.${MODULE}.aoeEscape`) as {id:string;cost:number}|undefined;
     if(prior?.id===receipt)return prior.cost;
     const reserved=entry?.current.escape?.id===receipt?entry.current.escape:undefined;
-    const cost=reserved?.cost??(costs?distanceMoved(token.center,point):0);
+    const {x,y}=token.document._source;
+    const distance=distanceMoved(token.document.getCenterPoint({x,y}),point);
+    if(reserved && (reserved.point?.x!==point.x || reserved.point?.y!==point.y))
+      throw Error("Retry the escape at its reserved destination.");
+    const cost=reserved?.cost??(costs?distance:0);
+    const previous={...entry?.current};
     if(entry&&costs&&!reserved){
       const charge=chargeMovement(entry.remaining,entry.current.debt,entry.budget,cost,borrow);
-      entry.current.spent+=charge.spent;entry.current.debt=charge.debt;entry.current.escape={id:receipt,cost};
+      entry.current.spent+=charge.spent;entry.current.debt=charge.debt;entry.current.escape={id:receipt,cost,point:{...point}};
       // Reserve first so an interrupted move cannot grant movement twice.
       await entry.participant.update({[`flags.${MODULE}.${key}`]:entry.current} as never);
+      if(foundry.utils.getProperty(entry.participant,`flags.${MODULE}.${key}.escape.id`)!==receipt)
+        throw Error("The escape MOVE reservation was cancelled.");
     }
-    await token.document.update({x:point.x-token.w/2,y:point.y-token.h/2,[`flags.${MODULE}.aoeEscape`]:{id:receipt,cost}} as never, {pneumaAreaMove:true,pneumaAreaDistance:distanceMoved(token.center,point)} as never);
+    const destination={x:point.x-token.w/2,y:point.y-token.h/2};
+    await token.document.update({...destination,[`flags.${MODULE}.aoeEscape`]:{id:receipt,cost}} as never,
+      {pneumaAreaMove:true,pneumaAreaDistance:distance,pneumaEscapeDestination:destination} as never);
+    if(foundry.utils.getProperty(token.document,`flags.${MODULE}.aoeEscape.id`)!==receipt){
+      if(entry && costs && !reserved)
+        await entry.participant.update({[`flags.${MODULE}.${key}`]:{...previous,escape:previous.escape??null}} as never);
+      throw Error("Escape movement was cancelled.");
+    }
     return cost;
   });
 }
@@ -61,15 +75,11 @@ export function movementHUD(actor:Actor):{id:string;text:string;detail:string}[]
 }
 export function registerAreaMovement(){
   Hooks.on("preUpdateToken",(doc:TokenDocument,changes:Record<string,unknown>,options:Record<string,unknown>)=>{
-    if(options.vehicleSeats||foundry.utils.getProperty(doc,"flags.pneuma-scenetools.vehicleSeat")||foundry.utils.getProperty(changes,"flags.pneuma-scenetools.vehicleSeat")||changes["flags.pneuma-scenetools.vehicleSeat"]||options.pneumaAreaMove||!areaSettings().evadeMove||!("x" in changes||"y" in changes))return;
-    try{const combat=sceneEncounter(doc.parent?.id);if(!combat?.combatants.some(row=>row.token?.uuid===doc.uuid))return;options.pneumaAreaEncounter=encounterRef(combat,doc.parent?.id,[doc.uuid]);}catch(error){ui.notifications!.warn((error as Error).message);return false;}
-    if(doc.object)options.pneumaAreaFrom={x:doc.object.center.x,y:doc.object.center.y};
-  });
-  Hooks.on("updateToken",(doc:TokenDocument,_changes:unknown,options:Record<string,unknown>)=>{
-    if(!authority()||options.vehicleSeats||foundry.utils.getProperty(doc,"flags.pneuma-scenetools.vehicleSeat")||options.pneumaAreaMove)return;
-    const start=options.pneumaAreaFrom as Point|undefined;if(!start||!doc.object||![start.x,start.y].every(Number.isFinite))return;
-    const distance=typeof options.pneumaMoveDelta === "number" ? options.pneumaMoveDelta : distanceMoved(start,doc.object.center);
-    void movementWork(async()=>{const entry=movementEntry(doc,resolveEncounter(options.pneumaAreaEncounter as EncounterRef)??null);if(entry){entry.current.spent=Math.max(0,entry.current.spent+distance);await entry.participant.update({[`flags.${MODULE}.${key}`]:entry.current} as never);}}).catch(e=>ui.notifications!.error(String(e)));
+    const destination=options.pneumaEscapeDestination as Point|undefined;
+    if(destination && ((changes.x??doc._source.x)!==destination.x || (changes.y??doc._source.y)!==destination.y))return false;
+    if(!areaSettings().evadeMove || !("x" in changes || "y" in changes) || isVehiclePlacement(doc,changes,options) || options.pneumaAreaMove)return;
+    // Retain the explicit ambiguous-encounter veto for optional movement accounting.
+    try{sceneEncounter(doc.parent?.id);}catch(error){ui.notifications!.warn((error as Error).message);return false;}
   });
   Hooks.on("updateCombat",(combat:Combat,changes:Record<string,unknown>)=>{
     if(!authority()||!areaSettings().evadeMove||!("round" in changes||"turn" in changes))return;

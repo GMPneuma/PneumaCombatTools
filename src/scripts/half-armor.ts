@@ -9,15 +9,19 @@ export function halfArmorControl(original:number,interact=true):string {
     +'<button type="button" class="pneuma-half-armor" aria-pressed="'+(original===50)+'" data-original-ignore="'+original+'"'+(!interact||original>=100?' disabled':'')+' title="Use half armor SP, rounded up, when applying damage">Half Armor SP</button>'+ablateArmorControl()+'</div>';
 }
 function ablateArmorControl():string {return game.settings?.get("pneuma-combattools","ablateBlockedHits")?'<button type="button" class="pneuma-ablate-armor" aria-pressed="true" title="Ablate armor even when damage does not penetrate. Turn off to use normal ablation rules.">Always Ablate</button>':"";}
-function selected(event:Event,selector:string):boolean|undefined {
-  const element=event.currentTarget as Element|null;
-  const card=element?.closest(".pneuma-manual-card, .pneuma-aoe-card, .message");
-  const button=card?.querySelector(selector);
-  return button?button.getAttribute("aria-pressed")==="true":undefined;
+export function damageCardOptions(event: MouseEvent) {
+  const card = (event.currentTarget as Element | null)?.closest(".pneuma-manual-card, .pneuma-aoe-card, .message");
+  const selected = (selector: string) => {
+    const button = card?.querySelector(selector);
+    return button ? button.getAttribute("aria-pressed") === "true" : undefined;
+  };
+  return {
+    shiftKey: event.shiftKey,
+    halfArmor: selected(".pneuma-half-armor"),
+    interactArmor: selected(".pneuma-interact-armor"),
+    ablateArmor: selected(".pneuma-ablate-armor"),
+  };
 }
-export const ablateArmorSelected=(event:Event)=>selected(event,".pneuma-ablate-armor");
-export const halfArmorSelected=(event:Event)=>selected(event,".pneuma-half-armor");
-export const interactArmorSelected=(event:Event)=>selected(event,".pneuma-interact-armor");
 export function bindHalfArmor(root:HTMLElement,show=true):void {
   const ablate=!!game.settings?.get("pneuma-combattools","ablateBlockedHits");
   if(!show&&!ablate){root.querySelectorAll(".pneuma-armor-controls, .pneuma-half-armor").forEach(node=>node.remove());return;}
@@ -48,8 +52,8 @@ export function bindHalfArmor(root:HTMLElement,show=true):void {
   }
 }
 export function registerHalfArmor():void {
-  Hooks.on("renderChatMessage",(message:ChatMessage,html:JQuery)=>{
-    const root=html[0];if(!root)return;
+  Hooks.on("renderChatMessageHTML",(message:ChatMessage,html: HTMLElement)=>{
+    const root=html;if(!root)return;
     const manual=foundry.utils.getProperty(message,"flags.pneuma-combattools.manualRoll.kind")==="damage";
     const nativeCards=Array.from(root.querySelectorAll<HTMLElement>('.rollcard')).filter(card=>card.querySelector('[data-action="applyDamage"]'));
     const show=manual||nativeCards.length>0;

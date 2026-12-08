@@ -1,5 +1,5 @@
 import { primaryGM as electedGM } from "./shared.js";
-import { masterStatuses, type StatusDefinition } from "./status-catalog.js";
+import { masterStatuses, statusIconPath, type StatusDefinition } from "./status-catalog.js";
 import { groupStatusHUD } from "./status-hud.js";
 import { nativeStatusIds as nativeIds, boundStatusActive, registerStatusSync, syncActorStatuses } from "./status-sync.js";
 import { registerNativeWrapper } from "./native-wrappers.js";
@@ -62,23 +62,8 @@ export function validateCustomStatuses(rows: CustomStatus[]): CustomStatus[] {
     return { id, name, img, ...(row.effectUuid?{effectUuid:String(row.effectUuid)}:{}),...(color?{color}:{}) };
   });
 }
-function legacyMap(): CustomStatus[] {
-  try {
-    // Settings remain available after disabling the old module.
-    const entry = game.settings!.storage.get("world")?.get("condition-lab-triggler.activeConditionMap");
-    const value = entry?.value;
-    const rows = typeof value === "string" ? JSON.parse(value) : value;
-    return Array.isArray(rows) ? rows.map(row => ({ id: row.id, name: row.name, img: row.img ?? row.icon })) : [];
-  } catch { return []; }
-}
 export function customStatuses(): CustomStatus[] {
-  const saved = game.settings!.get(MODULE, "customStatuses");
-  if (saved !== null) return saved;
-  const known = new Set(masterStatuses.map(status => status.id));
-  const imported = legacyMap().filter(row => row.id && row.name && row.img && !known.has(row.id)
-    && !masterStatuses.some(status => status.name.toLowerCase() === row.name.toLowerCase()));
-  if (!imported.some(row => row.name.toLowerCase() === "in jail")) imported.push(jail);
-  return imported;
+  return game.settings!.get(MODULE, "customStatuses") ?? [{...jail}];
 }
 export function configuredStatuses(): StatusDefinition[] {
   return [...masterStatuses, ...customStatuses().map(status => ({ ...status, group: "custom" as const }))];
@@ -93,22 +78,22 @@ export function installStatusList(): void {
       effect.id===status.name.toLowerCase() || (effect.name && game.i18n!.localize(effect.name).toLowerCase()===status.name.toLowerCase()));
     if (source && source.id!==status.id) nativeIds.set(status.id,source.id);
     return !source;
-  }).map(status=>({id:status.id,name:status.name,img:status.img,description:creationNote,flags:{[String(MODULE)]:{createdByCombatTools:true}}}));
+  }).map(status=>({id:status.id,name:status.name,img:statusIconPath(status.img),description:creationNote,flags:{[String(MODULE)]:{createdByCombatTools:true}}}));
   moduleDefinitions = new Set(added);
   CONFIG.statusEffects = [...native,...added];
-  canvas.tokens?.hud?.render();
+  canvas!.tokens?.hud?.render();
   void refreshStatusColors().catch(error=>ui.notifications!.error("Status colors: "+(error as Error).message));
 }
 export function registerCyberpunkStatuses(): void {
   // Sheet toggles and batch updates also remove module instances when disabled.
-  Hooks.on("updateActiveEffect",(effect:ActiveEffect,changes:{disabled?:boolean},_options:object,userId:string)=>{
+  Hooks.on("updateActiveEffect",(effect:ActiveEffect,changes,_options,userId)=>{
     const actor=effect.parent instanceof Actor?effect.parent:effect.parent instanceof Item?effect.parent.parent:null;
     if(changes.disabled!==true||userId!==game.user?.id||!(actor instanceof Actor)||!effect.disabled||!isCombatToolsEffect(effect,customStatuses()))return;
     void effect.delete().catch(error=>ui.notifications!.error("Remove Combat Tools effect: "+(error as Error).message));
   });
   registerStatusColors(async()=>(await statusManagerRows()).map(row=>({...row,aliases:[nativeIds.get(row.id)??row.id]})));
-  Hooks.on("renderActorSheet",(sheet:ActorSheet & {manageEffect?:(event:MouseEvent)=>unknown},html:JQuery)=>{
-    if (html[0]) labelCombatEffects(sheet.actor,html[0],sheet.manageEffect?.bind(sheet));
+  Hooks.on("renderActorSheetV2",(sheet:foundry.applications.sheets.ActorSheetV2 & {manageEffect?:(event:MouseEvent)=>unknown},html:HTMLElement)=>{
+    labelCombatEffects(sheet.actor,html,sheet.manageEffect?.bind(sheet));
   });
   registerNativeWrapper(CONFIG.Actor.documentClass.prototype,"toggleStatusEffect",async function(wrapped,id,options = {}) {
     return queueStatusToggle(this,async()=>{
@@ -146,12 +131,12 @@ export function registerCyberpunkStatuses(): void {
     for (const [legacy,native] of nativeIds) if (statuses.has(native)) statuses.add(legacy);
     if (statuses.size!==effect.statuses.size) effect.updateSource({statuses:[...statuses]});
   });
-  game.settings!.register(MODULE, "customStatuses", { scope: "world", config: false, type: Array, default: null, onChange: installStatusList });
-  game.settings!.register(MODULE, "separateCustomStatuses", {
+  game.settings!.register<NonNullable<SettingConfig["pneuma-combattools.customStatuses"]>, typeof MODULE, "customStatuses">(MODULE, "customStatuses", { scope: "world", config: false, type: Array, default: null as never, onChange: installStatusList });
+  game.settings!.register<boolean, typeof MODULE, "separateCustomStatuses">(MODULE, "separateCustomStatuses", {
     scope: "world", config: false, type: Boolean, default: false,
-    onChange: () => { canvas.tokens?.hud?.render(); }
+    onChange: () => { canvas!.tokens?.hud?.render(); }
   });
-  game.settings!.register(MODULE,"statusTemplates",{scope:"world",config:false,type:Object,default:{}});
+  game.settings!.register<SettingConfig["pneuma-combattools.statusTemplates"], typeof MODULE, "statusTemplates">(MODULE,"statusTemplates",{scope:"world",config:false,type:Object,default:{}});
   game.settings!.registerMenu(MODULE, "customStatusesMenu", {
     name: "Status effects", label: "Configure status effects", hint: "System effects, system statuses, Combat Tools effects, and user effects.",
     icon: "fas fa-list", type: StatusManager, restricted: true,
@@ -162,13 +147,13 @@ export function registerCyberpunkStatuses(): void {
       await game.settings!.set(MODULE, "customStatuses", customStatuses());
     installStatusList();
     if (game.user?.isGM && game.modules.get("condition-lab-triggler")?.active)
-      ui.notifications!.warn("Combat Tools now supplies Cyberpunk statuses. Disable Condition Lab & Triggler to avoid competing status-list changes. Custom entries are preserved.");
+      ui.notifications!.warn("Combat Tools now supplies Cyberpunk statuses. Disable Condition Lab & Triggler to avoid competing status-list changes.");
   });
-  Hooks.on("renderTokenHUD", (_hud: TokenHUD, html: JQuery) => {
-    if (!html[0]) return;
+  Hooks.on("renderTokenHUD", (_hud: unknown, html: HTMLElement) => {
+    if (!html) return;
     const statuses = configuredStatuses().map(s=>({...s,id:nativeIds.get(s.id)??s.id}));
-    groupStatusHUD(html[0], statuses, game.settings!.get(MODULE, "separateCustomStatuses"));
-    paintStatusMenu(html[0]);
+    groupStatusHUD(html, statuses, game.settings!.get(MODULE, "separateCustomStatuses"));
+    paintStatusMenu(html);
   });
   registerStatusSync();
 }

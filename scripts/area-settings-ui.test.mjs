@@ -8,7 +8,7 @@ const browser=await chromium.launch({channel:'msedge',headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1200,height:850}});
  const source=(await readFile('dist/scripts/aoe/settings.js','utf8')).replace(/^import .*;\s*/gm,'').replace(/export /g,'');
- await page.addScriptTag({content:`window.FormApplication=class{activateListeners(){}};window.markHomebrew=()=>{};window.saved={};window.game={user:{isGM:true},settings:{get:()=>saved,set:async(m,k,v)=>{window.saved=v;}}};${source};window.form=new AreaSettingsForm();`});
+ await page.addScriptTag({content:`window.FormApplication=class{activateListeners(){}};window.saved={};window.game={user:{isGM:true},settings:{get:()=>saved,set:async(m,k,v)=>{window.saved=v;}}};${source};window.form=new AreaSettingsForm();`});
  const data=await page.evaluate(()=>form.getData());
  const html=Handlebars.compile(await readFile('src/templates/area-settings.hbs','utf8'))(data);
  await page.setContent(`<style>*{box-sizing:border-box}body{font:14px Arial;background:#282828;margin:16px;color:#222}.window-app{width:720px;height:650px;background:#eee;display:flex;flex-direction:column}.window-header{padding:8px;background:#333;color:white;font-weight:bold}.window-content{padding:10px;flex:1;min-height:0}input,select,button{font:inherit;height:30px;border:1px solid #999;border-radius:3px;background:transparent;color:inherit}input[type=checkbox]{width:20px;height:20px}h3{border-bottom:1px solid #933}p{line-height:1.4}form .notes,form .hint{flex:0 0 100%}.sheet-footer button{width:100%}</style><section class="window-app"><header class="window-header">Area Attacks &amp; Suppressive Fire</header><main class="window-content">${html}</main></section>`);

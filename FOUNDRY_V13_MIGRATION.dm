@@ -1,39 +1,28 @@
 # Foundry v13 migration checklist
 
-Current baseline: Combat Tools 0.8.0, reviewed 2026-09-23. Status: needs verification. This inventories current v12/CPR integration dependencies; none is labelled confirmed incompatible. Do the actual migration against the chosen v13-compatible CPR release. Do not expand the v12 manifest until that combination passes validation.
+Baseline: Combat Tools `2.0.0` on `foundry-v13`. The manifest targets Foundry 13. Native-source fixtures use Foundry 13.351 and the local v13 CPR actor implementation. Each live check below remains pending. Record the Foundry build, CPR revision, libWrapper, Dice So Nice and companion versions alongside live results.
 
-| Check | File / entry point | Dependency and verification |
-| --- | --- | --- |
-| [ ] Token HUD | src/scripts/main.ts: configured Token and TokenHUD subclasses, getData, activateListeners, right-click handlers | Verify configured classes, legacy Application lifecycle, native controls, selected-attacker preservation, self/target routing, pan/zoom and dismissal. Test alongside installed HUD/theme modules. |
-| [ ] Token movement | src/scripts/movement.ts: movementTurn, committedPosition, MovementToken drag handlers | Verify token source versus animated coordinates, preview identity, destruction, collision API, HUD host and turn reorder hooks. Test drag, rapid arrows, Reset, grapple following and AoE costs together. |
-| [ ] Hover overlays | src/scripts/dv-hover.ts and ekg-hover.ts | Verify visibility, nameplate/tooltip geometry, canvas coordinate conversion, table/result hooks and compendium invalidation. Check no hidden-token disclosure. |
-| [ ] AoE geometry | src/scripts/aoe/placement.ts: clippedPoints, areaCoverage, placeArea; aoe/workflow.ts template refresh | Verify PIXI geometry, movement/sight polygon backends, native template static shape methods, private _getGridHighlightPositions, render flags and local preview layer. Compare displayed cells with affected recipients. |
-| [ ] EMP wrappers | src/scripts/emp-state.ts: installEmpNativeGuards | Verify CPR ActiveEffect determineSuppression and imported CPRItem createRoll/confirmRoll, effect suppression field and libWrapper chaining. EMP blocks rolls and effects until encounter cleanup without modifying native enablement. |
-| [ ] Damage capture wrapper | src/scripts/damage-application.ts: captureDamageApplication, captureWithChat | Verify CPRChat module path and RenderDamageApplicationCard actor identity/async behavior. Persistent MIXED wrapper intercepts only active proxy identities; unrelated and concurrent applications must remain independent. |
-| [ ] libWrapper registration | src/scripts/native-wrappers.ts; module.json | Verify library compatibility with selected v13 version, global-path aliases referencing actual CPR owner objects, required dependency loading and conflict diagnostics. No direct-patch fallback. |
-| [ ] Native damage | src/scripts/damage-flow.ts and damage-application.ts | Verify actor _applyDamage, _ablateArmor and armor access, argument order, native result data, undo behavior, Cover Up and partial-failure recovery. |
-| [ ] Critical injuries | src/scripts/critical-injury.ts: applyCriticalInjury | Verify private sheet _drawCriticalInjuryTable, completion semantics, table/compendium configuration and native item creation. Existing asynchronous completion risk needs an explicit check. |
-| [ ] Native rolls | src/scripts/native-combat.ts, attack-menu.ts, quickhack/rolls.ts, grapple/workflow.ts, aoe/workflow.ts | Verify roll construction, dialogs, confirmRoll, LUCK/ammunition handling, result fields, native chat output and Dice So Nice visibility/timing. |
-| [ ] Initiative | src/scripts/self-cth.ts: rerollSelfInitiative | Verify native rollInitiative options and current-combatant preservation; test movement turn identity after reorder. |
-| [ ] Status and item schemas | src/scripts/status-sync.ts, status-catalog.ts, weapon-data.ts, biomonitor.ts, emp-rules.ts | Verify CPR item/effect types, source IDs, installed/equipped fields, derived statistics and native injury/drug bindings. |
-| [ ] Forms and selectors | src/templates, settings forms, status-hud.ts, settings-layout.ts | Verify Application/FormApplication and native settings/HUD markup. Test native status handlers, keyboard controls and themes. |
-| [ ] Chat structure | src/scripts/card-structure.ts, resolution-scroll.ts, pending-card-refresh.ts, quickhack/integration.ts | Verify renderChatMessage payloads, visibility, updateMessage behavior, HTML selectors, native dice/undo nodes and observer cleanup. |
-| [ ] Multiplayer lifecycle | combat-resolution.ts, grapple/workflow.ts, aoe/workflow.ts, quickhack/connections.ts, emp.ts | Verify hooks and update options across clients, Combat flags, permission checks, socket registration, active GM changes, retries and encounter cleanup. |
+Runtime paths are relative to `src/scripts/`. Test names identify files under `scripts/` with the suffix `.test.mjs`.
 
-## Additional 0.8.0 integration surfaces
+| Surface | Current entry point | Automated evidence | Outstanding live check |
+| --- | --- | --- | --- |
+| Token HUD | `main.ts` extends the configured Token HUD. `hud-v13.ts` binds native elements and `status-hud.ts` groups the existing controls. | `status-hud` checks retained click and contextmenu handlers in Chromium. `status-hud-state` covers selected effects. | As GM and player, open the self and target menus, pan, zoom and dismiss with the table’s theme enabled. |
+| Movement and injuries | `movement.ts` records the passed cost from `preMoveToken` and writes turn distance with the token update. `movement-rules.ts`, `injury-mechanics.ts` and `aoe/movement.ts` share that record. | `movement`, `aoe-movement`, `injury-mechanics` cover detours, thresholds, Reset, carried movement, escape and debt. | Compare a player’s HUD with the GM’s injury card and AoE budget after a detour, vehicle trip, escape and Reset. |
+| Hover overlays | `dv-hover.ts` and `ekg-hover.ts` maintain range and health overlays. | `dv-hover`, `ekg-hover` exercise visibility and refresh conditions. | Hover visible, hidden and newly revealed targets at different zoom levels as a player. |
+| AoE geometry and smoke | `aoe/placement.ts` clips template shapes and enumerates covered cells. `aoe/workflow.ts` uses those cells for highlights and recipients. | `aoe-native` compares geometry with installed v13 template methods. `smoke-obscuration` covers saved smoke footprints. | Compare highlights and recipients behind walls, across a diagonal and on a gridless scene. |
+| EMP | `emp-state.ts` installs CPR item-roll and effect-suppression guards. | `emp`, `emp-visual-state` exercise disabling and restoration. | Disable equipped cyberware, attempt a roll and confirm its effects recover at cleanup. |
+| Native wrappers | `native-wrappers.ts` registers libWrapper targets. `cpr-module-url.ts` resolves the running CPR module. | `native-wrappers`, `native-dice-handler` check registration and hosted or prefixed module URLs. | Start the installed combination, including other wrappers, and check for conflicts. |
+| Damage capture, application and undo | `damage-application.ts` captures CPR damage summaries per actor view. `damage-flow.ts` applies native damage and records the result. | `blocked-ablation` exercises actual CPR actor methods with its source fixture. `damage-selection-lock` covers application ownership. | Apply simultaneous hits to separate targets. Check shield, armor, Cover Up, receipts and Undo. |
+| Critical injuries | `critical-injury.ts` checks availability, draws the configured table and resolves the injury item. `manual-rolls.ts` uses the same availability check for manual application. | `combat-resolution` checks UUID-backed rows. `performance-regressions` checks native rerolls, item reuse and zero draws on exhaustion. | Roll head and body injuries through a combat card and a manual card. Verify duplicate policies and a custom table. |
+| Native rolls and delayed results | `native-combat.ts`, `attack-menu.ts`, `quickhack/rolls.ts` and `grapple/workflow.ts` call CPR roll workflows. | `combat-resolution`, `dsn-workflows`, `grapple`, `quickhack` cover roll outcomes, costs and publication. | With Dice So Nice enabled, check player and GM visibility and timing during evasion, grapple and QuickHack. |
+| Initiative and combat bar | `self-cth.ts` rerolls initiative. `combat-bar.ts`, `combat-bar-flyout.ts` and `players-control.ts` integrate tracker and player controls. | `self-cth`, `combat-bar`, `combat-bar-turn` exercise turn selection and bar behavior. | Reorder initiative during a turn, open a flyout and switch the viewed tracker encounter. |
+| Status and equipment | `status-sync.ts`, `status-catalog.ts`, `weapon-data.ts` and `emp-rules.ts` read CPR actor, item and effect data. | `status-sync`, `weapon-ammo`, `emp` cover reconciliation, ammunition and disabled items. | Repeat on linked and synthetic actors with equipped weapons, drugs and injuries. |
+| Settings windows and dialogs | `combat-form.ts` uses ApplicationV2 form submission. `combat-dialog.ts` wraps DialogV2. `settings-layout.ts` uses the v13 settings render lifecycle. | Chromium `settings-subforms-ui` exercises submission, scrolling and footer focus clearance. | Resize windows with the active theme. Save and reopen settings by mouse and keyboard. |
+| Chat cards | `card-structure.ts`, `chat-render-guard.ts`, `pending-card-refresh.ts` and `resolution-scroll.ts` integrate with the native ChatLog and `renderChatMessageHTML`. | `chat-render-native`, `pending-card-refresh`, Chromium `chat-buttons-ui` cover queued insertion, scoped redraws and controls. | Compare sidebar and popout during delayed results, blind rolls and rapid updates. |
+| Multiplayer and encounter lifecycle | `combat-resolution.ts`, `aoe/workflow.ts`, `grapple/workflow.ts` and `quickhack/connections.ts` coordinate requests and encounter state. | `encounter`, `aoe`, `grapple`, `quickhack` cover saved encounters, ownership and retries. | Disconnect and reconnect a player, hand over GM authority and end the encounter during a pending action. |
+| Companion HUD and Neural Intrusion | `eye-hud.ts`, `hud-messages.ts` and `neural-intrusion.ts` expose HUD state and notifications. | `hud-delivery`, `neural-intrusion` cover delivery and the integration contract. | Check Crew Tools shortcuts and Visual Tools display from an assigned player's client. |
+| Manual checks and injury reminders | `manual-rolls.ts`, `injury-notices.ts` and `injury-mechanics.ts` handle group requests, reminders and rule effects. | `injury-notices`, `injury-mechanics`, `combat-resolution` cover notices, injury mechanics and card workflows. | Complete a group check with shared ownership and resolve an injury reminder at turn end. |
 
-- Combat bar docking/scrolling, native initiative context controls and PlayerList wrappers.
-- Manual CPR roll classes, native critical tables, group request cards and armor-control attributes.
-- HUD API socket registration, default synthetic-actor focus and Crew Tools shortcut contract.
-- Read-only Neural Intrusion getter/hook. Screen rendering belongs to Visual Tools and must be validated separately.
-- Injury native roll wrappers, prepared MOVE floor, contextual reminders and shared native damage capture.
+## Release channel
 
-These are migration checkpoints, not claims of v13 incompatibility.
-
-## Migration validation
-
-1. Record exact Foundry, CPR, libWrapper and companion-module versions.
-2. Build/typecheck with matching types; run existing rule, lifecycle and browser tests.
-3. Test actual GM plus player clients: attack/defense, damage/injuries, grapple plus movement, AoE costs, initiative reorder, QuickHack, EMP and cleanup.
-4. Test companion HUD/theme/dice modules, reconnects and GM handover. Measure representative scene refresh costs.
-5. For each row record verified / confirmed break / fixed, the tested versions and evidence. Update this file when an integration changes; keep migration work out of the ordinary backlog.
+Use the manual prerelease workflow from `foundry-v13` after validation. The 2.x prerelease assets and `foundry-v13-feed` manifest are separate from the v12 latest-release feed. Record the tested versions and results here before marking any live check complete.

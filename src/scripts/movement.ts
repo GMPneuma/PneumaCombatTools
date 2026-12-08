@@ -1,9 +1,7 @@
 import { primaryGM as electedGM } from "./shared.js";
-import {recordStep,type MoveRecord,type MovePoint} from "./movement-rules.js";
+import {committedCost,rememberPassedCost,storedMovement,movementRound,isVehiclePlacement,sceneMeters,walkAllowance,metersPerSpace,type MoveRecord} from "./movement-rules.js";
 import {grappleFor} from "./grapple/state.js";
-import {movementEntry} from "./aoe/movement.js";
-import {areaSettings} from "./aoe/settings.js";
-import {barCombat} from "./combat-bar-state.js";
+import {displayedEncounter} from "./encounter.js";
 import {isProne} from "./prone.js";
 const MODULE="pneuma-combattools",flag=`flags.${MODULE}.movement`;
 // Prepared coordinates can follow token animation; source coordinates are the committed destination.
@@ -12,56 +10,92 @@ function committedPosition(doc:TokenDocument){
 }
 declare global {interface SettingConfig {"pneuma-combattools.movementTracking":boolean}}
 export function movementTurn(doc:TokenDocument):{combat:Combat;turn:string}|undefined {
-  if(["container", "blackIce", "demon"].includes(String(doc.actor?.type)))return;
-  const combat=barCombat(doc.parent?.id);
+  const combat=displayedEncounter(doc.parent?.id);
   if(!combat)return;
   const participant=combat.combatants.find(c=>c.tokenId===doc.id);if(!participant)return;
-  const index=combat.turns.findIndex(c=>c.id===participant.id);
-  return {combat,turn:participant.id+":"+String(Number(combat.round)-(Number(combat.turn)<index?1:0))};
+  return {combat,turn:participant.id+":"+movementRound(combat,participant)};
 }
 export function currentMovement(doc:TokenDocument, context=movementTurn(doc)):MoveRecord|undefined {
-  const saved=foundry.utils.getProperty(doc,flag) as MoveRecord|undefined;
-  return context&&saved?.combat===context.combat.id&&saved.turn===context.turn?saved:undefined;
+  return context && storedMovement(doc,context.combat.id!,context.turn);
 }
 function initial(doc:TokenDocument):MoveRecord|undefined {
   const context=movementTurn(doc);if(!context)return;
-  return {combat:context.combat.id!,turn:context.turn,start:committedPosition(doc),spent:0};
+  return {combat:context.combat.id!,turn:context.turn,start:committedPosition(doc),onFoot:0,resetAt:0,budgetExempt:0,resetExempt:0};
 }
-const active=()=>game.settings!.get(MODULE,"movementTracking")&&canvas.grid?.type===CONST.GRID_TYPES.SQUARE;
-function nextRecord(token:Token,doc:TokenDocument,to:MovePoint):MoveRecord|undefined {
-  const previous=currentMovement(doc)??initial(doc);if(!previous)return;
-  if(foundry.utils.getProperty(doc,"flags.pneuma-scenetools.vehicleSeat"))return previous;
-  const {x,y}=committedPosition(doc);
-  return recordStep(previous,{x,y},to,canvas.grid!.size,(from,destination)=>token.checkCollision(token.getCenterPoint(destination),{origin:token.getCenterPoint(from),type:"move",mode:"any"}));
-}
+const active=()=>game.settings!.get(MODULE,"movementTracking")&&canvas?.grid?.type===CONST.GRID_TYPES.SQUARE;
 export async function resetMovement(token:Token) {
   if(foundry.utils.getProperty(token.document,"flags.pneuma-scenetools.vehicleSeat"))return ui.notifications!.warn("Exit the vehicle before resetting character movement.");
   const record=currentMovement(token.document);
   if(!record||!token.isOwner||!active())return;
   const grapple=grappleFor(token.document);
   if(grapple?.target.token===token.document.uuid)return ui.notifications!.warn("A held token moves with its grappler.");
-  await token.document.update({x:record.start.x,y:record.start.y,elevation:record.start.elevation,[flag]:{...record,spent:0,onFoot:Math.max(0,(record.onFoot??record.spent*metersPerSpace())-record.spent*metersPerSpace()),last:null,hidden:true}} as never,{pneumaMovementReset:true,pneumaMoveDelta:-record.spent*metersPerSpace()} as never);
+  const position=committedPosition(token.document);
+  if(record.hidden&&position.x===record.start.x&&position.y===record.start.y&&position.elevation===record.start.elevation){
+    await token.document.clearMovementHistory();
+    return;
+  }
+  const updated=await token.document.update({x:record.start.x,y:record.start.y,elevation:record.start.elevation,[flag]:{...record,onFoot:record.resetAt,budgetExempt:record.resetExempt,hidden:true}} as never,{pneumaMovementReset:true,pneumaMoveDelta:record.resetAt-record.onFoot} as never);
+  if(updated)await token.document.clearMovementHistory();
 }
-function metersPerSpace(){const units=String(canvas.scene?.grid.units??"").toLowerCase();return Number(canvas.scene?.grid.distance??2)*(["ft","feet","foot"].includes(units)?0.3048:1);}
-interface Display {container:PIXI.Container;marker:PIXI.Graphics;hud:HTMLDivElement;label:HTMLInputElement;run:HTMLSpanElement;reset:HTMLButtonElement;markerKey?:string;stateKey?:string}
+interface Display {
+  container:PIXI.Container;
+  marker:PIXI.Graphics;
+  hud:HTMLDivElement;
+  label:HTMLOutputElement;
+  actions:HTMLDivElement;
+  reset:HTMLButtonElement;
+  run:HTMLSpanElement;
+  markerKey?:string;
+  stateKey?:string;
+}
 const displays=new Map<Token,Display>();
-function clear(token:Token){const display=displays.get(token);if(display){if(!display.container.destroyed)display.container.destroy({children:true});display.hud.remove();displays.delete(token);}}
-function showCounter(token:Token,context=movementTurn((token as Token & {_original?:Token})._original?.document??token.document)):boolean {
-  const original=(token as Token & {_original?:Token})._original??token;
-  return !!context&&(context.combat.turns[Number(context.combat.turn)]?.tokenId===original.document.id
-    || !!game.user?.isGM&&original.controlled);
+const plannedCosts=new WeakMap<Token,number>();
+export function refreshMovementHUDScale(host = document.getElementById("hud")): void {
+  if (!host || !displays.size) return;
+  const zoom = canvas?.stage?.scale.x || 1;
+  const hudScale = Number(game.settings!.get(MODULE, "hudScale")) || 1;
+  const scale = String(hudScale / zoom);
+  if (host.style.getPropertyValue("--pneuma-movement-scale") !== scale)
+    host.style.setProperty("--pneuma-movement-scale", scale);
 }
-function draw(token:Token,previewRecord?:MoveRecord){
-  const original=(token as Token & {_original?:Token})._original;
-  const doc=original?.document??token.document;
-  if(token.destroyed||!active()){clear(token);return;}
-  const context=movementTurn(doc);
-  if(!token.visible||!token.actor||!context||!showCounter(token,context)){clear(token);return;}
+function clear(token:Token){const display=displays.get(token);if(display){if(!display.container.destroyed)display.container.destroy({children:true});display.hud.remove();displays.delete(token);}}
+function showMovement(token:Token,context=movementTurn(token.document)):boolean {
+  return !!context&&!["container","blackIce","demon"].includes(String(token.actor?.type))&&(context.combat.turns[Number(context.combat.turn)]?.tokenId===token.document.id
+    || !!game.user?.isGM&&token.controlled);
+}
+function seated(token:Token):boolean {
+  return !!foundry.utils.getProperty(token.document,"flags.pneuma-scenetools.vehicleSeat");
+}
+
+export function movementReadout(token:Token) {
+  const unitsPerSpace=canvas?.scene?.grid.distance;
+  if(!token.actor||!unitsPerSpace||seated(token))return;
   const prone=isProne(token.actor);
-  const record=previewRecord??(token.isPreview?nextRecord(token,doc,{x:token.document.x,y:token.document.y}):currentMovement(doc,context)??initial(doc));
+  const gridMeters=metersPerSpace(token.document);
+  const maximum=prone?0:Math.ceil(walkAllowance(token.actor)/gridMeters);
+  const committed=currentMovement(token.document)?.onFoot??0;
+  const plan=plannedCosts.get(token);
+  // Foundry's ruler includes its native history, including forced placement. Add only the preview.
+  const preview=plan===undefined?0:Math.max(0,plan-token.document.movementHistory.reduce((n,w)=>n+w.cost,0));
+  const spent=prone?0:Math.floor(committed/gridMeters+preview/unitsPerSpace+1e-9);
+  const running=spent>maximum;
+  return {
+    text:`${Number.isFinite(spent)?spent:"∞"} / ${maximum}`,
+    running,
+    overBudget:spent>2*maximum,
+  };
+}
+
+function draw(token:Token){
+  const doc=token.document;
+  if(token.destroyed||token.isPreview||!active()){clear(token);return;}
+  const context=movementTurn(doc);
+  if(!token.visible||!token.actor||!context||!showMovement(token,context)){clear(token);return;}
+  const prone=isProne(token.actor);
+  const record=currentMovement(doc,context)??initial(doc);
   if(!record){clear(token);return;}
   // Native HUD HTML lives outside Token's restricted PIXI hit area and follows canvas pan/zoom.
-  const host=canvas.hud?.element[0]??document.getElementById("hud");
+  const host=document.getElementById("hud");
   if(!host)return;
   let display=displays.get(token);
   if(!display){
@@ -69,59 +103,57 @@ function draw(token:Token,previewRecord?:MoveRecord){
     // Scene coordinates keep the origin fixed even between native animation and our queued draw.
     // Use the layer directly: its objects/preview containers are reserved for native Token instances.
     container.eventMode="none";
-    const marker=new PIXI.Graphics();container.addChild(marker);canvas.tokens!.addChild(container);
+    const marker=new PIXI.Graphics();container.addChild(marker);canvas!.tokens!.addChild(container);
     const hud=document.createElement("div");hud.className="placeable-hud pneuma-movement-hud";
-    const run=document.createElement("span");run.className="control-icon pneuma-movement-run";run.textContent="run";run.hidden=true;
-    const controls=document.createElement("div");controls.className="pneuma-movement-controls";
-    const attribute=document.createElement("div");attribute.className="attribute";
-    const label=document.createElement("input");label.type="text";label.readOnly=true;label.tabIndex=-1;
-    label.setAttribute("aria-label","Movement spent / maximum");attribute.append(label);
-    const reset=document.createElement("button");reset.type="button";reset.className="control-icon";reset.textContent="Reset";
-    reset.title="Return to starting position and clear movement spent";
+    const label=document.createElement("output");label.className="ui-control pneuma-movement-value";
+    label.setAttribute("aria-label","Movement spent / allowance");
+    const actions=document.createElement("div");actions.className="pneuma-movement-actions";
+    const reset=document.createElement("button");reset.type="button";reset.className="ui-control pneuma-movement-reset";
+    reset.textContent="Reset";
+    reset.title="Return to starting position and clear the movement trail";
     for(const type of ["pointerdown","mousedown","dblclick"])reset.addEventListener(type,event=>event.stopPropagation());
     reset.addEventListener("click",event=>{
       event.preventDefault();event.stopPropagation();if(reset.disabled)return;reset.disabled=true;
       void resetMovement(token).catch(error=>ui.notifications!.error(String(error))).finally(()=>{reset.disabled=false;});
     });
-    controls.append(reset,run);hud.append(attribute,controls);host.append(hud);display={container,marker,hud,label,run,reset};displays.set(token,display);
+    const run=document.createElement("span");run.className="pneuma-movement-run";
+    actions.append(reset,run);
+    hud.append(label,actions);host.append(hud);display={container,marker,hud,label,actions,reset,run};displays.set(token,display);
   }
   if(display.hud.parentElement!==host)host.append(display.hud);
+  refreshMovementHUDScale(host);
   display.container.visible=token.visible&&!record.hidden;
   display.container.alpha=token.alpha;
   display.container.renderable=token.renderable;
-  const perSpace=metersPerSpace(),entry=areaSettings().evadeMove?movementEntry(doc):undefined;
-  const nativeWalk=foundry.utils.getProperty(token.actor,"system.derivedStats.walk.value");
-  const maxMeters=prone?0:Math.max(0,Number(nativeWalk??Number(foundry.utils.getProperty(token.actor,"system.stats.move.value"))*2)||0);
-  const spent=prone?0:entry?entry.current.spent/perSpace+(token.isPreview?record.spent-(currentMovement(doc)?.spent??0):0):record.spent;
-  const n=(value:number)=>Number(value.toFixed(2));
+  const readout=movementReadout(token);
+  const value=readout?.text??"";
+  if(display.label.value!==value)display.label.value=value;
+  const runText=readout?.running?"Run":"";
+  if(display.run.textContent!==runText)display.run.textContent=runText;
+  display.hud.classList.toggle("pneuma-move-running",!!readout?.running);
+  display.hud.classList.toggle("pneuma-move-over-budget",!!readout?.overBudget);
+  display.label.hidden=!readout;
+  display.reset.hidden=prone||!token.isOwner;
+  display.actions.hidden=display.reset.hidden&&!readout?.running;
   const top=token.tooltip?.text ? Math.min(-8,token.tooltip.y-token.tooltip.height-4) : -8;
-  const stateKey=[prone,spent,maxMeters,perSpace,token.x,token.y,token.w,token.h,top,token.isOwner,token.isPreview,record.start.x,record.start.y].join(":");
+  const stateKey=[prone,token.x,token.y,token.w,token.h,top,token.isOwner,record.start.x,record.start.y].join(":");
   if(display.stateKey===stateKey)return;
   display.stateKey=stateKey;
-  const label=prone?"0/0":`${n(spent)} / ${n(maxMeters/perSpace)}`;
-  if(display.label.value!==label)display.label.value=label;
-  const running=spent*perSpace>maxMeters+0.001;
-  const exceeded=spent*perSpace>maxMeters*2+0.001;
-  display.hud.classList.toggle("is-running",running);
-  display.hud.classList.toggle("is-over-budget",exceeded);
-  display.run.hidden=!running;
-  display.label.title=prone?"Prone: Get Up before moving.":exceeded?"Exceeds Move + Run allowance. Run uses your Action.":running?"Run uses your Action for additional movement.":"Normal movement allowance.";
   display.hud.style.left=`${token.x+token.w/2}px`;
   display.hud.style.top=`${token.y+top}px`;
-  display.reset.hidden=prone||!token.isOwner||token.isPreview;
   const markerKey=[record.start.x,record.start.y,token.w,token.h].join(":");
   if(display.markerKey!==markerKey){display.markerKey=markerKey;display.marker.clear().lineStyle(2,0xffffff,0.45).drawRect(record.start.x,record.start.y,token.w,token.h);}
 }
 export function registerMovement(){
-  game.settings!.register(MODULE,"movementTracking",{name:"Enable movement counters",hint:"Enable movement tracking, counters, start markers, and Reset controls. Counters show only for the current-turn token and tokens selected by the GM. Does not block excess movement.",scope:"world",config:true,type:Boolean,default:true,onChange:()=>{for(const token of canvas.tokens?.placeables??[])draw(token);}});
+  Hooks.on("preMoveToken",rememberPassedCost);
+  game.settings!.register<boolean, typeof MODULE, "movementTracking">(MODULE,"movementTracking",{name:"Enable movement counters",hint:"Show MOVE above the current-turn token and tokens selected by the GM, with movement start markers and Reset controls. Does not block excess movement.",scope:"world",config:true,type:Boolean,default:true,onChange:()=>{for(const token of canvas?.tokens?.placeables??[])draw(token);}});
   Hooks.on("preUpdateToken",(doc:TokenDocument,changes:Record<string,unknown>,options:Record<string,unknown>)=>{
     // Boarding, exiting and being carried are placement updates, not walking.
-    if(options.vehicleSeats || foundry.utils.getProperty(doc,"flags.pneuma-scenetools.vehicleSeat")
-      || foundry.utils.getProperty(changes,"flags.pneuma-scenetools.vehicleSeat") || changes["flags.pneuma-scenetools.vehicleSeat"]){
+    if(isVehiclePlacement(doc,changes,options)){
       options.pneumaMoveDelta=0;
       if("x" in changes||"y" in changes){
         const previous=currentMovement(doc)??initial(doc);
-        if(previous)changes[flag]={...previous,start:{x:Number(changes.x??doc._source.x),y:Number(changes.y??doc._source.y),elevation:Number(changes.elevation??doc._source.elevation)},last:null};
+        if(previous)changes[flag]={...previous,resetAt:previous.onFoot,resetExempt:previous.budgetExempt,start:{x:Number(changes.x??doc._source.x),y:Number(changes.y??doc._source.y),elevation:Number(changes.elevation??doc._source.elevation)}};
       }
       return;
     }
@@ -130,21 +162,32 @@ export function registerMovement(){
       ui.notifications!.warn("Prone: Get Up before moving.");
       return false;
     }
-    if(options.pneumaMovementReset||!active()||!("x" in changes||"y" in changes)||!doc.object)return;
+    if(options.pneumaMovementReset||!("x" in changes||"y" in changes)||!doc.object)return;
     const from=committedPosition(doc);
     const to={x:Number(changes.x??from.x),y:Number(changes.y??from.y)};
-    if(to.x===from.x&&to.y===from.y)return;
+
     const grapple=grappleFor(doc);
     if(options.pneumaAreaMove||grapple?.target.token===doc.uuid){
       // Resolved evasion / held-token placement is a new reset origin; never undo another workflow's movement.
       options.pneumaMoveDelta=0;
-      const previous=currentMovement(doc),fresh=initial(doc);if(fresh)changes[flag]={...fresh,onFoot:(previous?.onFoot??(previous?.spent??0)*metersPerSpace())+(options.pneumaAreaMove?Number(options.pneumaAreaDistance??0):0),start:{...to,elevation:Number(changes.elevation??from.elevation)}};
+      const record=currentMovement(doc)??initial(doc);
+      if(record){
+        const escape=options.pneumaAreaMove?Number(options.pneumaAreaDistance??0):0;
+        const onFoot=record.onFoot+escape,budgetExempt=record.budgetExempt+escape;
+        changes[flag]={...record,start:{...to,elevation:Number(changes.elevation??from.elevation)},hidden:false,
+          onFoot,budgetExempt,resetAt:onFoot,resetExempt:budgetExempt};
+      }
       return;
     }
-    const record=nextRecord(doc.object,doc,to);if(!record)return;
-    options.pneumaMoveDelta=(record.spent-(currentMovement(doc)?.spent??0))*metersPerSpace();
-    record.onFoot=(currentMovement(doc)?.onFoot??(currentMovement(doc)?.spent??0)*metersPerSpace())+Number(options.pneumaMoveDelta);
-    changes[flag]=record;
+    const previous=currentMovement(doc)??initial(doc);
+    if(!previous)return;
+    const cost=committedCost(doc,options,doc.object.getCenterPoint(from),doc.object.getCenterPoint(to));
+    if(!Number.isFinite(cost)||cost<=0)return;
+    const meters=sceneMeters(cost,doc.parent!.grid.units);
+    options.pneumaMoveDelta=meters;
+    const chargeWalk=game.settings!.get(MODULE,"areaSettings")?.evadeMove;
+    changes[flag]={...previous,hidden:false,onFoot:previous.onFoot+meters,
+      budgetExempt:previous.budgetExempt+(chargeWalk?0:meters)};
   });
   const queued=new Set<Token>();let scheduled=false;
   const enqueue=(token:Token)=>{
@@ -153,24 +196,29 @@ export function registerMovement(){
   };
   let turns=new Map<string,string>();
   const refreshTurns=(force=false)=>{
-    const next=new Map<string,string>(),combat=barCombat();
+    const next=new Map<string,string>(),combat=displayedEncounter();
     if(combat)combat.turns.forEach((c,index)=>{
-      if(c.tokenId)next.set(c.tokenId,combat.id+":"+c.id+":"+String(Number(combat.round)-(Number(combat.turn)<index?1:0))+":"+(index===Number(combat.turn)));
+      if(c.tokenId)next.set(c.tokenId,combat.id+":"+c.id+":"+movementRound(combat,c,index)+":"+(index===Number(combat.turn)));
     });
-    for(const token of canvas.tokens?.placeables??[])if(force||turns.get(token.id!)!==next.get(token.id!))enqueue(token);
+    for(const token of canvas!.tokens?.placeables??[])if(force||turns.get(token.id!)!==next.get(token.id!))enqueue(token);
     turns=next;
   };
   Hooks.on("refreshToken",(token:Token)=>{
     // The detached marker must inherit visibility immediately, before the next rendered frame.
     const display=displays.get(token);
-    if(display){display.container.visible=token.visible&&showCounter(token)&&!currentMovement((token as Token & {_original?:Token})._original?.document??token.document)?.hidden;display.container.alpha=token.alpha;display.container.renderable=token.renderable;}
+    if(display){display.container.visible=token.visible&&showMovement(token)&&!currentMovement(token.document)?.hidden;display.container.alpha=token.alpha;display.container.renderable=token.renderable;}
     enqueue(token);
   });
   Hooks.on("updateToken",(doc:TokenDocument)=>{if(doc.object)enqueue(doc.object);});
+  Hooks.on("recordToken",(doc:TokenDocument)=>{
+    if(!doc.object)return;
+    plannedCosts.delete(doc.object);
+    enqueue(doc.object);
+  });
   Hooks.on("controlToken",(token:Token)=>enqueue(token));
-  Hooks.on("updateActor",(actor:Actor)=>{for(const token of canvas.tokens?.placeables??[])if(token.actor?.uuid===actor.uuid)enqueue(token);});
-  for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,(effect:ActiveEffect)=>{
-    for(const token of canvas.tokens?.placeables??[])if(token.actor &&
+  Hooks.on("updateActor",(actor:Actor)=>{for(const token of canvas!.tokens?.placeables??[])if(token.actor?.uuid===actor.uuid)enqueue(token);});
+  for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,(effect:ActiveEffect)=>{
+    for(const token of canvas!.tokens?.placeables??[])if(token.actor &&
       [effect.parent?.uuid,effect.parent?.parent?.uuid].includes(token.actor.uuid))enqueue(token);
   });
   Hooks.on("updateUser",()=>refreshTurns(true));
@@ -181,8 +229,8 @@ export function registerMovement(){
     if(["round","turn","active","scene"].some(key=>key in changes))refreshTurns();
   });
   Hooks.on("deleteCombat",()=>refreshTurns(true));
-  for(const hook of ["createCombatant","updateCombatant","deleteCombatant"])Hooks.on(hook,(participant:Combatant,changes:Record<string,unknown>={})=>{
-    if(participant.parent?.id!==barCombat()?.id)return;
+  for(const hook of ["createCombatant","updateCombatant","deleteCombatant"] as const)Hooks.on(hook,(participant:Combatant,changes:Record<string,unknown>={})=>{
+    if(participant.parent?.id!==displayedEncounter()?.id)return;
     if(hook!=="updateCombatant"||["initiative","tokenId"].some(key=>key in changes))refreshTurns();
     const token=participant.token?.object;if(token)enqueue(token);
   });
@@ -194,9 +242,43 @@ export function registerMovement(){
   Hooks.on("updateCombat",(combat:Combat,changes:Record<string,unknown>)=>{if("round" in changes&&!combat.started)clearCombat(combat);});
   Hooks.on("deleteCombat",clearCombat);
   Hooks.once("setup",()=>{
-    CONFIG.Token.objectClass=class MovementToken extends CONFIG.Token.objectClass {
-      protected override _onDragLeftStart(event:PIXI.FederatedEvent){super._onDragLeftStart(event);if(active())draw(this,currentMovement(this.document)??initial(this.document));}
-      protected override _onDragEnd(){super._onDragEnd();draw(this);}
+    CONFIG.Token.rulerClass=class MovementRuler extends CONFIG.Token.rulerClass {
+      #showMove=false;
+      #plannedCost:number|undefined;
+
+      get #original():Token {
+        return (this.token as Token & {_original?:Token})._original??this.token;
+      }
+
+      override refresh(data:foundry.canvas.placeables.tokens.TokenRuler.Data):void {
+        const token=this.#original;
+        this.#showMove=active()&&token.visible&&!!token.actor&&showMovement(token)&&!seated(token);
+        this.#plannedCost=undefined;
+        super.refresh(data);
+        if(this.#plannedCost!==undefined){
+          plannedCosts.set(token,this.#plannedCost);
+          enqueue(token);
+        }else if(plannedCosts.delete(token)){
+          enqueue(token);
+        }
+      }
+
+      protected override _onVisibleChange():void {
+        super._onVisibleChange();
+        if(!this.visible&&plannedCosts.delete(this.#original))enqueue(this.#original);
+      }
+
+      protected override _getWaypointLabelContext(
+        waypoint:foundry.canvas.placeables.tokens.TokenRuler.Waypoint,
+        state:foundry.canvas.placeables.tokens.TokenRuler.State,
+      ){
+        const context=super._getWaypointLabelContext(waypoint,state);
+        if(!this.#showMove)return context;
+        if(context&&waypoint.stage!=="passed"&&!Number.isNaN(waypoint.measurement.cost)){
+          this.#plannedCost=waypoint.measurement.cost;
+        }
+        // The HUD shows one readout while Foundry draws the path and highlights.
+      }
     };
   });
 }

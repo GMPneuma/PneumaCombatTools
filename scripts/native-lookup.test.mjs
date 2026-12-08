@@ -3,11 +3,10 @@ import {test} from 'node:test';
 import {findNativeItem, nativeItemMatches, nativeCriticalTable} from '../dist/scripts/native-lookup.js';
 import {getTable} from '../dist/scripts/dv-hover.js';
 
-test('source identity wins over names and supports both Foundry source fields', () => {
+test('source identity wins over names and supports the v13 compendium source', () => {
   globalThis.game = {i18n:{localize:()=> 'Esquive'}};
   const named = {type:'skill',name:'Evasion'};
-  for (const source of [{_stats:{compendiumSource:'Compendium.cyberpunk-red-core.skills.Item.CzaAkwAjPDplz4nn'}},
-    {flags:{core:{sourceId:'Compendium.cyberpunk-red-core.skills.CzaAkwAjPDplz4nn'}}}]) {
+  for (const source of [{_stats:{compendiumSource:'Compendium.cyberpunk-red-core.skills.Item.CzaAkwAjPDplz4nn'}}]) {
     const translated = {type:'skill',name:'Renamed skill',...source};
     assert.equal(findNativeItem([named,translated],'Evasion'),translated);
     assert.equal(nativeItemMatches({...translated,type:'weapon'},'Evasion'),false);
@@ -16,7 +15,7 @@ test('source identity wins over names and supports both Foundry source fields', 
   assert.equal(nativeItemMatches(named,'Evasion'),true);
   assert.equal(nativeItemMatches({type:'skill',name:'Other'},'Evasion'),false);
   for(const [name,type,id] of [['Netrunner','role','g5S5E8UG1QJ4yFsp'],['Targeting Scope','cyberware','wFp72x2FXhipZXPj']])
-    assert.equal(nativeItemMatches({type,name:'Translated',flags:{core:{sourceId:`Compendium.cyberpunk-red-core.items.${id}`}}},name),true);
+    assert.equal(nativeItemMatches({type,name:'Translated',_stats:{compendiumSource:`Compendium.cyberpunk-red-core.items.${id}`}},name),true);
 });
 
 test('only Speedheal accepts separated name suffixes without source metadata', () => {
@@ -29,8 +28,7 @@ test('only Speedheal accepts separated name suffixes without source metadata', (
   assert.equal(nativeItemMatches({type:'skill',name:'Evasion (Enhanced)'},'Evasion'),false);
   assert.equal(nativeItemMatches({type:'role',name:'Medtech (Custom)'},'Medtech'),false);
   const named={type:'drug',name:'Speedheal (Enhanced)'};
-  for (const source of [{_stats:{compendiumSource:'Compendium.cyberpunk-red-core.core_drugs.Item.3xF0I3J9RnSxf4Ux'}},
-    {flags:{core:{sourceId:'Compendium.cyberpunk-red-core.core_drugs.3xF0I3J9RnSxf4Ux'}}}]) {
+  for (const source of [{_stats:{compendiumSource:'Compendium.cyberpunk-red-core.core_drugs.Item.3xF0I3J9RnSxf4Ux'}}]) {
     const sourced={type:'drug',name:'Custom Remedy',...source};
     assert.equal(findNativeItem([named,sourced],'Speedheal'),sourced);
   }

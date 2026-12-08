@@ -12,8 +12,8 @@ try {
   const opaque=svg('<path fill="#1b1f21" d="M0 0h128v128H0z"/><path fill="red" d="M40 16h24v64h40v24H40z"/>');
   window.game={settings:{get:()=>({native:'#888888',custom:'#224466',module:'#888888','native-empty':'#888888'})}};
   window.PIXI={Texture:class {constructor(image){this.image=image;}}};
-  window.loadTexture=async src=>{const image=new Image();image.src=src;await image.decode();return new PIXI.Texture(image);};
-  const native=await loadTexture(opaque);
+  window.foundry={canvas:{loadTexture:async src=>{const image=new Image();image.src=src;await image.decode();return new PIXI.Texture(image);}}};
+  const native=await foundry.canvas.loadTexture(opaque);
   const row=(id,img,extra={})=>({id,name:id,img,tab:'native',...extra});
   statusTest.setStatusColorRows([row('leg',glyph,{aliases:['native-leg']}),row('boxed',opaque,{tab:'custom'}),row('addiction',glyph,{group:'addiction'}),row('missing','data:image/png,invalid')]);
   const effects=[{statuses:new Set(['native-leg']),img:opaque,name:'leg'},{statuses:new Set(['boxed']),img:opaque},{statuses:new Set(['unknown']),img:opaque},{statuses:new Set(['addiction']),img:opaque},{statuses:new Set(['missing']),img:opaque}];

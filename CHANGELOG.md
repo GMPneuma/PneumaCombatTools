@@ -308,7 +308,6 @@ Validation: production build, strict type checks, automated tests and the native
 - Add "Only show Hover DVs during active encounter", enabled by default. Require an active, started encounter on the current scene while enabled.
 - Route Molotov Cocktails through the incendiary grenade area workflow with 5d6 damage, scatter, evasion and armor-penetration-dependent fire application.
 - Distinguish duplicate CTH ranged weapons by loaded ammunition type; show magazine counts when types match and refresh after reload/load.
-- Correct legacy standalone QuickHack icon paths in the HUD and repair stored world, actor and unlinked token-item image paths during GM initialization.
 - Add a public combat-end summary with round reached, player/NPC counts, player critical injuries, defeated/dead participants and observed cleanup results. Keep the cleanup button and mutations GM-only. Mark mid-encounter injury tracking as partial.
 - Group eligible First Aid/Paramedic choices into small click-to-expand Stabilize and QuickFix submenus. Show applicable DVs and skill + STAT bases; keep single-skill choices directly clickable.
 - Exclude the docs directory from the installed module package while retaining it in the repository.
@@ -619,7 +618,7 @@ Jack-In and QuickHack require wall-based line of sight from the attacker center 
 
 QuickHack program items use `Quickhack: <name>` in world and actor inventories, when newly created. The Booster class is unchanged.
 
-Create the CombatTools QuickHack folder layout, initialize all eleven program items, and connect the launcher weapon to the existing Jack In / QuickHack workflow. Preserve legacy folders and backups; defer cleanup until at least v0.8.0.
+Create the CombatTools QuickHack folder layout, initialize all eleven program items, and connect the launcher weapon to the existing Jack In / QuickHack workflow.
 
 ## 0.3.0 - 2026-09-20
 

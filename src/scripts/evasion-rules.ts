@@ -18,8 +18,10 @@ export function evasionOffer(ranged: boolean, mode: "raw" | "none" | "custom", r
   if (result.free) return { ...result, reason: "Free evasion · " + result.free + " remaining" };
   if (rules.rule === "noAdditional") return { ...result, allowed: false, reason: "No evasions remaining" };
   if (rules.rule === "flat") result.penalty = -4;
-  else if (rules.rule === "cumulative") result.penalty = -(used - allowance + 1);
-  else result.cost = rules.luckCost;
+  else if (rules.rule === "cumulative" || rules.rule === "cumulative2") {
+    const step = rules.rule === "cumulative2" ? 2 : 1;
+    result.penalty = -step * (used - allowance + 1);
+  } else result.cost = rules.luckCost;
   if (result.cost > facts.luck) return { ...result, allowed: false, reason: "Insufficient LUCK · requires " + result.cost };
   result.reason = result.cost ? "This evasion will spend " + result.cost + " Luck"
     : "Additional ranged evasion: " + result.penalty;

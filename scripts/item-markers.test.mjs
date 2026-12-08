@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getItemMarkers, setItemMarker, clearItemMarker } from "../dist/scripts/item-markers.js";
@@ -31,7 +32,7 @@ test("validate keys, labels, ownership, and clear description when replaced",asy
 
 test("boomerangs return only on forward rounds under the elected GM, preserving other items and markers",async()=>{
  const {returnCombatBoomerangs}=await import("../dist/scripts/item-markers.js");
- const gm={id:"gm",active:true,isGM:true};globalThis.game={user:gm,users:[gm]};
+ const gm={id:"gm",active:true,isGM:true};globalThis.game={user:gm,users:mockUsers([gm])};
  const boom=item();boom.name="Ranger Combat Boomerang";boom.type="weapon";
  const knife=item();knife.type="weapon";
  await setItemMarker(boom,"used",{label:"Used"});await setItemMarker(boom,"disabled",{label:"Disabled"});

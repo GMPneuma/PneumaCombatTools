@@ -1,3 +1,4 @@
+import {tokenHUD} from "./hud-v13.js";
 import {updateTouchesPath} from "./update-path.js";
 import {primaryGM} from "./shared.js";
 import {isCombatBoomerang} from "./thrown-weapons.js";
@@ -83,13 +84,13 @@ export function registerItemMarkers(): void {
     render: renderItemMarkers, decorate: decorateItemList,
     presets: Object.freeze({ used: Object.freeze({label:"Used"}), disabled: Object.freeze({label:"Disabled"}) }),
   }) };
-  Hooks.on("renderActorSheet", (sheet: ActorSheet, html: JQuery) => {
-    if (html[0]) decorateItemList(html[0], sheet.actor);
+  Hooks.on("renderActorSheetV2", (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => {
+    decorateItemList(html, sheet.actor);
   });
   Hooks.on("updateItem", (item: Item, changes: Record<string, unknown>) => {
     if (!updateTouchesPath(changes, "flags.pneuma-combattools.itemMarkers")) return;
     // Native document updates refresh actor sheets; the open CTH also needs rebuilding.
-    const hud = canvas.tokens?.hud;
-    if (item.parent && hud?.rendered) hud.render(true);
+    const hud = tokenHUD();
+    if (item.parent && hud?.rendered) void hud.render();
   });
 }

@@ -1,4 +1,4 @@
-import { primaryGM as electedGM } from "../shared.js";
+import {GMRequests} from "../gm-request.js";
 import {displayedEncounter,sceneEncounter,resolveEncounter,encounterRef,type EncounterRef} from "../encounter.js";
 import { requireCombatSocket } from "../socket-health.js";
 import { MODULE } from "./availability.js";
@@ -17,10 +17,10 @@ export interface Connection extends Partial<EncounterRef> {
   breachResults?: string[];
   awareness?: {alerted:boolean; revealAttacker:boolean; jackInDetected:boolean; quickhackDetected:boolean; audience:string};
 }
-const keyFor = (sourceUuid: string, targetUuid: string) => encodeURIComponent(sourceUuid + "|" + targetUuid).replaceAll(".", "%2E");
+export const connectionKey = (sourceUuid: string, targetUuid: string) => encodeURIComponent(sourceUuid + "|" + targetUuid).replaceAll(".", "%2E");
 export const trackingCombat = () => displayedEncounter();
 export function connectionFor(source: Actor, targetUuid: string, combat=trackingCombat()): Connection | undefined {
-  return combat ? foundry.utils.getProperty(combat, `flags.${MODULE}.quickhackConnections.${keyFor(source.uuid, targetUuid)}`) as Connection | undefined : undefined;
+  return combat ? foundry.utils.getProperty(combat, `flags.${MODULE}.quickhackConnections.${connectionKey(source.uuid, targetUuid)}`) as Connection | undefined : undefined;
 }
 export function activeConnection(source: Actor, targetUuid: string, id?: string, combat=trackingCombat()) {
   const connection = connectionFor(source, targetUuid,combat);
@@ -43,7 +43,7 @@ function mergeAwareness(connection: Connection, result: QuickhackResult) {
 interface ConnectRequest { quickhackType: "connect" | "awareness" | "breach"; id: string; messageId: string; requesterId: string }
 interface DisconnectRequest { quickhackType: "disconnect"; id: string; requesterId: string; combatUuid: string; sourceUuid: string; targetUuid: string; connectionId: string; encounter:EncounterRef }
 interface Reply { quickhackType: "connected"; id: string; requesterId: string; gmId: string; error?: string }
-const requests = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+const requests = new GMRequests();
 const queues = new Map<string, Promise<unknown>>();
 const channel = `module.${MODULE}`;
 function serialized<T>(combat: Combat, operation: () => Promise<T>): Promise<T> {
@@ -74,7 +74,7 @@ async function connect(request: ConnectRequest) {
       // Expected progress makes repeated messages and simultaneous attempts idempotent.
       if (connection.breachResults?.includes(message.id!)) return;
       if (result.success && ice.blocked && result.breachCleared === (connection.breachCleared ?? 0)) {
-        const path = `flags.${MODULE}.quickhackConnections.${keyFor(actor.uuid,result.targetActorUuid)}`;
+        const path = `flags.${MODULE}.quickhackConnections.${connectionKey(actor.uuid,result.targetActorUuid)}`;
         await combat.update({[path + ".breachCleared"]: ice.cleared + 1,
           [path + ".breachResults"]: [...connection.breachResults ?? [], message.id!]});
       }
@@ -85,7 +85,7 @@ async function connect(request: ConnectRequest) {
       if (!connection) return;
       const awareness = mergeAwareness(connection,result);
       if (!connection.awareness || Object.entries(awareness).some(([key,value])=>connection.awareness?.[key as keyof typeof awareness]!==value))
-        await combat.update({[`flags.${MODULE}.quickhackConnections.${keyFor(actor.uuid,result.targetActorUuid)}.awareness`]:awareness});
+        await combat.update({[`flags.${MODULE}.quickhackConnections.${connectionKey(actor.uuid,result.targetActorUuid)}.awareness`]:awareness});
       return;
     }
     if (isEjected(actor, result.targetActorUuid,combat)) throw new Error("Ejected: cannot Jack In to this target again during this encounter.");
@@ -97,7 +97,7 @@ async function connect(request: ConnectRequest) {
     const previous = connectionFor(actor, result.targetActorUuid,combat);
     if (previous?.id === connection.id || previous && previous.connectedAt >= connection.connectedAt) return;
     // Encounter-owned state survives reloads without leaking restrictions into a new combat.
-    if (previous?.id !== connection.id) await combat.update({ ["flags." + MODULE + ".quickhackConnections." + keyFor(actor.uuid, result.targetActorUuid)]: connection });
+    if (previous?.id !== connection.id) await combat.update({ ["flags." + MODULE + ".quickhackConnections." + connectionKey(actor.uuid, result.targetActorUuid)]: connection });
     // The encounter's connection ID already records this result. Avoid a
     // redundant message flag update: Foundry v12 rerenders even with render:false.
   });
@@ -107,11 +107,7 @@ export async function establishConnection(message: ChatMessage) {
   requireCombatSocket();
   const request: ConnectRequest = { quickhackType: resultFlag(message)?.type === "breach" ? "breach" : resultFlag(message)?.type === "quickhack" ? "awareness" : "connect", id: foundry.utils.randomID(), messageId: message.id!, requesterId: game.user!.id };
   if (primaryGM()) return connect(request);
-  if (!game.users!.some(user => user.active && user.isGM)) throw new Error("This function does not work without an active GM logged in.");
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => { requests.delete(request.id); reject(new Error("Jack-In connection was not confirmed by the GM.")); }, 10000);
-    requests.set(request.id, { resolve, reject, timer }); game.socket!.emit(channel, request);
-  });
+  return requests.request(request.id, () => game.socket!.emit(channel, request), 10000, "Jack-In connection was not confirmed by the GM.");
 }
 export async function ejectConnection(source: Actor, targetUuid: string, connectionId: string, ref:Partial<EncounterRef>) {
   const combat = resolveEncounter(ref);
@@ -119,7 +115,7 @@ export async function ejectConnection(source: Actor, targetUuid: string, connect
   return serialized(combat, async () => {
     if (resolveEncounter(ref)?.uuid !== combat.uuid) return false;
     const connection = activeConnection(source, targetUuid, connectionId,combat); if (!connection) return false;
-    await combat.update({ ["flags." + MODULE + ".quickhackConnections." + keyFor(source.uuid, targetUuid)]: { ...connection, state: "ejected" } });
+    await combat.update({ ["flags." + MODULE + ".quickhackConnections." + connectionKey(source.uuid, targetUuid)]: { ...connection, state: "ejected" } });
     return true;
   });
 }
@@ -135,7 +131,7 @@ async function disconnect(request: DisconnectRequest) {
     if (!enabled() || resolveEncounter(request.encounter)?.uuid !== combat.uuid) throw new Error("The encounter changed.");
     const connection = activeConnection(source, request.targetUuid, request.connectionId,combat);
     if (!connection) return;
-    await combat.update({ ["flags." + MODULE + ".quickhackConnections." + keyFor(source.uuid, request.targetUuid)]: { ...connection, state: "disconnected" } });
+    await combat.update({ ["flags." + MODULE + ".quickhackConnections." + connectionKey(source.uuid, request.targetUuid)]: { ...connection, state: "disconnected" } });
   });
 }
 /** Voluntary disconnection does not impose the forced-ejection restriction. */
@@ -147,11 +143,7 @@ export async function jackOut(source: Actor, targetUuid: string) {
   const request: DisconnectRequest = { quickhackType: "disconnect", id: foundry.utils.randomID(), requesterId: game.user!.id,
     encounter:encounterRef(combat,connection.combatScene,connection.combatTokens), combatUuid: combat.uuid, sourceUuid: source.uuid, targetUuid, connectionId: connection.id };
   if (primaryGM()) return disconnect(request);
-  if (!game.users!.some(user => user.active && user.isGM)) throw new Error("This function does not work without an active GM logged in.");
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => { requests.delete(request.id); reject(new Error("Jack Out was not confirmed by the GM.")); }, 10000);
-    requests.set(request.id, { resolve, reject, timer }); game.socket!.emit(channel, request);
-  });
+  return requests.request(request.id, () => game.socket!.emit(channel, request), 10000, "Jack Out was not confirmed by the GM.");
 }
 export function registerConnections() {
 
@@ -161,12 +153,8 @@ export function registerConnections() {
       void disconnect(payload).then(() => sendReply(payload), error => sendReply(payload, String(error)));
     } else if ((payload.quickhackType === "connect" || payload.quickhackType === "awareness" || payload.quickhackType === "breach") && primaryGM()) {
       void connect(payload).then(() => sendReply(payload), error => sendReply(payload, String(error)));
-    } else if (payload.quickhackType === "connected" && payload.requesterId === game.user!.id) {
-      const gm = electedGM();
-      if (gm?.id !== payload.gmId) return;
-      const request = requests.get(payload.id); if (!request) return;
-      clearTimeout(request.timer); requests.delete(payload.id);
-      if (payload.error) request.reject(new Error(payload.error)); else request.resolve();
+    } else if (payload.quickhackType === "connected") {
+      requests.reply({id:payload.id, user:payload.requesterId, gm:payload.gmId, error:payload.error}, undefined);
     }
   });
 }
@@ -182,6 +170,6 @@ export async function overrideBreach(source: Actor, target: Actor, cleared: numb
   await serialized(combat, async () => {
     const connection = activeConnection(source, target.uuid, original.id, combat);
     if (!connection || resolveEncounter(connection)?.uuid !== combat.uuid) throw Error("The connection changed.");
-    await combat.update({[`flags.${MODULE}.quickhackConnections.${keyFor(source.uuid,target.uuid)}.breachCleared`]: selfIce(target, cleared).cleared});
+    await combat.update({[`flags.${MODULE}.quickhackConnections.${connectionKey(source.uuid,target.uuid)}.breachCleared`]: selfIce(target, cleared).cleared});
   });
 }

@@ -1,4 +1,6 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import test from 'node:test';
+globalThis.CSS={escape:String};
 import assert from 'node:assert/strict';
 import {PendingCardRefresh} from '../dist/scripts/pending-card-refresh.js';
 import {quickhackLookup, quickhackId, availableQuickhacks} from '../dist/scripts/quickhack/availability.js';
@@ -10,7 +12,7 @@ test('large pending history refreshes only the requested actor and does not over
   const frames=[],finished=[],updated=[];
   globalThis.requestAnimationFrame=fn=>frames.push(fn);
   globalThis.game={user:{isGM:true}};
-  globalThis.ui={chat:{element:{find:()=>({length:1})}}};
+  globalThis.ui={chat:{element:{querySelector:()=>true}}};
   let membershipChecks=0;
   const tracker=new PendingCardRefresh(message=>{
     updated.push(message.id);return new Promise(resolve=>finished.push(resolve));
@@ -47,31 +49,33 @@ test('quickhack inventory matching uses one catalog snapshot and notices later s
 
 test('duplicate injury draws reuse loaded documents and yield without changing native results',async()=>{
   let draws=0,lookups=0,timerRan=false;
-  const table={results:{contents:[{text:'Owned'},{text:'New'}]},draw:async()=>{
-    draws++;return {results:[{text:draws<=40?'Owned':'New'}],roll:{total:7}};
+  const table={results:{contents:[{description:'Owned'},{description:'New'}]},draw:async()=>{
+    draws++;return {results:[{description:draws<=40?'Owned':'New'}],roll:{total:7}};
   }};
   setTimeout(()=>{timerRan=true;},0);
   const result=await drawCriticalInjury(table,async name=>{lookups++;return {name,type:'criticalInjury'};},name=>name==='Owned','reroll');
   assert.equal(draws,41);assert.equal(lookups,2);assert.equal(result.item.name,'New');assert.equal(result.result.roll.total,7);
+  await assert.rejects(drawCriticalInjury(table,async name=>({name,type:'criticalInjury'}),()=>true,'reroll'),/every injury/);
+  assert.equal(draws,41,'an exhausted table must not draw again');
   assert.equal(timerRan,true,'long rerolls allow rendering/input timers to run');
-  await assert.rejects(drawCriticalInjury({...table,draw:async()=>({results:[]})},async()=>{},()=>false,'reroll'),/one injury/);
+  await assert.rejects(drawCriticalInjury({...table,draw:async()=>({results:[]})},async name=>({name,type:'criticalInjury'}),()=>false,'reroll'),/one injury/);
 });
 
 test('grenade toolbar processes individual changed templates without rescanning the collection',async()=>{
   globalThis.FormApplication=class{};
-  globalThis.foundry={utils:{getProperty:property}};
+  globalThis.foundry=mockFoundry({utils:{getProperty:property}});
   const hooks={},templates=Array.from({length:100},(_,i)=>({id:String(i),hidden:false,flags:{'pneuma-combattools':{grenadeCombat:'combat'}}}));
   let scans=0;
   templates.filter=function(fn){scans++;return Array.prototype.filter.call(this,fn);};
   const scene={templates};for(const template of templates)template.parent=scene;
   globalThis.canvas={scene};globalThis.game={user:{isGM:true}};
   globalThis.Hooks={on:(name,fn)=>hooks[name]=fn,once(){}};
-  const controls=[{name:'token',tools:[]}];globalThis.ui={controls:{controls,render(){}}};
+  const controls={tokens:{name:"tokens",tools:{}}};globalThis.ui={controls:{controls,render(){}}};
   const {registerFootprintControl}=await import('../dist/scripts/aoe/footprint-control.js');
   registerFootprintControl(async()=>{},assert.fail);hooks.getSceneControlButtons(controls);
   assert.equal(scans,1);
   for(const template of templates){template.hidden=true;hooks.updateMeasuredTemplate(template);}
-  assert.equal(scans,1);assert.equal(controls[0].tools[0].visible,false);
-  templates[0].hidden=false;hooks.updateMeasuredTemplate(templates[0]);assert.equal(controls[0].tools[0].visible,true);
-  hooks.deleteMeasuredTemplate(templates[0]);assert.equal(controls[0].tools[0].visible,false);
+  assert.equal(scans,1);assert.equal(Object.values(controls.tokens.tools)[0].visible,false);
+  templates[0].hidden=false;hooks.updateMeasuredTemplate(templates[0]);assert.equal(Object.values(controls.tokens.tools)[0].visible,true);
+  hooks.deleteMeasuredTemplate(templates[0]);assert.equal(Object.values(controls.tokens.tools)[0].visible,false);
 });

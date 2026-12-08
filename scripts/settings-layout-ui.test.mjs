@@ -9,19 +9,22 @@ try {
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
  await page.addStyleTag({content:await readFile('dist/styles/homebrew-badge.css','utf8')});
  await page.evaluate(()=>{
-  window.settingsHooks={};
+  window.settingsHooks={};window.foundry={utils:{getRoute:path=>"/"+path}};
   window.Hooks={once:(event,fn)=>{if(event==='init')fn();},on:(event,fn)=>(settingsHooks[event]??=[]).push(fn)};
   window.game={system:{id:'cyberpunk-red-core'}};
  });
- await page.addScriptTag({content:(await readFile('dist/scripts/settings-layout.js','utf8')).replaceAll('export ','')+'\nwindow.groupModuleSettings=groupModuleSettings;'});
- await page.addScriptTag({content:(await readFile('dist/scripts/homebrew-badge.js','utf8')).replaceAll('export ','')});
+ await page.addScriptTag({content:(await readFile('dist/scripts/settings-layout.js','utf8')).replace(/^import .*$/gm,'').replaceAll('export ','')+'\nwindow.groupModuleSettings=groupModuleSettings;'});
  const result=await page.evaluate(()=>{
   const form=document.querySelector('form');
   const defs={combatBarDock:['bottom-left','top-right','bottom-docked','top-center'],combatBarOrientation:['vertical','horizontal']};
-  const keys=['routeSheetAttacks','injuryTurnEndReminder','movementTracking','ablateBlockedHits','maNoAblation','npcAutoEvasion','combatBar','turnMarkerEnabled','turnMarkerDisplay','quickhackEnabled','quickhackMode',...Object.keys(defs),'combatBarSize','combatBarFullWidth','combatBarResizeMacros','criticalInjuries','eyeHUD','eyeHUDDock','biomonitorShowHP','hoverDV','hoverAutofire'];
+  const keys=['turnMarkerEnabled','routeSheetAttacks','injuryTurnEndReminder','movementTracking','smartAmmoHomebrew','ablateBlockedHits','npcAutoEvasion','combatBar','quickhackEnabled','quickhackMode',...Object.keys(defs),'combatBarSize','combatBarFullWidth','combatBarResizeMacros','criticalInjuries','eyeHUD','eyeHUDDock','biomonitorShowHP','hoverDV','hoverDVEncounterOnly','hoverEKGSize'];
   for(const key of keys){const row=document.createElement('div');row.className='form-group';row.innerHTML='<label for="setting-'+key+'">'+key+'</label>'+(defs[key]?'<select id="setting-'+key+'" name="pneuma-combattools.'+key+'">'+defs[key].map(v=>'<option>'+v+'</option>').join('')+'</select>':'<input id="setting-'+key+'" name="pneuma-combattools.'+key+'" type="checkbox">');form.append(row);}
-  const menu=document.createElement("div");menu.className="form-group submenu";menu.innerHTML='<label>Turn Indicator</label><button type="button" data-key="pneuma-combattools.turnMarkerSettings">Configure</button>';form.append(menu);menu.querySelector("button").addEventListener("click",()=>window.indicatorMenuOpened=true);
-  form.querySelector('[name$=combatBar]').checked=true;form.querySelector('[name$=turnMarkerEnabled]').checked=true;
+  const visibility=document.createElement('div');visibility.className='form-group';visibility.innerHTML='<label>Hover EKG visibility</label><button data-key="pneuma-combattools.ekgVisibilitySettings">Configure</button>';form.append(visibility);
+  const barMenu=document.createElement("div");barMenu.className="form-group";barMenu.innerHTML='<button type="button" data-key="pneuma-combattools.combatBarSettings">Configure</button>';form.append(barMenu);
+  const armor=document.createElement('div');armor.className='form-group';armor.innerHTML='<label>Close Combat Armor Rules</label><button data-key="pneuma-combattools.closeArmorMenu">Configure</button>';form.append(armor);
+  const menu=document.createElement("div");menu.className="form-group submenu";menu.innerHTML='<label>Turn Indicator Styles</label><button type="button" data-key="pneuma-combattools.turnMarkerSettings">Styles</button>';form.append(menu);menu.querySelector("button").addEventListener("click",()=>window.indicatorMenuOpened=true);
+  const options=menu.cloneNode(true); options.querySelector('label').textContent='Turn Indicator Options'; options.querySelector('button').dataset.key='pneuma-combattools.turnIndicatorOptions'; options.querySelector('button').textContent='Options'; form.append(options);
+  form.querySelector('[name$=combatBar]').checked=true; form.querySelector('[name$=turnMarkerEnabled]').checked=true;
   for(let pass=0;pass<2;pass++){groupModuleSettings(form);for(const fn of settingsHooks.renderSettingsConfig??[])fn({},[form]);}
   const radios=[...form.querySelectorAll('input[type=radio]')];
   const initial=radios.map(r=>r.checked);
@@ -40,46 +43,46 @@ try {
  await page.getByRole('radio',{name:'Top center',exact:true}).click();
  assert.equal(await page.locator('select[name$="combatBarDock"]').inputValue(),'top-center');
  assert.equal(result.values['pneuma-combattools.combatBarDock'],'top-right');assert.equal(result.values['pneuma-combattools.combatBarOrientation'],'horizontal');assert.equal(result.hidden,true);
- assert.deepEqual(result.groups,['Attack & Damage Cards','Evasion & Area Attacks','Movement & Initiative','Turn Indicator','Injuries & Effects','QuickHack','Combat Bar','Token HUD & Targeting','Biomonitor']);
+ assert.deepEqual(result.groups,['Attack & Damage Cards','Combat Rules','Movement & Initiative','Turn Indicator','Injuries & Effects','QuickHack','Combat Bar','Token HUD & Targeting','Biomonitor']);
  assert.equal(await page.locator('[name="pneuma-combattools.routeSheetAttacks"]').isChecked(),false);
  assert.equal(await page.locator('[name="pneuma-combattools.routeSheetAttacks"]').evaluate(n=>n.closest('fieldset').dataset.combatSettingsGroup),'combat');
+ const encounterOnly=page.locator('[name$="hoverDVEncounterOnly"]');
+ assert.ok(await encounterOnly.evaluate(input=>{
+   const row=input.closest('.form-group'),parent=row.previousElementSibling;
+   return parent.querySelector('[name$="hoverDV"]') && row.getBoundingClientRect().left>parent.getBoundingClientRect().left;
+ }));
+ const size=page.locator('[name$="hoverEKGSize"]');
+ assert.equal(await size.evaluate(n=>n.closest('.form-group').previousElementSibling.querySelector('button').dataset.key),'pneuma-combattools.ekgVisibilitySettings');
+ assert.ok(await page.locator('[name$="hoverDV"]').isVisible());
  const blocked=page.locator('[name="pneuma-combattools.ablateBlockedHits"]');
  assert.equal(await blocked.isChecked(),false);
- assert.equal(await blocked.evaluate(n=>n.closest('fieldset').dataset.combatSettingsGroup),'combat');
- assert.equal(await blocked.evaluate(n=>n.closest('.form-group').previousElementSibling.querySelector('input').name),'pneuma-combattools.maNoAblation');
+ assert.equal(await blocked.evaluate(n=>n.closest('fieldset').dataset.combatSettingsGroup),'evasion');
+ assert.deepEqual(await blocked.evaluate(n=>Array.from(n.closest('fieldset').querySelectorAll('input,button'),el=>el.name||el.dataset.key).slice(-3)),['pneuma-combattools.closeArmorMenu','pneuma-combattools.smartAmmoHomebrew','pneuma-combattools.ablateBlockedHits']);
  const blockedLabel=page.locator('label[for="setting-ablateBlockedHits"]');
- assert.equal(await blockedLabel.locator('.pneuma-homebrew-rule-icon').count(),1);
- assert.equal(await blockedLabel.locator('.pneuma-homebrew-badge').count(),0);
- assert.equal(await blockedLabel.locator('i').getAttribute('aria-label'),'Homebrew rule');
- assert.equal(await blockedLabel.locator('i').evaluate(n=>getComputedStyle(n).color),'rgb(198, 40, 40)');
- assert.equal(await page.locator('label[for="setting-maNoAblation"] .pneuma-homebrew-badge').count(),1);
+ assert.equal(await blockedLabel.locator('i.fa-beer-mug-empty').count(),1);
+ assert.match(await page.locator('.form-group:has([data-key="pneuma-combattools.closeArmorMenu"]) > label').locator('img.pneuma-homebrew-badge').getAttribute('src'),/pneuma-homebrew.png/);
  await blockedLabel.click();assert.equal(await blocked.isChecked(),true);
  assert.equal(await page.locator('form').evaluate(n=>new FormData(n).get('pneuma-combattools.ablateBlockedHits')),'on');
  await blocked.focus();await page.keyboard.press('Space');assert.equal(await blocked.isChecked(),false);
  assert.equal(await page.locator('form').evaluate(n=>new FormData(n).has('pneuma-combattools.ablateBlockedHits')),false);
+ assert.deepEqual(await page.locator('[data-combat-settings-group="turn-marker"] button').allTextContents(),["Styles","Options"]);
  await page.locator('[data-key="pneuma-combattools.turnMarkerSettings"]').click();assert.equal(await page.evaluate(()=>indicatorMenuOpened),true);
  assert.equal(await page.locator('[data-key="pneuma-combattools.turnMarkerSettings"]').evaluate(n=>n.closest('fieldset').dataset.combatSettingsGroup),'turn-marker');
  await page.locator('input[type=radio]').nth(2).focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('input[type=radio]').nth(3).isChecked(),true);
  await page.locator('input[type=radio]').nth(4).click();
  assert.equal(await page.locator('select[name$="combatBarDock"]').inputValue(),'bottom-docked');
  assert.equal(await page.locator('[name$=combatBarFullWidth]').isVisible(),true);
- const dockLayout=await page.evaluate(()=>{
-   const row=document.querySelector('.pneuma-bar-position-row'),box=e=>e.getBoundingClientRect();
-   return {height:box(row).height,radiosRight:box(row.querySelector('.pneuma-bar-positions')).right,optionsLeft:box(row.querySelector('.pneuma-bar-dock-options')).left};
- });
- assert.equal(dockLayout.height,positionLayout.height,'Position changes preserve settings height');
- assert.ok(dockLayout.optionsLeft>dockLayout.radiosRight,'Dock options sit to the right of radios');
+ assert.ok(await page.locator('.pneuma-bar-dock-options').evaluate(e=>e.getBoundingClientRect().top>=e.parentElement.querySelector('.pneuma-bar-positions').getBoundingClientRect().bottom));
  assert.equal(await page.locator('[name$=combatBarResizeMacros]').isVisible(),true);
  assert.equal(await page.locator('select[name$="combatBarOrientation"]').inputValue(),'horizontal');
- await page.locator('[data-hover-dv-mode]').selectOption('autofire');assert.equal(await page.locator('[name$="hoverDV"]').isChecked(),true);assert.equal(await page.locator('[name$="hoverAutofire"]').isChecked(),true);
- await page.locator('[data-hover-dv-mode]').selectOption('single');assert.equal(await page.locator('[name$="hoverAutofire"]').isChecked(),false);
- await page.locator('[data-hover-dv-mode]').selectOption('off');assert.equal(await page.locator('[name$="hoverDV"]').isChecked(),false);
  for(const [key,id] of [['turnMarkerEnabled','turn-marker'],['quickhackEnabled','quickhack'],['combatBar','combat-bar']]) {
   const master=page.locator('[name="pneuma-combattools.'+key+'"]');
   await master.uncheck();
+  if(id==="turn-marker") assert.equal(await page.locator('[data-combat-settings-group="turn-marker"] button:disabled').count(),2);
   assert.ok(await page.locator('[data-combat-settings-group="'+id+'"] .form-group').evaluateAll(rows=>rows.slice(1).every(row=>row.inert&&row.getAttribute('aria-disabled')==='true')));
   assert.equal(await page.locator('[data-combat-settings-group="'+id+'"] .form-group').first().locator('input').getAttribute('name'),'pneuma-combattools.'+key);
   await master.check();
+  if(id==="turn-marker") assert.equal(await page.locator('[data-combat-settings-group="turn-marker"] button:enabled').count(),2);
   assert.ok(await page.locator('[data-combat-settings-group="'+id+'"] .form-group').evaluateAll(rows=>rows.every(row=>!row.inert)));
  }
  await page.screenshot({path:tmpdir()+'/pct-settings-cleanup.png'});
@@ -98,7 +101,7 @@ try {
  });
  const compactHeight=await page.locator('.pneuma-bar-position-row').evaluate(e=>e.getBoundingClientRect().height);
  await page.locator('input[type=radio]').nth(0).click();
- assert.equal(await page.locator('.pneuma-bar-position-row').evaluate(e=>e.getBoundingClientRect().height),compactHeight);
+ assert.ok(await page.locator('.pneuma-bar-position-row').evaluate(e=>e.getBoundingClientRect().height)<compactHeight);
  await page.locator('input[type=radio]').nth(4).click();
  assert.equal(await page.locator('.pneuma-bar-position-row').evaluate(e=>e.getBoundingClientRect().height),compactHeight);
  assert.ok(await page.locator('form').evaluate(e=>e.scrollWidth===e.clientWidth),'Compact editor has no horizontal overflow');

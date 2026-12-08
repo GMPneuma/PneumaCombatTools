@@ -1,3 +1,4 @@
+import {GMRequests} from "./gm-request.js";
 import {primaryGM} from "./shared.js";
 import {withActorMutation} from "./actor-mutation.js";
 import {canRenderCombatCard} from "./card-structure.js";
@@ -9,11 +10,9 @@ interface Request {message:string;instance:string;user:string}
 interface Wire extends Request {reversalType:"request"|"reply";id:string;gm?:string;error?:string}
 const selector='.pneuma-damage-applied [data-action="reverseDamage"]';
 const state=(message:ChatMessage,id:string)=>foundry.utils.getProperty(message,`flags.${M}.damageReversals.${id}`) as State|undefined;
-/** Older compact receipts already have a unique breakdown class. */
 export function reversalInstance(button:Element):string|undefined {
   const card=button.closest<HTMLElement>('.pneuma-damage-applied');
-  return card?.dataset.damageInstance??Array.from(card?.querySelector('.pneuma-applied-details')?.classList??[])
-    .find(name=>name.startsWith('pneuma-applied-details-'))?.slice('pneuma-applied-details-'.length);
+  return card?.dataset.damageInstance;
 }
 let queue:Promise<unknown>=Promise.resolve();
 export function reverseDamageOnce(request:Request):Promise<void> {
@@ -32,9 +31,7 @@ async function reverse({message:messageId,instance,user:userId,id}:Request & {id
   if(!button)throw Error("Damage application is unavailable.");
   const receipt=button.closest<HTMLElement>('.pneuma-damage-applied')!;
   const uuid=receipt.dataset.damageActor;
-  const actor=(uuid?await fromUuid(uuid as Parameters<typeof fromUuid>[0]):button.dataset.tokenId
-    ?(game.actors as unknown as {tokens:Record<string,Actor>})?.tokens?.[button.dataset.tokenId]
-    :game.actors?.get(button.dataset.actorId??"")) as Actor|null|undefined;
+  const actor=(uuid?await fromUuid(uuid as Parameters<typeof fromUuid>[0]):null) as Actor|null|undefined;
   if(!actor)throw Error("Damage target is unavailable.");
   const values=[button.dataset.hpReduction,button.dataset.ablation,button.dataset.shieldAblation].map(value=>Number.parseInt(value??"",10));
   if(values.some(value=>!Number.isFinite(value))||!button.dataset.location)throw Error("Native damage reversal data is incomplete.");
@@ -50,16 +47,14 @@ async function reverse({message:messageId,instance,user:userId,id}:Request & {id
     throw Error("Reversal interrupted. Check HP and armor manually; this application cannot be reversed again. "+String(error));
   }
 }
-const pending=new Map<string,{resolve:()=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
+const requests = new GMRequests();
 function send(message:string,instance:string):Promise<void> {
   if(!game.user?.isGM)throw Error("Only a GM can reverse damage.");
   requireCombatSocket();const gm=primaryGM();if(!gm)throw Error("This function does not work without an active GM logged in.");
   const wire:Wire={reversalType:"request",id:foundry.utils.randomID(),message,instance,user:game.user!.id!};
   if(game.user!.id===gm.id)return reverseDamageOnce(wire);
-  return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(wire.id);reject(Error("Reversal not confirmed. Check the card before trying again."));},30000);
-    pending.set(wire.id,{resolve,reject,timer});game.socket!.emit("module."+M,wire);
-  });
+  return requests.request(wire.id, () => game.socket!.emit("module."+M,wire),
+    30000, "Reversal not confirmed. Check the card before trying again.");
 }
 const bound=new WeakSet<HTMLElement>();
 export function bindDamageReversal(message:ChatMessage,root:HTMLElement):void {
@@ -91,13 +86,12 @@ export function bindDamageReversal(message:ChatMessage,root:HTMLElement):void {
   },true);
 }
 export function registerDamageReversal():void {
-  Hooks.on("renderChatMessage",(message:ChatMessage,html:JQuery)=>{if(html[0])bindDamageReversal(message,html[0]);});
+  Hooks.on("renderChatMessageHTML",(message:ChatMessage,html: HTMLElement)=>{if(html)bindDamageReversal(message,html);});
   Hooks.once("ready",()=>game.socket!.on("module."+M,(wire:Wire)=>{
     if(wire?.reversalType==="request"&&game.user?.id===primaryGM()?.id){
       void reverseDamageOnce(wire).then(()=>game.socket!.emit("module."+M,{...wire,reversalType:"reply",gm:game.user!.id}),error=>game.socket!.emit("module."+M,{...wire,reversalType:"reply",gm:game.user!.id,error:String(error.message??error)}));
-    }else if(wire?.reversalType==="reply"&&wire.user===game.user?.id&&wire.gm===primaryGM()?.id){
-      const entry=pending.get(wire.id);if(!entry)return;clearTimeout(entry.timer);pending.delete(wire.id);
-      if(wire.error)entry.reject(Error(wire.error));else entry.resolve();
+    }else if(wire?.reversalType==="reply"){
+      requests.reply(wire, undefined);
     }
   }));
 }

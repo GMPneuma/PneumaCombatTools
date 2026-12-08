@@ -14,7 +14,7 @@ Use [settings reference](settings-reference.md) to review related options togeth
 
 Add participants and start combat before using tracked QuickHack, EMP or homebrew evasion. Workflows use the active, started encounter for the scene, including EMP creation; viewing a different tracker does not select it. Saved actions retain their originating encounter and required tokens. See [encounter selection](encounters.md).
 
-Combat bar movement modes are shared campaign controls. Default leaves native movement; No Movement blocks player moves; Combat Move restricts movement to the active scene participant; Free-Move permits unrestricted player movement; the separate movement counter can still track it. GM corrections remain available. No general Action ledger is introduced.
+Combat bar movement modes are shared campaign controls. Default leaves native movement; No Movement blocks player moves; Combat Move restricts movement to the active scene participant. The separate movement counter can still track movement. GM corrections remain available. No general Action ledger is introduced.
 
 For AoE, review affected tokens and scatter. Use target overrides for cover or biological immunity that the module cannot infer. Resolve resistance/effects individually. Show/Hide attack area is GM-only; smoke has a separate lifetime and removal control.
 

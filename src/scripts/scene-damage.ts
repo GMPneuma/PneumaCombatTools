@@ -1,11 +1,12 @@
+import {cprModuleURL} from "./cpr-module-url.js";
 import {damageValues, type DamageResult, type DamageState} from "./damage-flow.js";
 import {nativeCard, rollHidden, type NativeRoll} from "./native-combat.js";
 import type {Exchange} from "./combat-resolution.js";
 export interface SceneDamage {armor: "full" | "half" | "ignore"; ablation: number}
 export async function rollSceneDamage(title: string, formula: string, settings: SceneDamage): Promise<{result: DamageResult; roll: NativeRoll}> {
-  const path = "/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js";
-  const {CPRDamageRoll} = await import(path) as {CPRDamageRoll: new(title: string, formula: string, type: string) => NativeRoll & {rollCardExtraArgs: Record<string, unknown>}};
-  const roll = new CPRDamageRoll(title, formula, "ranged");
+  const path = cprModuleURL("modules/rolls/cpr-rolls.js");
+  const {CPRDamageRoll} = await import(path) as {CPRDamageRoll: {create:(title: string, formula: string, type: string) => NativeRoll & {rollCardExtraArgs: Record<string, unknown>}}};
+  const roll = CPRDamageRoll.create(title, formula, "ranged");
   roll.isAimed = false; roll.location = "body";
   roll.rollCardExtraArgs = {ablationValue: settings.ablation, ignoreArmorPercent: settings.armor === "half" ? 50 : 0, ignoreBelowSP: 0, ammoVariety: ""};
   await rollHidden(roll);

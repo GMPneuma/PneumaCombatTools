@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 let serial=0;
@@ -21,7 +22,7 @@ const {injuryTreatmentChoices,stabilizationStates,nativeTreatmentSkill}=await im
 let enabled;
 async function setup(inCombat=false){
  enabled=true;const users=[{id:'gm',isGM:true,active:true},{id:'owner',active:true}];users.get=id=>users.find(u=>u.id===id);
- globalThis.game={user:users[0],users,time:{worldTime:100},settings:{get:()=>enabled},combats:new Collection(),actors:[],scenes:[]};
+ globalThis.game={user:users[0],users:mockUsers(users),time:{worldTime:100},settings:{get:()=>enabled},combats:new Collection(),actors:[],scenes:[]};
  globalThis.CONFIG={statusEffects:masterStatuses};globalThis.canvas={tokens:{hud:null}};
  const source=new Doc({name:'Medic',type:'character',isOwner:true,system:{stats:{luck:{value:2},tech:{value:8}}}}),target=new Doc({name:'Patient',type:'character',hasPlayerOwner:true,system:{derivedStats:{hp:{value:30,max:40}},stats:{body:{value:6},will:{value:7}}}});
  game.actors=[source,target];const scene={id:'scene',grid:{size:100}};

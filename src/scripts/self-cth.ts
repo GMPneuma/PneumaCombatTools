@@ -1,3 +1,4 @@
+import {tokenHUD} from "./hud-v13.js";
 import {tokenEncounter,displayedEncounter} from "./encounter.js";
 import {empDisabled} from "./emp-rules.js";
 const MODULE="pneuma-combattools";
@@ -9,7 +10,7 @@ export function isSelfCTH(token:Token|undefined,attacker:Token|undefined):boolea
 export function hasSpeedware(actor:Actor|undefined):boolean {
   return !!actor?.items.some(item=>{
     if(String(item.type)!=="cyberware"||!foundry.utils.getProperty(item,"system.isInstalledInActor")||empDisabled(item)||foundry.utils.getProperty(item,"flags.pneuma-combattools.itemMarkers.disabled"))return false;
-    const source=String(foundry.utils.getProperty(item,"_stats.compendiumSource")??foundry.utils.getProperty(item,"flags.core.sourceId")??"");
+    const source=String(foundry.utils.getProperty(item,"_stats.compendiumSource")??"");
     return ["UX79WfUt7Yungbx7","nSdoCKRscSOeaZUH"].some(id=>source.endsWith("."+id))
       ||["sandevistan","kerenzikov"].some(name=>(item.name??"").toLowerCase().includes(name));
   });
@@ -37,10 +38,10 @@ export async function rerollSelfInitiative(token:Token){
   }finally{pending.delete(key);}
 }
 export function registerSelfCTH(){
-  const refresh=()=>{const hud=canvas.tokens?.hud;if(hud?.object&&hud.rendered)hud.render(true);};
-  game.settings!.register(MODULE,"pneumaHomebrew",{name:"Speedware allows Rerolling Initiative",hint:"Installed functional speedware allows an Action to re-roll initiative from the self CTH. Other homebrew settings remain independent.",scope:"world",config:true,type:Boolean,default:false,onChange:refresh});
-  for(const hook of ["createItem","updateItem","deleteItem"])Hooks.on(hook,(item:Item)=>{if(item.parent?.uuid===canvas.tokens?.hud?.object?.actor?.uuid)refresh();});
-  for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,(effect:ActiveEffect)=>{if(effect.parent?.uuid===canvas.tokens?.hud?.object?.actor?.uuid)refresh();});
-  Hooks.on("updateActor",(actor:Actor)=>{if(actor.uuid===canvas.tokens?.hud?.object?.actor?.uuid)refresh();});
-  for(const hook of ["updateCombat","deleteCombat","createCombatant","updateCombatant","deleteCombatant"])Hooks.on(hook,refresh);
+  const refresh=()=>{const hud=tokenHUD();if(hud?.object&&hud.rendered)void hud.render();};
+  game.settings!.register<boolean, typeof MODULE, "pneumaHomebrew">(MODULE,"pneumaHomebrew",{name:"Speedware allows Rerolling Initiative",hint:"With functional speedware installed, you can spend an Action to reroll initiative from the self Combat Tools HUD.",scope:"world",config:true,type:Boolean,default:false,onChange:refresh});
+  for(const hook of ["createItem","updateItem","deleteItem"] as const)Hooks.on(hook,(item:Item)=>{if(item.parent?.uuid===tokenHUD()?.object?.actor?.uuid)refresh();});
+  for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,(effect:ActiveEffect)=>{if(effect.parent?.uuid===tokenHUD()?.object?.actor?.uuid)refresh();});
+  Hooks.on("updateActor",(actor:Actor)=>{if(actor.uuid===tokenHUD()?.object?.actor?.uuid)refresh();});
+  for(const hook of ["updateCombat","deleteCombat","createCombatant","updateCombatant","deleteCombatant"] as const)Hooks.on(hook,refresh);
 }

@@ -1,6 +1,6 @@
 import {primaryGM} from "./shared.js";
 
-export interface GMReply {id:string;user:string;gm:string;error?:string}
+export interface GMReply {id:string;user:string;gm?:string;error?:string}
 /** Transport confirmation only. Validation, serialization and retry receipts stay in each workflow. */
 export class GMRequests<T=void> {
   private pending=new Map<string,{gm:string;resolve:(value:T)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();

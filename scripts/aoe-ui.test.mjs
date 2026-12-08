@@ -152,11 +152,7 @@ try {
    || !host.querySelector('.pneuma-critical-details').textContent.includes('Native injury details')) throw Error('Completed injury must show a persistent expandable result');
  });
  await page.evaluate(async()=>{
-  const {standardizeAreaLayout,areaContent}=await import('/scripts/aoe/workflow.js');
-  const legacy=document.createElement('div');legacy.innerHTML='<section class="pneuma-aoe-card"><div class="pneuma-aoe-targets"><div class="pneuma-aoe-target" data-aoe-row="owned"><span class="pneuma-aoe-name">Target</span><button data-aoe-action="decline">Decline</button><button data-aoe-action="apply">Apply</button></div><div class="pneuma-instant-effect">Effect</div></div><div class="pneuma-damage-result"><span data-native-die>6</span></div><div class="pneuma-aoe-applications"><div class="pneuma-damage-applied">Receipt</div></div></section>';
-  const die=legacy.querySelector('[data-native-die]'),apply=legacy.querySelector('[data-aoe-action="apply"]');standardizeAreaLayout(legacy);standardizeAreaLayout(legacy);
-  if(legacy.querySelector('[data-native-die]')!==die || legacy.querySelector('[data-aoe-action="apply"]')!==apply)throw Error('Legacy native nodes were replaced');
-  if(!apply.closest('.pneuma-resolution-damage-apply') || legacy.querySelector('.pneuma-aoe-targets .pneuma-instant-effect'))throw Error('Legacy lower ordering failed');
+  const {areaContent}=await import('/scripts/aoe/workflow.js');
   const effectOnly=document.createElement('div');effectOnly.innerHTML=areaContent({...data,special:true,ammoType:'poison',exchange:{...data.exchange,damage:undefined},rows:[{...data.rows[0],state:'hit',instant:{id:'poison',actor:'actor',name:'Target',state:'pending'}}]});
   if(effectOnly.querySelector('.pneuma-aoe-targets [data-instant-action]') || !effectOnly.querySelector('.pneuma-resolution-effects [data-instant-action="roll"]'))throw Error('Effect-only resistance stayed in attack resolution');
   const completed=document.createElement('div');completed.innerHTML=areaContent({...data,rows:[{...data.rows[0],state:'hit',damage:{recordedApplied:true,applications:['<div class="pneuma-damage-applied">Receipt</div>']}}]});

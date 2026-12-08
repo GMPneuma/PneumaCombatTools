@@ -2,7 +2,7 @@ import {areaCells} from "./placement.js";
 import type {Area, Point} from "./geometry.js";
 
 export function scatterImpact(area: Area, mode: "random" | "margin", missBy: number): Point | undefined {
-  const grid=canvas.grid!;
+  const grid=canvas!.grid!;
   const origin=grid.getOffset(area.origin);
   const sameCell=(cell:typeof origin)=>cell.i===origin.i && cell.j===origin.j;
   let points:Point[];
@@ -22,6 +22,6 @@ export function scatterImpact(area: Area, mode: "random" | "margin", missBy: num
     });
     points=(missBy<=3?near:far).map(cell=>grid.getCenterPoint(cell));
   }
-  const candidates=points.filter(point=>canvas.dimensions!.sceneRect.contains(point.x,point.y));
+  const candidates=points.filter(point=>canvas!.dimensions!.sceneRect.contains(point.x,point.y));
   return candidates[Math.floor(Math.random()*candidates.length)];
 }

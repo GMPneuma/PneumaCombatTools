@@ -29,7 +29,7 @@ export async function nativeStatusItem(status:StatusDefinition):Promise<Item|nul
   }
   if(!["drugs","pharma","addiction"].includes(status.group))return null;
   const name=({"Antibiotics":"Antibiotic","Speed Heal":"Speedheal"} as Record<string,string>)[status.name]??status.name.replace(/ Addiction$/,"");
-  for(const packId of ["cyberpunk-red-core.core_drugs","cyberpunk-red-core.dlc_hornets-pharmacy"]) {
+  for(const packId of ["cyberpunk-red-core.core_drugs","cyberpunk-red-dlc.dlc_consumables"]) {
     const pack=game.packs?.get(packId);
     const row=(await pack?.getIndex())?.find(row=>row.name===name);
     if(row)return await pack!.getDocument(row._id) as Item;

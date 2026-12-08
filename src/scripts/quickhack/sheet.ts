@@ -2,11 +2,10 @@ import { isQuickhackLauncher } from "./availability.js";
 import { itemView } from "./content.js";
 import { enabled } from "./settings.js";
 
-/** Reuse CPR's weapon-row controls, as the standalone QuickHack module did. */
+/** Reuse CPR's weapon-row controls. */
 export function registerQuickhackSheet(execute: (action: string, actorUuid: string, quickhackId?: string, skipDialog?: boolean) => Promise<void>) {
-  Hooks.on("renderActorSheet", (app: ActorSheet, html: JQuery) => {
-    const root = html[0];
-    if (!root) return;
+  const bound = new WeakSet<HTMLElement>();
+  Hooks.on("renderActorSheetV2", (app: foundry.applications.sheets.ActorSheetV2, root: HTMLElement) => {
     for (const row of Array.from(root.querySelectorAll<HTMLElement>(".weapon-grid[data-item-id]"))) {
       const item = app.actor.items.get(row.dataset.itemId!);
       if (!item || !isQuickhackLauncher(itemView(item))) continue;
@@ -26,6 +25,8 @@ export function registerQuickhackSheet(execute: (action: string, actorUuid: stri
       row.querySelectorAll<HTMLElement>(".weapon-mode").forEach(control => { control.hidden = true; });
     }
     // Capture before CPR's native attack/damage listeners, including after a setting change.
+    if (bound.has(root)) return;
+    bound.add(root);
     root.addEventListener("click", event => {
       const control = (event.target as Element).closest<HTMLElement>("[data-combat-tools-quickhack]");
       if (!control) return;

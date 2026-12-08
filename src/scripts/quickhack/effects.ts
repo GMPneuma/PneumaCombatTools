@@ -17,7 +17,7 @@ export async function requestEffect(message: ChatMessage) {
   if (!enabled()) return;
   requireCombatSocket();
   if (primaryGM()) return resolveEffect(message.id!, game.user!.id);
-  if (!game.users!.some(user => user.active && user.isGM)) {
+  if (!game.users?.activeGM) {
     ui.notifications!.warn(label("Effect.ActiveGmRequired")); return;
   }
   game.socket!.emit(channel, { quickhackType: "effect", messageId: message.id, requesterId: game.user!.id });

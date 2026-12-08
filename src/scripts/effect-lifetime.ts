@@ -11,8 +11,7 @@ export function actorInStartedCombat(actor:Actor,except?:string):boolean {
   return Array.from(game.combats??[]).some(c=>c.id!==except&&c.started&&c.combatants.some(p=>p.actor?.uuid===actor.uuid));
 }
 export const isSpeedheal=(effect:ActiveEffect)=>effect.statuses.has("speedheal")||masterStatuses.some(s=>s.name==="Speed Heal"&&effect.statuses.has(s.id));
-const isOnFire=(effect:ActiveEffect)=>flag(effect,"instantLifetime.kind")==="fire"
-  ||masterStatuses.some(s=>s.name.startsWith("On Fire (")&&(effect.statuses.has(s.id)||effect.name===s.name));
+const isOnFire=(effect:ActiveEffect)=>masterStatuses.some(s=>s.name.startsWith("On Fire (")&&(effect.statuses.has(s.id)||effect.name===s.name));
 export interface EffectLifetime {kind:"persistent"|"combat"|"duration"|"turn"|"managed"|"untracked";label:string;protected?:boolean;injury:boolean}
 /** Infer policy from native durations and existing module flags; saved effects need no migration. */
 export function effectLifetime(effect:ActiveEffect):EffectLifetime {
@@ -24,7 +23,7 @@ export function effectLifetime(effect:ActiveEffect):EffectLifetime {
   if(proneIds().some(id=>effect.statuses.has(id))||isSpeedheal(effect))return {kind:"combat",label:"Clears when the patient's combat ends",injury};
   if(flag(effect,"suppressionExpiry"))return {kind:"turn",label:"Expires after the target's next turn or combat end",injury};
   if(injury&&!hasDuration(effect.duration))return {kind:"persistent",label:"Permanent critical injury",injury};
-  if(hasDuration(effect.duration)||typeof flag(effect,"instantLifetime.expires")==="number")return {kind:"duration",label:"Native duration; also clears at participant combat end",injury};
+  if(hasDuration(effect.duration))return {kind:"duration",label:"Native duration; also clears at participant combat end",injury};
   if(isOnFire(effect))return {kind:"combat",label:"On Fire clears when the patient's combat ends",injury};
   if(effectCombat(effect))return {kind:"combat",label:"Clears when its linked combat ends",injury};
   return {kind:"untracked",label:"Untracked effect",injury};
@@ -49,7 +48,7 @@ export function effectEndsWithCombat(effect:ActiveEffect,actor:Actor,combat:Comb
 export function effectExpired(effect:ActiveEffect,now=game.time!.worldTime):boolean {
   const policy=effectLifetime(effect);
   if(policy.kind!=="duration")return false;
-  return hasDuration(effect.duration)?durationExpired(effect.duration,now):Number(flag(effect,"instantLifetime.expires"))<=now;
+  return durationExpired(effect.duration,now);
 }
 export interface SuppressionExpiry {combat:string;combatant:string;round:number}
 export function suppressionExpired(expiry:SuppressionExpiry):boolean {

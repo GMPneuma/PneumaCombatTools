@@ -10,7 +10,7 @@ try {
  await page.evaluate(()=>{
   window.hasInjury=(actor,name)=>actor.items?.some(i=>i.name===name)??false;
   window.CONFIG={statusEffects:[{id:"prone",name:"Prone"},{id:"stunned",name:"Stunned"},{id:"blind",name:"Blind"},{id:"dead",name:"Dead"}]};
-  window.foundry={utils:{randomID:()=>"application-test"}};
+  window.foundry={utils:{randomID:()=>"application-test"},applications:{handlebars:{renderTemplate:(...args)=>window.renderTemplate(...args)}}};
   window.game={settings:{get:()=>true},i18n:{localize:()=>"Damage",format:()=>"Apply damage"},user:{isGM:true},users:{get:()=>({active:true})}};
   window.hooks={};window.Hooks={on:(name,fn)=>{(window.hooks[name]??=[]).push(fn);}};
   window.wrap=nodes=>({length:nodes.length,find:s=>window.wrap(nodes.flatMap(n=>[...n.querySelectorAll(s)])),
@@ -65,7 +65,7 @@ try {
  });
  assert.deepEqual(skullResult,{hp:10,captured:{hp:20,raw:18,total:23}});
  const armor=await readFile(new URL('../dist/scripts/half-armor.js',import.meta.url),'utf8');
- await page.addScriptTag({type:'module',content:armor+'\nObject.assign(window,{ablateArmorSelected,halfArmorSelected,interactArmorSelected,halfArmorControl,armorIgnorePercent});'});
+ await page.addScriptTag({type:'module',content:armor+'\nObject.assign(window,{damageCardOptions,halfArmorControl,armorIgnorePercent});'});
  await page.waitForFunction(()=>!!window.halfArmorControl);
  await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/close-armor.js','utf8'))+'\nwindow.weaponArmor=weaponArmor;'});
  await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/damage-editor.js','utf8')).replace(/^import .*$/gm,'')+'\nwindow.renderDamageEditor=renderDamageEditor;'});

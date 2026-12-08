@@ -17,9 +17,23 @@ try {
  await page.addStyleTag({content:'body{font:14px Arial;background:#eee}button{box-sizing:border-box}img{max-width:100%}'});
  await page.evaluate(async()=>{
   window.FormApplication=class {};window.Hooks={on(){},once(){},off(){}};
-  window.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
+  window.foundry={applications:{api:{ApplicationV2:class {},HandlebarsApplicationMixin:base=>base}},utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
   window.game={user:{id:'gm',isGM:true},modules:new Map(),settings:{get:()=>false},i18n:{localize:k=>k}};
   window.CONFIG={statusEffects:[]};window.canvas={};
+  const {renderDamageEditor}=await import('/scripts/damage-editor.js');
+  {const host=document.getElementById('host');
+  host.innerHTML='<div class="pneuma-damage-result"><div class="pneuma-resolution-damage-roll-body"><div class="d6-number-div"><span>17</span></div></div></div>';
+  const effects=document.createElement('div');effects.innerHTML='<button>+</button><button>+</button><button>+</button>';
+  renderDamageEditor(host,{}, {damage:{nonce:'test',result:{values:{total:17,ablation:1},armorOptions:{interact:true,ablate:true}}}},effects,true,async()=>{});
+  host.querySelector('.pneuma-modify-damage').click();
+  for(const width of [260,320,370]){
+    host.style.width=width+'px';
+    const rects=Array.from(host.querySelectorAll('.pneuma-armor-toggle'),el=>el.getBoundingClientRect());
+    if(rects.length!==4||rects.some(r=>Math.abs(r.width-rects[0].width)>1||Math.abs(r.height-rects[0].height)>1)||rects[0].x!==rects[2].x||rects[1].x!==rects[3].x)throw Error('Armor grid at '+width);
+    const bonus=host.querySelector('.pneuma-damage-bonus-input').getBoundingClientRect(),picker=effects.getBoundingClientRect();
+    if(picker.left<=bonus.right||Math.min(bonus.bottom,picker.bottom)<=Math.max(bonus.top,picker.top))throw Error('Bonus and Effects at '+width);
+  }
+  host.replaceChildren();}
   const {masterStatuses}=await import('/scripts/status-catalog.js');CONFIG.statusEffects=masterStatuses;
   window.lookupCount=0;window.fromUuid=async()=>{lookupCount++;return {uuid:'Actor.target',isOwner:true,effects:[]};};
   const {damageContent}=await import('/scripts/damage-flow.js');

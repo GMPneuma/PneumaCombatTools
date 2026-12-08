@@ -1,3 +1,4 @@
+import {mockUsers} from "./users-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {suppressionExpiry,expireSuppression} from '../dist/scripts/suppression.js';
@@ -7,7 +8,7 @@ function fixture(turn=0){
  const actor={uuid:'Actor.target',effects:[],async deleteEmbeddedDocuments(_type,ids){this.effects=this.effects.filter(e=>!ids.includes(e.id));}};
  const turns=['a','b','c'].map(id=>({id,token:{uuid:'Token.'+id}}));
  const combat={id:'combat',started:true,round:1,turn,turns};
- globalThis.game={users:[gm],user:gm,actors:[actor],scenes:[],combats:new Map([['combat',combat]]),combat:{round:99,turn:99}};
+ globalThis.game={users:mockUsers([gm]),user:gm,actors:[actor],scenes:[],combats:new Map([['combat',combat]]),combat:{round:99,turn:99}};
  globalThis.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
  const add=(id,token)=>actor.effects.push({id,statuses:new Set(),flags:{[M]:{suppressionExpiry:suppressionExpiry(combat,token)}}});
  return {actor,combat,add};

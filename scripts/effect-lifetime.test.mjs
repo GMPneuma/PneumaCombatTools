@@ -35,7 +35,7 @@ test('native durations expire at their own turn and do not follow a different co
  assert.equal(effectLifetime(f.effect('Disable marker',[],{flags:{'pneuma-combattools':{disableRequest:'request'}}})).kind,'managed');
 });
 
-test('all On Fire severities and legacy fire clear at participant combat end, retaining timers and other-combat guards',()=>{
+test('all On Fire severities clear at participant combat end, retaining timers and other-combat guards',()=>{
  const f=fixture();
  for(const status of masterStatuses.filter(s=>s.name.startsWith('On Fire ('))){
   const fire=f.effect('Renamed fire',[status.id],{flags:{'pneuma-combattools':{endWithCombat:'old'}}});
@@ -44,7 +44,7 @@ test('all On Fire severities and legacy fire clear at participant combat end, re
   assert(effectEndsWithCombat(f.effect(status.name),f.actor,f.combat));
  }
  const legacy=f.effect('Old ignition',[],{flags:{'pneuma-combattools':{instantLifetime:{kind:'fire'}}}});
- assert(effectEndsWithCombat(legacy,f.actor,f.combat));
+ assert.equal(effectEndsWithCombat(legacy,f.actor,f.combat),false);
  const timed=f.effect('On Fire (Mild)',[],{duration:{seconds:1,startTime:0}});
  assert(effectExpired(timed));assert(effectEndsWithCombat(timed,f.actor,f.combat));
  game.combats.set('linked',{id:'linked',started:true,combatants:[]});

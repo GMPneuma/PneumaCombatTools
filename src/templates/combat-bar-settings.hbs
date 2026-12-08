@@ -1,6 +1,10 @@
-<form autocomplete="off">
-  <div class="pneuma-bar-settings-body">{{{settingsHTML}}}</div>
+<div class="pneuma-form-content">
+  <div class="pneuma-form-body">
+  <div class="pneuma-bar-settings-body">{{#each settings}}{{formGroup field value=value rootId=@root.rootId localize=true}}{{/each}}
+    {{#if showTurnSound}}<div class="form-group"><label>Your-turn sound</label><div class="form-fields"><button type="button" data-turn-sound><i class="fas fa-volume-high"></i> Configure Sound</button></div></div>{{/if}}
+  </div>
+    </div>
   <footer class="sheet-footer flexrow">
     <button type="button" data-close><i class="fas fa-check"></i> Done</button>
   </footer>
-</form>
+</div>

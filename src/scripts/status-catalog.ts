@@ -2,17 +2,25 @@
  * Source: https://raw.githubusercontent.com/mclemente/fvtt-condition-lab-triggler/2.0.1/src/condition-maps/cyberpunk-red-core.json
  * Mechanical bindings use native system items, never copied modifier formulas. */
 export interface StatusDefinition { id: string; name: string; img: string; group: "head" | "body" | "general" | "custom" | "pharma" | "drugs" | "addiction"; binding?: { kind: "injury" | "effect"; pack: string; itemId: string; itemName: string; effectNames?: string[] } }
+const DLC_STATUS_ICONS = "modules/cyberpunk-red-dlc/icons/dlc/status/";
+
+/** Core-only worlds can still display the catalog without DLC artwork. */
+export function statusIconPath(img: string): string {
+  return img.startsWith(DLC_STATUS_ICONS) && !game.modules?.has("cyberpunk-red-dlc")
+    ? "systems/cyberpunk-red-core/icons/compendium/status/drugged.svg"
+    : img;
+}
 export const masterStatuses: StatusDefinition[] = [
   {id:"pneuma-intoxicated",name:"Intoxicated",img:"modules/pneuma-combattools/styles/face-dizzy.svg",group:"general"},
   {id:"pneuma-needs-stabilization",name:"Needs Stabilization",img:"icons/svg/regen.svg",group:"general"},
 {
   "id": "pneuma-berserker-addiction",
   "name": "Berserker Addiction",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/beserker_addiction.svg",
+  "img": DLC_STATUS_ICONS + "beserker_addiction.svg",
   "group": "addiction",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "lzmfwfxPjDjYE1nM",
     "itemName": "Berserker",
     "effectNames": [
@@ -23,11 +31,11 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-prime-time-addiction",
   "name": "Prime Time Addiction",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/prime_time_addiction.svg",
+  "img": DLC_STATUS_ICONS + "prime_time_addiction.svg",
   "group": "addiction",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "RZ7P9nSOB21pfiaI",
     "itemName": "Prime Time",
     "effectNames": [
@@ -38,11 +46,11 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-sixgun-addiction",
   "name": "Sixgun Addiction",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/sixgun_addiction.svg",
+  "img": DLC_STATUS_ICONS + "sixgun_addiction.svg",
   "group": "addiction",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "ka6ccQeTt7ud3pFi",
     "itemName": "Sixgun",
     "effectNames": [
@@ -53,11 +61,11 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-timewarp-addiction",
   "name": "Timewarp Addiction",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/timewarp_addiction.svg",
+  "img": DLC_STATUS_ICONS + "timewarp_addiction.svg",
   "group": "addiction",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "8nOTvNR4qZP54nKy",
     "itemName": "Timewarp",
     "effectNames": [
@@ -68,17 +76,17 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-berserker",
   "name": "Berserker",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/beserker.svg",
+  "img": DLC_STATUS_ICONS + "beserker.svg",
   "group": "drugs"
 },
 {
   "id": "pneuma-prime-time",
   "name": "Prime Time",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/prime_time.svg",
+  "img": DLC_STATUS_ICONS + "prime_time.svg",
   "group": "drugs",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "RZ7P9nSOB21pfiaI",
     "itemName": "Prime Time",
     "effectNames": [
@@ -89,17 +97,17 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-sedative",
   "name": "Sedative",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/sedative.svg",
+  "img": DLC_STATUS_ICONS + "sedative.svg",
   "group": "pharma"
 },
 {
   "id": "pneuma-sixgun",
   "name": "Sixgun",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/sixgun.svg",
+  "img": DLC_STATUS_ICONS + "sixgun.svg",
   "group": "drugs",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "ka6ccQeTt7ud3pFi",
     "itemName": "Sixgun",
     "effectNames": [
@@ -111,11 +119,11 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-timewarp",
   "name": "Timewarp",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/timewarp.svg",
+  "img": DLC_STATUS_ICONS + "timewarp.svg",
   "group": "drugs",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "8nOTvNR4qZP54nKy",
     "itemName": "Timewarp",
     "effectNames": [
@@ -127,11 +135,11 @@ export const masterStatuses: StatusDefinition[] = [
 {
   "id": "pneuma-veritas",
   "name": "Veritas",
-  "img": "systems/cyberpunk-red-core/icons/compendium/status/veritas.svg",
+  "img": DLC_STATUS_ICONS + "veritas.svg",
   "group": "pharma",
   "binding": {
     "kind": "effect",
-    "pack": "cyberpunk-red-core.dlc_hornets-pharmacy",
+    "pack": "cyberpunk-red-dlc.dlc_consumables",
     "itemId": "2ea71NL50IBcCcJZ",
     "itemName": "Veritas",
     "effectNames": [

@@ -1,8 +1,9 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 const get=(o,p)=>p.split(".").reduce((v,k)=>v?.[k],o);
 const set=(o,p,v)=>{const keys=p.split(".");let at=o;for(const key of keys.slice(0,-1))at=at[key]??={};at[keys.at(-1)]=v;};
-globalThis.foundry={utils:{getProperty:get,setProperty:set,randomID:()=>"test-id"}};
+globalThis.foundry=mockFoundry({utils:{getProperty:get,setProperty:set,randomID:()=>"test-id"}});
 globalThis.FormApplication=class {};
 const {masterStatuses}=await import("../dist/scripts/status-catalog.js");
 const {syncActorStatuses,statusAuthority,registerStatusSync}=await import("../dist/scripts/status-sync.js");
@@ -70,7 +71,7 @@ test("status sync preserves effect origins so GM-only sheet controls do not chan
 });
 const marker=(actor,status,disabled=false)=>actor.createEmbeddedDocuments("ActiveEffect",[{name:status.name,statuses:[status.id],disabled,changes:[]}]);
 function setup(){
- globalThis.game={time:{worldTime:500},i18n:{localize:s=>s},user:{id:"gm",isGM:true},users:{filter:fn=>[{id:"gm",isGM:true,active:true},{id:"owner",active:true}].filter(fn)},settings:{get:()=>null,storage:{get:()=>new Map()}},
+ globalThis.game={time:{worldTime:500},i18n:{localize:s=>s},user:{id:"gm",isGM:true},users:{activeGM:{id:"gm"},filter:fn=>[{id:"gm",isGM:true,active:true},{id:"owner",active:true}].filter(fn)},settings:{get:()=>null,storage:{get:()=>new Map()}},
  packs:{get:pack=>({getDocument:async id=>{
    const status=masterStatuses.find(s=>s.binding?.pack===pack&&s.binding.itemId===id);
    return {type:status.binding.kind==="injury"?"criticalInjury":"drug",toObject:()=>({_id:id,name:status.binding.itemName,type:status.binding.kind==="injury"?"criticalInjury":"drug",system:{},effects:status.binding.kind==="effect"?[...new Set(masterStatuses.filter(s=>s.binding?.pack===pack&&s.binding.itemId===id).flatMap(s=>s.binding.effectNames??[]))].map(name=>({name,disabled:true,changes:[{key:"native",value:1}]})):[{name:"Native MOVE penalty",changes:[{key:"system.stats.move.value",value:-4}]}]})};
@@ -131,14 +132,20 @@ test("startup leaves legacy standalone markers intact without importing an injur
 test("custom names and IDs remain unique, and custom In Jail is retained",()=>{
  setup();assert.throws(()=>validateCustomStatuses([{id:"a",name:"Broken Leg",img:"icon.svg"}]),/unique status/);
  assert.throws(()=>validateCustomStatuses([{id:"a",name:"x",img:"javascript:alert(1)"}]),/icon/);
- const rows=[{id:"jail",name:"In Jail",img:"my-jail.svg"}];
- game.settings.storage.get=()=>new Map([["condition-lab-triggler.activeConditionMap",{value:JSON.stringify(rows)}]]);
- assert.equal(configuredStatuses().find(s=>s.name==="In Jail").img,"my-jail.svg");
+ let storageReads=0;
+ game.settings.storage.get=()=>{storageReads++;return new Map();};
+ const customs=()=>configuredStatuses().filter(status=>status.group==="custom");
+ assert.deepEqual(customs().map(status=>status.id),["pneuma-in-jail"]);
+ game.settings.get=()=>[{id:"jail",name:"In Jail",img:"my-jail.svg"}];
+ assert.equal(customs()[0].img,"my-jail.svg");
+ game.settings.get=()=>[];
+ assert.deepEqual(customs(),[]);
+ assert.equal(storageReads,0);
 });
 test("only elected GM writes sync, with actor-owner fallback",()=>{
  const actor=setup();assert.equal(statusAuthority(actor),true);
  game.user={id:"owner"};assert.equal(statusAuthority(actor),false);
- game.users.filter=fn=>[{id:"owner",active:true}].filter(fn);assert.equal(statusAuthority(actor),true);
+ game.users.activeGM=null;game.users.filter=fn=>[{id:"owner",active:true}].filter(fn);assert.equal(statusAuthority(actor),true);
 });
 test("item hook ignores own writes and routes ordinary source edits",async()=>{
  const actor=setup();const hooks={};globalThis.Hooks={on:(name,fn)=>hooks[name]=fn,once:()=>{}};

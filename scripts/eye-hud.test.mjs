@@ -64,9 +64,9 @@ try{
  assert.ok(await page.evaluate(()=>medicalCollections)>medicalBefore,'Actor changes invalidate medical collection');
  await page.evaluate(()=>{canvas.tokens.controlled=[];hooks.controlToken.forEach(fn=>fn(movementToken,false));});await page.evaluate(()=>new Promise(requestAnimationFrame));
  assert.equal(await page.evaluate(()=>moduleEntry.api.hud.list().length),0,'Saved pending cards do not recreate Incoming Attack on startup');
- assert.equal(await page.evaluate(()=>settings.eyeHUDAnimateMessages.scope),'client');
+ assert.equal(await page.evaluate(()=>settings.eyeHUDAnimateMessages.scope),'user');
  assert.equal(await page.evaluate(()=>values.eyeHUDAnimateMessages),true);
- await page.evaluate(()=>moduleEntry.api.hud.send({source:'animation',id:'arrival',text:'New transmission'}));
+ await page.evaluate(()=>moduleEntry.api.hud.send({mode:"timed",source:'animation',id:'arrival',text:'New transmission'}));
  await page.waitForSelector('.pneuma-eye-notification');
  const arrival=await page.evaluate(()=>{
   const text=document.querySelector('.pneuma-eye-notification').firstElementChild;
@@ -92,7 +92,7 @@ try{
  assert.ok(Math.abs(scan.centerX-arrival.screenX)<2,'Message stays centered through collapse instead of flying');
  assert.equal(scan.line,true,'Visible scan beam is present');
 
- await page.evaluate(()=>moduleEntry.api.hud.send({source:'animation',id:'second',text:'Second transmission'}));
+ await page.evaluate(()=>moduleEntry.api.hud.send({mode:"timed",source:'animation',id:'second',text:'Second transmission'}));
  await page.waitForFunction(()=>document.querySelectorAll('.pneuma-eye-notification').length===2);
  assert.equal(await page.evaluate(()=>arrivalText===document.querySelector('.pneuma-eye-notification').firstElementChild && arrivalText.getAnimations()[0]===arrivalAnimation),true,'Existing arrivals survive notification refresh without replay');
  const landed=await page.evaluate(()=>{arrivalAnimation.finish();const b=arrivalText.getBoundingClientRect();const hud=document.getElementById('pneuma-eye-hud').getBoundingClientRect();return {w:b.width,y:b.y,bottom:hud.bottom};});
@@ -101,11 +101,11 @@ try{
  await page.waitForFunction(()=>!arrivalText.querySelector('.pneuma-eye-scanline'));
  await page.evaluate(()=>game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',false));
  assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll('.pneuma-eye-notification > :first-child')).some(t=>t.getAnimations().length)),false,'Disabling cancels active arrivals');
- await page.evaluate(()=>{moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));moduleEntry.api.hud.send({source:'animation',id:'disabled',text:'Direct notice'});});
+ await page.evaluate(()=>{moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));moduleEntry.api.hud.send({mode:"timed",source:'animation',id:'disabled',text:'Direct notice'});});
  await page.waitForFunction(()=>document.querySelector('.pneuma-eye-notification')?.textContent.includes('Direct notice'));
  assert.equal(await page.locator('.pneuma-eye-notification > :first-child').evaluate(t=>t.getAnimations().length),0);
  await page.emulateMedia({reducedMotion:'reduce'});
- await page.evaluate(()=>{game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',true);moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));moduleEntry.api.hud.send({source:'animation',id:'reduced',text:'Reduced motion'});});
+ await page.evaluate(()=>{game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',true);moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));moduleEntry.api.hud.send({mode:"timed",source:'animation',id:'reduced',text:'Reduced motion'});});
  await page.waitForFunction(()=>document.querySelector('.pneuma-eye-notification')?.textContent.includes('Reduced motion'));
  assert.equal(await page.locator('.pneuma-eye-notification > :first-child').evaluate(t=>t.getAnimations().length),0);
  await page.emulateMedia({reducedMotion:'no-preference'});
@@ -245,7 +245,7 @@ try{
  await page.evaluate(()=>{other.items=[];hooks.hoverToken.forEach(f=>f(token,true));});
  await page.waitForTimeout(40);
  assert.match(await page.locator('#pneuma-eye-hud').getAttribute('aria-label'),/Smitty/,'No implant means no shared HUD');
- await page.evaluate(()=>{for(let i=0;i<5;i++)moduleEntry.api.hud.send({source:'test',id:String(i),text:'Notice '+i,duration:0});});
+ await page.evaluate(()=>{for(let i=0;i<5;i++)moduleEntry.api.hud.send({mode:"timed",source:'test',id:String(i),text:'Notice '+i,duration:0});});
  await page.waitForFunction(()=>document.querySelectorAll('.pneuma-eye-notification').length===3);
  assert.equal(await page.evaluate(()=>moduleEntry.api.hud.list().length),4,'Queued attack survives the three timed-message limit');
  assert.equal(await page.evaluate(()=>moduleEntry.api.hud.list().filter(n=>n.mode!=='queued').every(n=>n.expires>Date.now())),true,'Ordinary messages expire even with legacy duration=0');
@@ -264,7 +264,7 @@ try{
   console.log('HUD queue browser checks passed: saved cards ignored, new attacks queued, native card links, dismissal survives updates/reselection/startup, resolved entries removed.');
   await browser.close();process.exit(0);
  }
- await page.evaluate(()=>{moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));moduleEntry.api.hud.send({source:'test',id:'expiry',text:'Short notice',duration:.05});});
+ await page.evaluate(()=>{moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));moduleEntry.api.hud.send({mode:"timed",source:'test',id:'expiry',text:'Short notice',duration:.05});});
  await page.waitForFunction(()=>!document.querySelector('.pneuma-eye-notification'));
  await page.evaluate(()=>{window.originalEffects=effects;effects=effects.filter(e=>e.name!=='Cover');hooks.updateActor.forEach(f=>f(actor));});
  await page.waitForFunction(()=>document.querySelectorAll('.pneuma-eye-situation').length===0);
@@ -274,12 +274,12 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.pneuma-eye-situation').length===2);
  assert.equal(await page.locator('#pneuma-eye-hud .pneuma-eye-situation').count(),2,'Statuses must be inside the HUD');
  const bounds=await page.locator('#pneuma-eye-hud').boundingBox();
- assert.equal(bounds.height,withoutStatus.height,'Floating statuses must not increase HUD height');
- assert.equal(bounds.width,withoutStatus.width,'Floating statuses must not increase HUD width');
+ assert.ok(bounds.height>withoutStatus.height,'Statuses have their own row');
+ assert.equal(bounds.width,withoutStatus.width,'Statuses stay within the HUD width');
  const dockBounds=await page.locator('.pneuma-eye-status-dock').boundingBox();
  assert.ok(dockBounds.y+dockBounds.height<=bounds.y+bounds.height,'Dock stays inside lower edge');
  const positions=await page.locator('.pneuma-eye-situation').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().x));
- assert.ok(positions[0]>positions[1],'Subsequent statuses extend left');
+ assert.ok(positions[0]<positions[1],'Statuses read left to right');
  await page.getByRole('button',{name:'Minimize status HUD',exact:true}).click();
  await page.waitForSelector('#pneuma-eye-hud.is-minimized');
  assert.equal(await page.locator('.pneuma-eye-status-dock').isVisible(),false);
@@ -288,7 +288,6 @@ try{
  assert.equal(await page.getByRole('button',{name:'Minimize status HUD',exact:true}).count(),1,'Expand must not duplicate inline controls');
  const initial=await page.locator('#pneuma-eye-hud').boundingBox();
  await page.locator('.pneuma-eye-conditions .pneuma-eye-medical-label').hover();await page.mouse.down();await page.mouse.move(initial.x-40,initial.y+50);await page.mouse.up();
- assert.equal(await page.evaluate(()=>values.eyeHUDPosition),null,'Docking leaves saved drag position untouched');
  assert.deepEqual(await page.locator('#pneuma-eye-hud').boundingBox(),initial,'Dragging is inactive');
  async function assertDocked(){
   await page.waitForFunction(()=>{const h=document.getElementById('pneuma-eye-hud').getBoundingClientRect();const d=document.getElementById('sidebar').getBoundingClientRect();return Math.abs(h.right-(d.left-8))<1 && h.top===8;});
@@ -339,7 +338,7 @@ try{
    document.body.append(hud);window.calendarWidthBeforeIntegration=hud.getBoundingClientRect().width;refreshHudShortcuts();
    for(const [id,css] of [['navigation','position:fixed;left:110px;top:0;width:650px;height:90px'],['controls','position:fixed;left:0;top:100px;width:100px;height:400px']]){const node=document.createElement('div');node.id=id;node.style.cssText=css;document.body.append(node);}
    moduleEntry.api.hud.list().forEach(n=>moduleEntry.api.hud.dismiss(n.source,n.id));
-   values.eyeHUDMessage=null;game.messages=[];actor.system.derivedStats.hp.value=9;
+   game.messages=[];actor.system.derivedStats.hp.value=9;
    game.settings.set('pneuma-combattools','eyeHUD',true);
    game.settings.set('pneuma-combattools','eyeHUDMinimized',false);
    game.settings.set('pneuma-combattools','crewHUDIntegration',true);
@@ -378,18 +377,18 @@ try{
        await new Promise(requestAnimationFrame);
      }
      return {toolbarScans,hostReads,registrations:shortcutRegistrations-registrations,
-       highlightCount:host.querySelectorAll('.pneuma-eye-trace path').length};
+       highlightCount:host.querySelectorAll('.pneuma-eye-ekg[data-waveform]').length};
    } finally {
      delete controls.querySelectorAll;
      delete host.getBoundingClientRect;
    }
  });
- assert.deepEqual(miniWork,{toolbarScans:0,hostReads:0,registrations:0,highlightCount:3});
- await page.evaluate(()=>moduleEntry.api.hud.send({source:'integration',id:'alert',text:'Incoming hack'}));
+ assert.deepEqual(miniWork,{toolbarScans:0,hostReads:0,registrations:0,highlightCount:1});
+ await page.evaluate(()=>moduleEntry.api.hud.send({mode:"timed",source:'integration',id:'alert',text:'Incoming hack'}));
  await page.waitForFunction(()=>document.querySelector('#pneuma-biomon-shortcut').classList.contains('has-alert'));
  assert.equal(await page.locator('#pneuma-biomon-shortcut').evaluate(b=>getComputedStyle(b).color),'rgb(255, 180, 95)');
  assert.equal(await page.locator('#pneuma-eye-hud .pneuma-biomon-icon').count(),0,'Integrated EKG has no bell');
- assert.equal(await page.locator('#pneuma-biomon-shortcut svg').count(),1,'Crew shortcut displays the trace');
+ assert.equal(await page.locator('#pneuma-biomon-shortcut .pneuma-eye-ekg').count(),1,'Crew shortcut displays the trace');
  assert.equal(await page.locator('#pneuma-biomon-shortcut .pneuma-eye-identity').textContent(),'Smitty');
  assert.equal(await page.locator('#pneuma-eye-hud').isVisible(),false,'No separate minimized panel');
  await page.evaluate(()=>game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',false));

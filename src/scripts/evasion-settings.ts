@@ -1,10 +1,9 @@
-export type EvasionQualifier = "disabled" | "eligible" | "free" | "stacking";
-export type EvasionAllowance = "unlimited" | "limited" | "luckEach" | "luckAfterAllowance";
+import {CombatForm, onCombatSettingsRender} from "./combat-form.js";
 type Qualifier = { qualifies: boolean; free: boolean; stacks: boolean };
 export interface EvasionHomebrew {
   reflex: Qualifier; coprocessor: Qualifier; solo: Qualifier;
   anyone?: Qualifier;
-  rule: "flat" | "cumulative" | "luckEach" | "luckAfterFree" | "noAdditional";
+  rule: keyof typeof rules;
   luckCost: number;
 }
 
@@ -14,85 +13,54 @@ declare global {
     "pneuma-combattools.npcAutoEvasion": boolean;
     "pneuma-combattools.evasionEligibility": "raw" | "none" | "custom";
     "pneuma-combattools.evasionHomebrew": EvasionHomebrew | null;
-    "pneuma-combattools.evasionReflex": EvasionQualifier;
-    "pneuma-combattools.evasionCoprocessor": EvasionQualifier;
-    "pneuma-combattools.evasionSolo": EvasionQualifier;
-    "pneuma-combattools.evasionAllowance": EvasionAllowance;
-    "pneuma-combattools.evasionLuckCost": number;
-    "pneuma-combattools.evasionCumulativePenalty": boolean;
   }
 }
 const MODULE = "pneuma-combattools";
 const label = (key: string) => game.i18n!.localize("PNEUMA_COMBAT_TOOLS." + key);
 const rows = ["reflex", "coprocessor", "solo", "anyone"] as const;
-const rules = { flat: "EvasionRuleFlat", cumulative: "EvasionRuleCumulative",
+const rules = { flat: "EvasionRuleFlat", cumulative: "EvasionRuleCumulative", cumulative2: "EvasionRuleCumulative2",
   luckAfterFree: "EvasionRuleLuckAfterFree", noAdditional: "EvasionRuleNoAdditional" } as const;
 
-function normalizeHomebrew(data: EvasionHomebrew): EvasionHomebrew {
-  data = { ...data, anyone: data.anyone ?? { qualifies: false, free: false, stacks: false } };
-  if (data.rule !== "luckEach") return data;
-  // Legacy pay-every-time is equivalent to paid extras with no free grants.
-  const clearFree = (qualifier: Qualifier) => ({ ...qualifier, free: false, stacks: false });
-  return { ...data, rule: "luckAfterFree", reflex: clearFree(data.reflex),
-    coprocessor: clearFree(data.coprocessor), solo: clearFree(data.solo), anyone: clearFree(data.anyone!) };
-}
-
 export function homebrew(): EvasionHomebrew {
-  const saved = game.settings!.get(MODULE, "evasionHomebrew");
-  if (saved) return normalizeHomebrew(saved);
-  // Read the earlier draft settings until the new form is first saved.
-  const qualifier = (value: EvasionQualifier): Qualifier => ({ qualifies: value !== "disabled",
-    free: value === "free" || value === "stacking", stacks: value === "stacking" });
-  const allowance = game.settings!.get(MODULE, "evasionAllowance");
-  return normalizeHomebrew({
-    reflex: qualifier(game.settings!.get(MODULE, "evasionReflex")),
-    coprocessor: qualifier(game.settings!.get(MODULE, "evasionCoprocessor")),
-    solo: qualifier(game.settings!.get(MODULE, "evasionSolo")),
-    rule: allowance === "luckEach" ? "luckEach" : allowance === "luckAfterAllowance" ? "luckAfterFree"
-      : game.settings!.get(MODULE, "evasionCumulativePenalty") ? "cumulative" : "flat",
-    luckCost: game.settings!.get(MODULE, "evasionLuckCost"),
-  });
+  const free={qualifies:true,free:true,stacks:false};
+  const disabled={qualifies:false,free:false,stacks:false};
+  return game.settings!.get(MODULE,"evasionHomebrew") ?? {reflex:free,coprocessor:{...free},solo:disabled,anyone:{...disabled},rule:"flat",luckCost:1};
 }
 
-class EvasionHomebrewForm extends FormApplication {
+class EvasionHomebrewForm extends CombatForm {
   constructor() { super({}); }
-  static override get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      id: "pneuma-evasion-homebrew", title: label("EvasionConfigure"), width: 610,
-      template: "modules/" + MODULE + "/templates/evasion-homebrew.hbs",
-      closeOnSubmit: true,
-    });
-  }
-  override getData() {
+  static override get DEFAULT_OPTIONS() { return { id: "pneuma-evasion-homebrew", window: { title: label("EvasionConfigure") }, position: { width: 610 }, form: { closeOnSubmit: true } }; }
+  static override PARTS = { content: { template: "modules/" + MODULE + "/templates/evasion-homebrew.hbs", scrollable: [".pneuma-form-body"] } };
+  protected override async _prepareContext() {
     const data = homebrew();
-    return { rows: rows.map(key => ({ key, label: label("EvasionRow" + key), ...data[key] })),
+    return { rows: rows.map(key => ({ key, homebrew: key === "solo", label: label("EvasionRow" + key), ...data[key] })),
       rules: Object.fromEntries(Object.entries(rules).map(([key, value]) => [key, label(value)])),
       rule: data.rule, luckCost: data.luckCost };
   }
-  override activateListeners(html: JQuery) {
-    super.activateListeners(html);
+  protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
     for (const key of rows) {
-      const qualifies = html.find<HTMLInputElement>(`[name="${key}.qualifies"]`);
-      const free = html.find<HTMLInputElement>(`[name="${key}.free"]`);
-      const stacks = html.find<HTMLInputElement>(`[name="${key}.stacks"]`);
+      const qualifies = root.querySelector<HTMLInputElement>("[name=\x22" + key + ".qualifies\x22]")!;
+      const free = root.querySelector<HTMLInputElement>("[name=\x22" + key + ".free\x22]")!;
+      const stacks = root.querySelector<HTMLInputElement>("[name=\x22" + key + ".stacks\x22]")!;
       const syncRow = () => {
-        const canGrantFree = qualifies.prop("checked");
-        if (!canGrantFree) free.prop("checked", false);
-        free.prop("disabled", !canGrantFree);
-        const canStack = canGrantFree && free.prop("checked");
-        if (!canStack) stacks.prop("checked", false);
-        stacks.prop("disabled", !canStack);
+        if (!qualifies.checked) free.checked = false;
+        free.disabled = !qualifies.checked;
+        const canStack = qualifies.checked && free.checked;
+        if (!canStack) stacks.checked = false;
+        stacks.disabled = !canStack;
       };
-      qualifies.on("change", syncRow);
-      free.on("change", syncRow);
+      qualifies.addEventListener("change", syncRow);
+      free.addEventListener("change", syncRow);
       syncRow();
     }
-    const select = html.find<HTMLSelectElement>('[name="rule"]');
-    const sync = () => html.find('[name="luckCost"]').prop("disabled", select.val() !== "luckAfterFree");
-    select.on("change", sync);
+    const select = root.querySelector<HTMLSelectElement>('[name="rule"]')!;
+    const luck = root.querySelector<HTMLInputElement>('[name="luckCost"]')!;
+    const sync = () => { luck.disabled = select.value !== "luckAfterFree"; };
+    select.addEventListener("change", sync);
     sync();
   }
-  protected override async _updateObject(_event: Event, data: Record<string, unknown>) {
+  protected override async saveForm(_event: Event, data: Record<string, unknown>) {
     if (!game.user!.isGM) return;
     const rule = String(data.rule);
     if (!Object.hasOwn(rules, rule)) throw new Error("Invalid evasion rule");
@@ -114,46 +82,39 @@ export function automaticNPCEvasion(actor:Actor):boolean {
   return !!game.settings!.get(MODULE,"npcAutoEvasion")&&game.settings!.get(MODULE,"evasionEligibility")==="raw"&&!actor.hasPlayerOwner;
 }
 export function registerEvasionSettings() {
-  game.settings!.register(MODULE,"skipIneligibleEvasion",{name:"Skip ineligible evasion",hint:"Resolve targets with no evasion or alternate area defense against the attack DV.",scope:"world",config:true,type:Boolean,default:true});
-  game.settings!.register(MODULE,"npcAutoEvasion",{name:"Automatic NPC evasion (RAW only)",hint:"Eligible NPCs roll without a GM dialog. Inactive with homebrew evasion; AoE also requires RAW eligibility, no evasion penalties, movement costs or Cover Up.",scope:"world",config:true,type:Boolean,default:false});
-  game.settings!.register(MODULE, "evasionEligibility", {
+  game.settings!.register<boolean, typeof MODULE, "skipIneligibleEvasion">(MODULE,"skipIneligibleEvasion",{name:"Skip ineligible evasion",hint:"Resolve targets with no evasion or alternate area defense against the attack DV.",scope:"world",config:true,type:Boolean,default:true});
+  game.settings!.register<boolean, typeof MODULE, "npcAutoEvasion">(MODULE,"npcAutoEvasion",{name:"Automatic NPC evasion (RAW only)",hint:"Eligible NPCs roll without a GM dialog. Inactive with homebrew evasion; AoE also requires RAW eligibility, no evasion penalties, movement costs or Cover Up.",scope:"world",config:true,type:Boolean,default:false});
+  game.settings!.register<"raw" | "none" | "custom", typeof MODULE, "evasionEligibility">(MODULE, "evasionEligibility", {
     scope: "world", config: true, name: "PNEUMA_COMBAT_TOOLS.EvasionEligibilityName",
     hint: "PNEUMA_COMBAT_TOOLS.EvasionEligibilityHint", type: String, default: "raw",
     choices: { raw: "PNEUMA_COMBAT_TOOLS.EvasionEligibilityRAW", none: "PNEUMA_COMBAT_TOOLS.EvasionEligibilityNone", custom: "PNEUMA_COMBAT_TOOLS.EvasionHomebrewLabel" },
   });
-  game.settings!.register(MODULE, "evasionHomebrew", {
-    scope: "world", config: false, default: null,
-    // @ts-expect-error Foundry v12 supports DataField settings; pinned typings omit this overload.
-    type: new foundry.data.fields.ObjectField({ nullable: true, initial: null }),
+  const homebrewField = new foundry.data.fields.ObjectField({nullable: true, initial: null});
+  game.settings!.register<typeof homebrewField, typeof MODULE, "evasionHomebrew">(MODULE, "evasionHomebrew", {
+    scope: "world", config: false, default: null, type: homebrewField,
   });
   game.settings!.registerMenu(MODULE, "configureEvasion", {
     name: "PNEUMA_COMBAT_TOOLS.EvasionConfigure", label: "PNEUMA_COMBAT_TOOLS.EvasionHomebrewLabel",
     hint: "", icon: "fas fa-beer-mug-empty pneuma-homebrew-rule-icon", type: EvasionHomebrewForm, restricted: true,
   });
-  // Preserve previously saved draft values without displaying the old controls.
-  for (const [key, defaultValue] of [["evasionReflex", "free"], ["evasionCoprocessor", "free"],
-    ["evasionSolo", "disabled"], ["evasionAllowance", "unlimited"]] as const) {
-    game.settings!.register(MODULE, key, { scope: "world", config: false, type: String, default: defaultValue });
-  }
-  game.settings!.register(MODULE, "evasionLuckCost", { scope: "world", config: false, type: Number, default: 1 });
-  for (const key of ["evasionCumulativePenalty"] as const) {
-    game.settings!.register(MODULE, key, { scope: "world", config: false, type: Boolean, default: false });
-  }
-  Hooks.on("renderSettingsConfig", (_app: SettingsConfig, html: JQuery) => {
-    const select = html.find<HTMLSelectElement>('[name="pneuma-combattools.evasionEligibility"]');
-    const button = html.find<HTMLButtonElement>('button[data-key="pneuma-combattools.configureEvasion"]');
-    if (!select.length || !button.length) return;
-    if (!select.parent().hasClass("pneuma-evasion-controls")) {
-      const menuRow = button.closest(".form-group");
-      select.wrap('<div class="form-fields pneuma-evasion-controls"></div>');
-      select.parent().append(button);
-      if (menuRow[0] !== select.closest(".form-group")[0]) menuRow.remove();
+  onCombatSettingsRender(root => {
+    const select = root.querySelector<HTMLSelectElement>('[name="pneuma-combattools.evasionEligibility"]');
+    const button = root.querySelector<HTMLButtonElement>('button[data-key="pneuma-combattools.configureEvasion"]');
+    if (!select || !button || select.dataset.pneumaEvasionBound) return;
+    select.dataset.pneumaEvasionBound = "true";
+    const menuRow = button.closest(".form-group");
+    const fields = select.closest(".form-fields");
+    if (fields) {
+      fields.classList.add("pneuma-evasion-controls");
+      fields.append(button);
+      if (menuRow !== select.closest(".form-group")) menuRow?.remove();
     }
+    const npc = root.querySelector<HTMLInputElement>('[name="pneuma-combattools.npcAutoEvasion"]');
     const sync = () => {
-      button.prop("disabled", select.val() !== "custom" || !game.user!.isGM);
-      html.find('[name="pneuma-combattools.npcAutoEvasion"]').prop("disabled",select.val()!=="raw");
+      button.disabled = select.value !== "custom" || !game.user!.isGM;
+      if (npc) npc.disabled = select.value !== "raw";
     };
-    select.on("change", sync);
+    select.addEventListener("change", sync);
     sync();
   });
 }

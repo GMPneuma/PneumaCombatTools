@@ -1,11 +1,12 @@
-<form class="pneuma-status-manager">
+<div class="pneuma-form-content pneuma-status-manager">
+  <div class="pneuma-form-body">
   <p class="notes">Has effect refers to a modifier effect. Combat Tools automation is listed separately and may work without one.</p>
   <nav class="status-tabs tabs" data-group="primary" aria-label="Status categories">
-    {{#each tabs}}<a class="item" data-tab="{{id}}" data-group="primary">{{label}} <span>({{rows.length}})</span></a>{{/each}}
+    {{#each tabs}}<button type="button" class="item {{#if active}}active{{/if}}" data-action="tab" aria-pressed="{{#if active}}true{{else}}false{{/if}}" data-tab="{{id}}" data-group="primary">{{label}} <span>({{rows.length}})</span></button>{{/each}}
   </nav>
   <section class="status-panels">
     {{#each tabs}}
-    <div class="tab" data-tab="{{id}}" data-group="primary">
+    <div class="tab {{#if active}}active{{/if}}" data-tab="{{id}}" data-group="primary">
       <p class="notes">{{description}}</p>
       <div class="status-section-colors"><label>Default icon color <input type="color" class="status-section-color" data-section="{{id}}" aria-label="{{label}} default icon color" value="{{color}}"></label><button type="button" data-reset-section-color aria-label="Reset section icon color" title="Reset to grey">Reset</button><span>Applies to the token menu and token icons. Red addiction icons stay unchanged.</span></div>
       {{#if isCustom}}
@@ -38,5 +39,6 @@
     {{/each}}
   </section>
   <p class="notes">System effects are view-only. Added effects remain editable. Remove disconnects an added effect without deleting its template or existing Actor effects. Editing saves pending user rows; viewing does not save anything.</p>
+    </div>
   <footer class="sheet-footer pneuma-combat-save-footer flexrow"><button type="submit"><i class="fas fa-save"></i> Save settings</button></footer>
-</form>
+</div>

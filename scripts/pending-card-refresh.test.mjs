@@ -7,7 +7,8 @@ const { PendingCardRefresh } = await import("../dist/scripts/pending-card-refres
 const changed = [];
 const unmounted=new Set();
 const element={find:selector=>({length:unmounted.has(selector.match(/data-message-id="([^"]+)"/)[1])?0:1})};
-globalThis.ui={chat:{element}};
+globalThis.CSS={escape:String};
+ globalThis.ui={chat:{element}};
 const tracker = new PendingCardRefresh(message => changed.push(message.id));
 const card = (id, actor, combat, state = "waiting") => ({ id, visible: true, flags: { "pneuma-combattools": { exchange: { defenderActor: actor, combatId: combat, state } } } });
 const a = card("a", "Actor.a", "combat1"), b = card("b", "Actor.b", "combat1"), c = card("c", "Actor.a", "combat2");
@@ -60,7 +61,7 @@ console.log("Pending-card hooks: one startup scan only, relevant actor/item/comb
  globalThis.fromUuidSync=()=>({actor});globalThis.fromUuid=async uuid=>fromUuidSync(uuid);
  const mounted=Array.from({length:12},(_,i)=>card('mounted-'+i,actor.uuid,combat.id));
  const fire=(name,...args)=>hooks[name].forEach(fn=>fn(...args));
- const display=message=>fire('renderChatMessage',message,{find:()=>({length:1,text(){}})});
+ const display=message=>fire('renderChatMessageHTML',message,{find:()=>({length:1,text(){}})});
  for(const message of mounted){
    Object.assign(message.flags['pneuma-combattools'].exchange,{defender:'Scene.s.Token.d',ranged:true});
    fire('updateChatMessage',message);display(message);

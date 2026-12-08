@@ -5,9 +5,9 @@ interface ArmorActor extends Actor {
 /** Reuse CPR's existing reverse-ablation path on its head/body armor arrows. */
 export function registerArmorShortcut() {
   const bound = new WeakSet<HTMLElement>();
-  Hooks.on("renderActorSheet", (sheet: ActorSheet, html: JQuery) => {
+  Hooks.on("renderActorSheetV2", (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => {
     if (!sheet.isEditable || !sheet.actor.isOwner) return;
-    html.find<HTMLElement>('.ablate[data-location="head"], .ablate[data-location="body"]').each((_index, arrow) => {
+    html.querySelectorAll<HTMLElement>('.ablate[data-location="head"], .ablate[data-location="body"]').forEach(arrow => {
       if (bound.has(arrow)) return;
       bound.add(arrow);
       const icon = arrow.querySelector<HTMLElement>("[data-tooltip]") ?? arrow;

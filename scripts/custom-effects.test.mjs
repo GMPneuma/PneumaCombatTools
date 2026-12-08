@@ -1,7 +1,8 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 globalThis.FormApplication=class {};
-globalThis.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
+globalThis.foundry=mockFoundry({utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}});
 const {matchingStatusEffects,toggleExistingEffects,applyCustomEffect,createCustomEffectTemplate,freshStatusDuration}=await import('../dist/scripts/custom-effects.js');
 const {registerCyberpunkStatuses,validateCustomStatuses,labelCombatEffects}=await import('../dist/scripts/status-settings.js');
 class Effect {

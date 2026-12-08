@@ -1,8 +1,9 @@
+import {CombatForm} from "./combat-form.js";
 import {APPEARANCE_KEYS,indicatorForActor,tokenIndicator,saveTokenIndicator,defaultIndicator,personalIndicator,savePersonalIndicator,INDICATOR_MODULE as MODULE,type AppearanceKey} from "./turn-marker-profile.js";
 import {MARKER_STYLES} from "./turn-marker-art.js";
 import {previewTurnMarker,endTurnMarkerPreview} from "./turn-marker.js";
 import {normalizeIndicator,localDefaultOverride,viewerDefaultIndicator,saveLocalDefaultIndicator} from "./turn-marker-profile.js";
-const LOCAL_KEYS=["turnMarkerDisplay","turnMarkerEnabled","turnMarkerForceDefault"] as const;
+const LOCAL_KEYS=["turnMarkerDisableAnimation","turnMarkerEnabled","turnMarkerForceDefault"] as const;
 export const TURN_MARKER_KEYS=[...APPEARANCE_KEYS,...LOCAL_KEYS] as const;
 const isLocal=(key:string)=>LOCAL_KEYS.some(local=>local===key);
 type MarkerKey=typeof TURN_MARKER_KEYS[number];
@@ -30,47 +31,48 @@ export async function saveTurnMarkerSetting(id:string,value:string|boolean,mode:
   if(!saved||profile[key as AppearanceKey]!==normalized)await savePersonalIndicator({...profile,[key]:normalized});
  }
 }
-export class TurnMarkerSettings extends FormApplication{
+export class TurnMarkerSettings extends CombatForm{
  private mode:IndicatorMode=game.user?.isGM?"default":"personal";
  private writes:Promise<void>=Promise.resolve();
  private token?:TokenDocument;
  private previewToken?:TokenDocument;
  private selectionHook?:number;
- constructor(token?:TokenDocument){super({});this.previewToken=token;this.token=game.user?.isGM?(token??(canvas.tokens?.controlled?.length===1?canvas.tokens.controlled[0]?.document:undefined)):undefined;if(this.token)this.mode="token";}
- async showToken(token?:TokenDocument):Promise<void>{await this.writes;this.previewToken=token;this.token=game.user?.isGM?token:undefined;this.mode=this.token?"token":game.user?.isGM?"default":"personal";this.render(true,{focus:true});}
+ constructor(token?:TokenDocument){super({});this.previewToken=token;this.token=game.user?.isGM?(token??(canvas!.tokens?.controlled?.length===1?canvas!.tokens.controlled[0]?.document:undefined)):undefined;if(this.token)this.mode="token";}
+ async showToken(token?:TokenDocument):Promise<void>{await this.writes;this.previewToken=token;this.token=game.user?.isGM?token:undefined;this.mode=this.token?"token":game.user?.isGM?"default":"personal";await this.render({force:true});this.bringToFront();}
  private updatePreview(root:HTMLElement):void{
   const allowed=(token:Token|undefined)=>token&&!token.destroyed&&token.visible&&(game.user?.isGM||(token.isOwner&&!token.document.hidden&&!token.document.isSecret));
   const explicit=this.mode==="token"?this.token:this.previewToken;
-  const candidate=explicit?.id?canvas.tokens?.get(explicit.id):undefined;
-  const token=allowed(candidate)&&candidate?.document===explicit?candidate:canvas.tokens?.controlled?.find(allowed)??canvas.tokens?.placeables?.find(token=>allowed(token)&&token.actor?.id===game.user?.character?.id);
+  const candidate=explicit?.id?canvas!.tokens?.get(explicit.id):undefined;
+  const token=allowed(candidate)&&candidate?.document===explicit?candidate:canvas!.tokens?.controlled?.find(allowed)??canvas!.tokens?.placeables?.find(token=>allowed(token)&&token.actor?.id===game.user?.character?.id);
   const raw:Record<string,unknown>={};
   for(const key of APPEARANCE_KEYS){const value=root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${MODULE}.${key}"]`)?.value;raw[key]=key==="turnMarkerStyle"||key==="turnMarkerColor"?value:Number(value);}
   previewTurnMarker(this,token?.document,normalizeIndicator(raw));
  }
- override async close(options?:Parameters<FormApplication["close"]>[0]){if(this.selectionHook!==undefined)Hooks.off("controlToken",this.selectionHook);this.selectionHook=undefined;endTurnMarkerPreview(this);return super.close(options);}
- static override get defaultOptions(){return foundry.utils.mergeObject(super.defaultOptions,{title:"Turn Indicator",id:"pneuma-turn-marker-settings",width:480,height:"auto",closeOnSubmit:false,submitOnChange:false,submitOnClose:false,template:"modules/pneuma-combattools/templates/turn-marker-settings.hbs"}) as typeof FormApplication.defaultOptions;}
- override async getData(){
+ override async close(options?:Parameters<CombatForm["close"]>[0]){if(this.selectionHook!==undefined)Hooks.off("controlToken",this.selectionHook);this.selectionHook=undefined;endTurnMarkerPreview(this);return super.close(options);}
+ static override get DEFAULT_OPTIONS() { return { id: "pneuma-turn-marker-settings", window: { title: "Turn Indicator Styles" }, position: { width: 480, height: "auto" } }; }
+  static override PARTS = { content: { template: "modules/pneuma-combattools/templates/turn-marker-settings.hbs", scrollable: [".pneuma-form-body"] } };
+ protected override async _prepareContext(){
   const personal=personalIndicator(game.user),override=tokenIndicator(this.token),profile=this.mode==="token"?(override??indicatorForActor(this.token?.actor??undefined)):this.mode==="personal"?(personal??viewerDefaultIndicator()):(game.user?.isGM?defaultIndicator():viewerDefaultIndicator());
   return {isGM:!!game.user?.isGM,useGMDefault:!localDefaultOverride(),hasToken:!!game.user?.isGM,isToken:this.mode==="token",tokenName:this.token?.name,useInherited:!override,profile,isDefault:this.mode==="default",isPersonal:this.mode==="personal",readOnly:this.mode==="token"&&!game.user?.isGM,useDefault:!personal,styles:{off:"Off",...MARKER_STYLES},ranges:APPEARANCE_KEYS.filter(key=>!["turnMarkerStyle","turnMarkerColor"].includes(key)).map(key=>{const config=game.settings!.settings.get(`${MODULE}.${key}`)!;return {key,label:config.name,value:profile[key],displayValue:key==="turnMarkerOpacity"?Math.round(Number(profile[key])*100)+"%":profile[key],range:config.range};})};
  }
- override activateListeners(html:JQuery){
-  super.activateListeners(html);const root=html[0];if(!root)return;
+ protected override bindForm(root: HTMLElement) {
+    super.bindForm(root);
   if(this.selectionHook===undefined)this.selectionHook=Hooks.on("controlToken",(token:Token,controlled:boolean)=>{
    if(!controlled)return;
    this.writes=this.writes.then(async()=>{
     if(this.selectionHook===undefined)return;
     this.previewToken=token.document;
     if(game.user?.isGM)this.token=token.document;
-    this.render(false);
+    void this.render();
    });
   });
   this.updatePreview(root);
-  const queue=(fn:()=>Promise<void>)=>{this.writes=this.writes.then(fn).catch(error=>{ui.notifications!.error(String(error));void this.render(false);});};
-  root.querySelectorAll<HTMLButtonElement>("[data-indicator-mode]").forEach(button=>button.addEventListener("click",()=>{queue(async()=>{this.mode=button.dataset.indicatorMode as IndicatorMode;this.render(false);});}));
-  root.querySelector<HTMLInputElement>("[data-use-default]")?.addEventListener("change",event=>{const checked=(event.target as HTMLInputElement).checked;queue(async()=>{if(checked)await savePersonalIndicator(null);else await savePersonalIndicator(viewerDefaultIndicator());this.render(false);});});
-  root.querySelector<HTMLInputElement>("[data-use-gm-default]")?.addEventListener("change",event=>{const checked=(event.target as HTMLInputElement).checked;queue(async()=>{await saveLocalDefaultIndicator(checked?null:defaultIndicator());this.render(false);});});
+  const queue=(fn:()=>Promise<void>)=>{this.writes=this.writes.then(fn).catch(error=>{ui.notifications!.error(String(error));void this.render();});};
+  root.querySelectorAll<HTMLButtonElement>("[data-indicator-mode]").forEach(button=>button.addEventListener("click",()=>{queue(async()=>{this.mode=button.dataset.indicatorMode as IndicatorMode;void this.render();});}));
+  root.querySelector<HTMLInputElement>("[data-use-default]")?.addEventListener("change",event=>{const checked=(event.target as HTMLInputElement).checked;queue(async()=>{if(checked)await savePersonalIndicator(null);else await savePersonalIndicator(viewerDefaultIndicator());void this.render();});});
+  root.querySelector<HTMLInputElement>("[data-use-gm-default]")?.addEventListener("change",event=>{const checked=(event.target as HTMLInputElement).checked;queue(async()=>{await saveLocalDefaultIndicator(checked?null:defaultIndicator());void this.render();});});
   const targetToken=this.token;
-  root.querySelector<HTMLInputElement>("[data-use-inherited]")?.addEventListener("change",event=>{const checked=(event.target as HTMLInputElement).checked;queue(async()=>{await saveTokenIndicator(targetToken,checked?null:indicatorForActor(targetToken?.actor??undefined));this.render(false);});});
+  root.querySelector<HTMLInputElement>("[data-use-inherited]")?.addEventListener("change",event=>{const checked=(event.target as HTMLInputElement).checked;queue(async()=>{await saveTokenIndicator(targetToken,checked?null:indicatorForActor(targetToken?.actor??undefined));void this.render();});});
   const pending=new Map<string,{id:string;value:string|boolean;mode:IndicatorMode}>();let draining=false;
   const apply=(event:Event)=>{
    const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLSelectElement)||input.disabled)return;
@@ -89,11 +91,11 @@ export class TurnMarkerSettings extends FormApplication{
   root.addEventListener("input",apply);root.addEventListener("change",apply);
   root.querySelector("[data-close]")?.addEventListener("click",()=>{void this.close();});
  }
- protected override async _updateObject(_event:Event,_data:Record<string,unknown>){}
+ protected override async saveForm(_event:Event,_data:Record<string,unknown>){}
 }
 let editor:TurnMarkerSettings|undefined;
 export function openTurnMarkerSettings(token?:TokenDocument):void{editor??=new TurnMarkerSettings();void editor.showToken(token);}
 
 export function registerTurnMarkerSettings():void{
- game.settings!.registerMenu(MODULE,"turnMarkerSettings",{name:"Turn Indicator",label:"Configure",hint:"Default Indicator, My Indicator and GM token overrides. Changes save automatically.",icon:"fas fa-circle-notch",type:TurnMarkerSettings,restricted:false});
+ game.settings!.registerMenu(MODULE,"turnMarkerSettings",{name:"Turn Indicator Styles",label:"Styles",hint:"Default Indicator, My Indicator and GM token overrides. Changes save automatically.",icon:"fas fa-circle-notch",type:TurnMarkerSettings,restricted:false});
 }

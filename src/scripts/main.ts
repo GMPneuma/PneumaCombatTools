@@ -1,3 +1,7 @@
+import type {NativeSettingScope} from "./user-scope.js";
+import {registerRoundInitiative} from "./round-initiative.js";
+import {registerLegacyCleanup} from "./legacy-cleanup.js";
+import {tokenHUD, bindHUDControls, updateTokenHUDHealthVisibility, type CombatHUD, type NativeTokenHUD, type HUDContext} from "./hud-v13.js";
 import {registerPerformanceRecorder} from "./performance-settings.js";
 import {medicalMenuGroups} from "./medical-menu.js";
 import {registerSelfChatKey} from "./self-chat-key.js";
@@ -12,7 +16,6 @@ import {registerStatusCleanup} from "./status-cleanup.js";
 import {selfIce} from "./quickhack/self-ice.js";
 import {overrideBreach} from "./quickhack/connections.js";
 import {selfActions,performSelfAction} from "./self-actions.js";
-import {registerNotificationSoundSettings} from "./notification-sound-settings.js";
 import {registerNotificationSounds} from "./notification-sounds.js";
 import {registerTurnAlerts} from "./turn-alerts.js";
 import {registerSheetAttacks} from "./sheet-attacks.js";
@@ -34,7 +37,7 @@ import {registerNativeEffectIntegration} from "./native-effect-integration.js";
 import {registerInstantEffects} from "./instant-effects.js";
 import { registerSelfCTH, isSelfCTH, selfInitiativeControl, rerollSelfInitiative } from "./self-cth.js";
 import { registerHoverEKG } from "./ekg-hover.js";
-import { registerMovement } from "./movement.js";
+import { registerMovement, refreshMovementHUDScale } from "./movement.js";
 import { bindWeaponAmmo, refreshWeaponAmmo } from "./weapon-ammo.js";
 import { registerAmmoChat } from "./ammo-chat.js";
 import { DEFAULT_ICON_COLOR, installIconColorNormalization } from "./icon-color.js";
@@ -77,20 +80,31 @@ interface SettingConfig {
 const MODULE_ID = "pneuma-combattools";
 const TEMPLATE = `modules/${MODULE_ID}/templates/combat-hud.hbs`;
 const label = (key: string) => game.i18n!.localize(`PNEUMA_COMBAT_TOOLS.${key}`);
+type RunnerInterface = {label:string; reason?:string; execute:()=>Promise<unknown>};
+function netHud() {
+  const module = game.modules?.get("pneuma-nettools") as {active?:boolean;api?:{
+    claimsTokenHud?:(scene:Scene|null)=>boolean;
+    runnerInterface?:(body:TokenDocument)=>RunnerInterface|undefined;
+  }} | undefined;
+  return module?.active ? module.api : undefined;
+}
 let selection: { target: Token; attacker: Token | undefined; combatOnly?: boolean; anchor: { x: number; y: number } } | undefined;
 const isStandalone = (token: Token) => !!token?.actor && !["container", "blackIce", "demon"].includes(String(token.actor.type)) && !isSelfCTH(token, selection?.target === token ? selection.attacker : selectedAttacker()) && (!!game.user?.isGM || !token.isOwner || (selection?.target === token && !!selection.combatOnly));
 const selectedAttacker = () => {
-  const tokens = canvas.tokens!.controlled.filter(token => token.actor?.isOwner && !["container", "blackIce", "demon"].includes(String(token.actor.type)));
+  const tokens = canvas!.tokens!.controlled.filter(token => token.actor?.isOwner && !["container", "blackIce", "demon"].includes(String(token.actor.type)));
   return tokens.length === 1 ? tokens[0] : undefined;
 };
 
 Hooks.once("init", () => {
   if (game.system!.id !== "cyberpunk-red-core") return;
+  const module = game.modules?.get(MODULE_ID) as {api?:Record<string,unknown>} | undefined;
+  if (module) module.api = {...module.api,interfaceHud:true};
+  registerLegacyCleanup();
   registerPerformanceRecorder();
   registerSocketHealth();
   registerSelfChatKey();
   registerChatResultDelay();
-  Hooks.once("ready",()=>installChatRenderGuard(ChatLog.prototype));
+  Hooks.once("ready",()=>installChatRenderGuard(Object.getPrototypeOf(ui.chat!)));
   registerAmmoChat();
   registerSheetAttacks();
   registerSceneEffects();
@@ -103,7 +117,8 @@ Hooks.once("init", () => {
   registerStatusCleanup();
   registerMedical();
   registerSelfCTH();
-  registerQuickhack(() => { const target = canvas.tokens?.hud?.object ?? undefined; const source = selection && selection.target === target ? selection.attacker : selectedAttacker(); return {source, target, self:isSelfCTH(target,source)}; });
+  registerRoundInitiative();
+  registerQuickhack(() => { const target = tokenHUD()?.object ?? undefined; const source = selection && selection.target === target ? selection.attacker : selectedAttacker(); return {source, target, self:isSelfCTH(target,source)}; });
   registerGrapple();
   registerResolutionScroll();
   registerCyberpunkStatuses();
@@ -118,7 +133,6 @@ Hooks.once("init", () => {
   registerCombatBar();
   registerTurnMarker();
   registerNotificationSounds();
-  registerNotificationSoundSettings();
   registerTurnAlerts();
   registerTurnMarkerSettings();
   registerSuppression();
@@ -133,127 +147,137 @@ Hooks.once("init", () => {
   registerWake();
   registerCriticalSettings();
   registerSettingsLayout();
-  game.settings!.register(MODULE_ID, "maNoAblation", {
+  game.settings!.register<boolean, typeof MODULE_ID, "maNoAblation">(MODULE_ID, "maNoAblation", {
     name: "MA does not ablate armor", hint: "Martial Arts retains half SP, but does not ablate armor when applying damage from a resolution card.",
     scope: "world", config: false, type: Boolean, default: false,
   });
-  game.settings!.register(MODULE_ID, "ablateBlockedHits", {
+  game.settings!.register<boolean, typeof MODULE_ID, "ablateBlockedHits">(MODULE_ID, "ablateBlockedHits", {
     name: "Ablate Armor even if hit doesn't penetrate.",
-    hint: "Homebrew: positive damage stopped by armor still applies the attack's normal ablation amount. Armor bypass, zero-ablation attacks and shield-only hits remain excluded; Cover Up keeps its existing double ablation.",
+    hint: "Hits ablate armor even if target takes no damage",
     scope: "world", config: true, type: Boolean, default: false, onChange: () => ui.chat?.render(false),
   });
-  game.settings!.register(MODULE_ID, "targetedRightClick", {
+  game.settings!.register<boolean, typeof MODULE_ID, "targetedRightClick">(MODULE_ID, "targetedRightClick", {
     name: "PNEUMA_COMBAT_TOOLS.TargetedRightClickName",
     hint: "PNEUMA_COMBAT_TOOLS.TargetedRightClickHint",
-    scope: "client", config: true, type: Boolean, default: true,
+    scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true,
   });
-  game.settings!.register(MODULE_ID, "tightHUD", {
+  game.settings!.register<boolean, typeof MODULE_ID, "tightHUD">(MODULE_ID, "tightHUD", {
     name: "PNEUMA_COMBAT_TOOLS.TightHUDName", hint: "PNEUMA_COMBAT_TOOLS.TightHUDHint",
-    scope: "client", config: true, type: Boolean, default: false, onChange: refreshHUDPosition,
+    scope: "user" as NativeSettingScope, config: true, type: Boolean, default: false, onChange: refreshHUDPosition,
   });
-  game.settings!.register(MODULE_ID, "iconColor", {
+  const iconColorField = new foundry.data.fields.ColorField();
+  game.settings!.register<typeof iconColorField, typeof MODULE_ID, "iconColor">(MODULE_ID, "iconColor", {
     name: "PNEUMA_COMBAT_TOOLS.IconColorName", hint: "PNEUMA_COMBAT_TOOLS.IconColorHint",
     scope: "world", config: true, default: DEFAULT_ICON_COLOR,
-    // Foundry v12 accepts DataField instances; the pinned settings typings omit this overload.
-    // @ts-expect-error Native ColorField provides validation and the settings color picker.
-    type: new foundry.data.fields.ColorField(),
+    type: iconColorField,
     onChange: refreshHUDPosition,
   });
   Hooks.once("setup", () => installIconColorNormalization(game.settings!));
   for (const key of ["hudScale", "statusIconScale"] as const) {
-    game.settings!.register(MODULE_ID, key, {
+    game.settings!.register<number, typeof MODULE_ID, typeof key>(MODULE_ID, key, {
       name: `PNEUMA_COMBAT_TOOLS.${key}Name`, hint: `PNEUMA_COMBAT_TOOLS.${key}Hint`,
-      scope: "client", config: true, type: Number, default: 1,
+      scope: "user" as NativeSettingScope, config: true, type: Number, default: 1,
       range: { min: 0.5, max: 2, step: 0.1 }, onChange: refreshHUDPosition,
     });
   }
   registerDisplaySettings();
   registerCombatBarSettings();
   // Use Foundry's click/unclick handlers so combat clicks never call Token.control().
+  type TokenPointer = Parameters<Token["_onClickRight"]>[0];
   CONFIG.Token.objectClass = class CombatToken extends CONFIG.Token.objectClass {
     private combatClick = false;
 
-    private canOpenCombatMenu() {
-      return canvas.activeLayer === canvas.tokens && this.isVisible && !this.isPreview && !!this.actor && !["container", "blackIce", "demon"].includes(String(this.actor.type))
-        && canvas.controls?.ruler?.state !== Ruler.STATES.MEASURING;
+    private canOpenCombatMenu(event: TokenPointer) {
+      if (canvas!.activeLayer !== canvas!.tokens || !this.isVisible || this.isPreview || !this.actor
+        || ["container", "blackIce", "demon"].includes(String(this.actor.type))) return false;
+      return !canvas!.controls?.ruler?.active && !(CONFIG.Canvas.rulerClass.canMeasure && event.type === "pointerdown");
     }
 
-    private useCombatMenu(event: PIXI.FederatedPointerEvent) {
-      return this.canOpenCombatMenu() && ((game.user?.isGM && !this.controlled) || !this.isOwner || event.shiftKey
+    private useCombatMenu(event: TokenPointer) {
+      const pointer = event as TokenPointer & PIXI.FederatedPointerEvent;
+      return this.canOpenCombatMenu(event) && ((game.user?.isGM && !this.controlled) || !this.isOwner || pointer.shiftKey
         || (this.isTargeted && !!game.settings!.get(MODULE_ID, "targetedRightClick")));
     }
 
-    protected override _canHUD(user: User, event: PIXI.FederatedPointerEvent) {
-      return super._canHUD(user, event) || this.useCombatMenu(event);
+    protected override _canHUD(user: User, event?: TokenPointer) {
+      return super._canHUD(user, event) || (!!event && this.useCombatMenu(event));
     }
 
-    protected override _onClickRight(event: PIXI.FederatedPointerEvent) {
-      if (!this.actor) { this.combatClick = false; selection = undefined; canvas.tokens?.hud?.clear(); event.stopPropagation(); return; }
+    protected override _onClickRight(event: TokenPointer) {
+      if (!this.actor) { this.combatClick = false; selection = undefined; void tokenHUD()?.close(); event.stopPropagation(); return; }
       this.combatClick = this.useCombatMenu(event);
-      selection = { target: this, attacker: selectedAttacker(), combatOnly: this.combatClick && event.shiftKey, anchor: event.getLocalPosition(canvas.stage!) };
+      const pointer = event as TokenPointer & PIXI.FederatedPointerEvent;
+      selection = { target: this, attacker: selectedAttacker(), combatOnly: this.combatClick && pointer.shiftKey, anchor: pointer.getLocalPosition(canvas!.stage!) };
       if (!this.combatClick) return super._onClickRight(event);
       event.stopPropagation();
     }
 
-    protected override _onUnclickRight(event: PIXI.FederatedPointerEvent) {
-      if (!this.actor) { this.combatClick = false; selection = undefined; canvas.tokens?.hud?.clear(); event.stopPropagation(); return; }
+    protected override _onUnclickRight(event: TokenPointer) {
+      if (!this.actor) { this.combatClick = false; selection = undefined; void tokenHUD()?.close(); event.stopPropagation(); return; }
       if (!this.combatClick) return super._onUnclickRight(event);
       this.combatClick = false;
       event.stopPropagation();
       // Native MouseInteractionManager only emits unclick for clicks, never completed drags.
-      if (!this.canOpenCombatMenu()) return;
-      const hud = canvas.tokens!.hud;
-      if (hud.object === this) hud.render(true);
+      if (!this.canOpenCombatMenu(event)) return;
+      const hud = tokenHUD();
+      if (!hud) return;
+      if (hud.object === this) void hud.render();
       else hud.bind(this);
     }
 
-    protected override _onClickRight2(event: PIXI.FederatedPointerEvent) {
+    protected override _onClickRight2(event: TokenPointer) {
       if (!this.useCombatMenu(event)) return super._onClickRight2(event);
       // A combat double-click must not open token configuration or change targets.
       event.stopPropagation();
     }
   };
   // Extend the configured HUD: retain native positioning, lifecycle, and renderTokenHUD hooks.
-  CONFIG.Token.hudClass = class CombatTokenHUD extends CONFIG.Token.hudClass {
+  const ConfiguredHUD = CONFIG.Token.hudClass as unknown as typeof NativeTokenHUD;
+  CONFIG.Token.hudClass = class CombatTokenHUD extends ConfiguredHUD {
     protected override _getStatusEffectChoices() {
       return correctStatusChoices(super._getStatusEffectChoices(),this.object?.actor);
     }
-    override bind(object: Token) {
-      if (!object.actor) { selection = undefined; this.clear(); return; }
-      super.bind(object);
+    override async bind(object: Token) {
+      if (netHud()?.claimsTokenHud?.(object.document.parent) || !object.actor) { selection = undefined; await this.close(); return; }
+      await super.bind(object);
     }
-    override get template() {
-      return this.object && isStandalone(this.object) ? TEMPLATE : super.template;
+    protected override _configureRenderParts(options: Parameters<NativeTokenHUD["_configureRenderParts"]>[0]) {
+      const parts = super._configureRenderParts(options);
+      if (this.object && isStandalone(this.object) && parts.hud) parts.hud.template = TEMPLATE;
+      return parts;
     }
-
-    override setPosition() {
+    protected override _updatePosition(position: Parameters<NativeTokenHUD["_updatePosition"]>[0]) {
+      const next = super._updatePosition(position);
       const token = this.object;
-      if (!token || !this.element.length) return;
-      if (!token.actor) { selection = undefined; this.clear(); return; }
-      super.setPosition();
-      if (["container", "blackIce", "demon"].includes(String(token.actor?.type))) return;
+      if (!token?.actor || ["container", "blackIce", "demon"].includes(String(token.actor.type))) return next;
       const oneByOne = token.document.width === 1 && token.document.height === 1;
       const anchor = !oneByOne && selection?.target === token ? selection.anchor : token.center;
-      // #hud already follows canvas zoom. Cancel it once for the entire Token HUD.
-      const scale = game.settings!.get(MODULE_ID, "hudScale") / canvas.stage!.scale.x;
-      this.element.css({
-        width: 100, height: 100, left: anchor.x - 50 * scale, top: anchor.y - 50 * scale,
-        transform: `scale(${scale})`,
-        "--pneuma-cth-icon-color": game.settings!.get(MODULE_ID, "iconColor") || DEFAULT_ICON_COLOR,
-        "--pneuma-status-icon-size": `${36 * game.settings!.get(MODULE_ID, "statusIconScale")}px`,
-      }).removeClass("large").addClass("pneuma-readable-hud")
-        .toggleClass("pneuma-tight-hud", game.settings!.get(MODULE_ID, "tightHUD"));
+      const scale = game.settings!.get(MODULE_ID, "hudScale") / canvas!.stage!.scale.x;
+      return Object.assign(next, {width: 100, height: 100, left: anchor.x - 50 * scale, top: anchor.y - 50 * scale, scale});
     }
-    override getData(options = {}) {
-      if (!this.object?.actor) { selection = undefined; this.clear(); return {}; }
-      if (["container", "blackIce", "demon"].includes(String(this.object?.actor?.type))) return super.getData(options);
+    protected override _onPosition(...args: Parameters<NativeTokenHUD["_onPosition"]>) {
+      super._onPosition(...args);
+      const element = this.element;
+      const actor = this.object?.actor;
+      if (!element || !actor || ["container", "blackIce", "demon"].includes(String(actor.type))) return;
+      element.style.setProperty("--pneuma-cth-icon-color", game.settings!.get(MODULE_ID, "iconColor") || DEFAULT_ICON_COLOR);
+      element.style.setProperty("--pneuma-status-icon-size", `${36 * game.settings!.get(MODULE_ID, "statusIconScale")}px`);
+      element.classList.remove("large");
+      element.classList.add("pneuma-readable-hud");
+      element.classList.toggle("pneuma-tight-hud", game.settings!.get(MODULE_ID, "tightHUD"));
+    }
+    protected override async _prepareContext(options: Parameters<NativeTokenHUD["_prepareContext"]>[0]) {
+      const native = await super._prepareContext(options);
+      if (!this.object?.actor || ["container", "blackIce", "demon"].includes(String(this.object.actor.type))) return native;
       const candidate = selection && selection.target === this.object ? selection.attacker : selectedAttacker();
       const attacker = candidate?.actor?.isOwner ? candidate : undefined;
       const selfCTH = isSelfCTH(this.object ?? undefined, attacker);
+      const body = selfCTH ? this.object : attacker;
+      const netEntry = body && netHud()?.runnerInterface?.(body.document);
       const selfGrapple = selfCTH ? grappleMenu(this.object ?? undefined, this.object ?? undefined) : [];
       const medical = medicalEntries(attacker?.actor??(selfCTH?this.object?.actor??undefined:undefined),this.object?.actor??undefined);
       const wake = !selfCTH && canWake(attacker,this.object??undefined);
-      if (selfCTH) return {...super.getData(options), standalone: false, selfCTH: true, medicalAvailable:medical.length>0, medicalQuickFix:medicalMenuGroups(medical.filter(row=>row.action==="quickFix")), medical:medicalMenuGroups(medical.filter(row=>row.action!=="quickFix")), grappleActions:selfGrapple.filter(row=>row.action!=="escape"), selfEscapes:selfGrapple.filter(row=>row.action==="escape"), selfInitiative: selfInitiativeControl(this.object!), selfActions:selfActions(this.object!.actor!), selfThrown:[...thrownEntries(Array.from(this.object!.actor!.items) as unknown as MenuWeapon[]),...grenadeEntries(Array.from(this.object!.actor!.items) as unknown as MenuWeapon[])]};
+      if (selfCTH) return {...native, netEntry, standalone: false, selfCTH: true, medicalAvailable:medical.length>0, medicalQuickFix:medicalMenuGroups(medical.filter(row=>row.action==="quickFix")), medical:medicalMenuGroups(medical.filter(row=>row.action!=="quickFix")), grappleActions:selfGrapple.filter(row=>row.action!=="escape"), selfEscapes:selfGrapple.filter(row=>row.action==="escape"), selfInitiative: selfInitiativeControl(this.object!), selfActions:selfActions(this.object!.actor!), selfThrown:[...thrownEntries(Array.from(this.object!.actor!.items) as unknown as MenuWeapon[]),...grenadeEntries(Array.from(this.object!.actor!.items) as unknown as MenuWeapon[])]};
       const connection = attacker?.actor && this.object?.actor ? connectionFor(attacker.actor, this.object.actor.uuid) : undefined;
       const ice = selfIce(this.object?.actor ?? undefined, connection?.breachCleared ?? 0);
       const sight = !!attacker && !!this.object && quickhackEnabled() && hasQuickhackSight(attacker, this.object);
@@ -261,12 +285,12 @@ Hooks.once("init", () => {
         && quickhackTargetVisible(this.object?.actor?.items ?? [], game.settings!.get(MODULE_ID, "quickhackRequireNeuroport"))
         && quickhackEnabled() && canShowQuickhack(Array.from(attacker.actor.items) as unknown as MenuWeapon[]);
       return {
-        ...super.getData(options),
+        ...native,
         medicalAvailable: medical.length>0||wake,
         medicalQuickFix: medicalMenuGroups(medical.filter(row=>row.action==="quickFix")),
         medical: medicalMenuGroups(medical.filter(row=>row.action!=="quickFix")),
         canWake: wake,
-        offensiveQuickhacks,
+        netEntry, offensiveQuickhacks,
         selfIce: connection?.state === "active" && ice.walls ? ice : undefined,
         canBreach: sight && connection?.state === "active" && ice.blocked,
         gmBreach: game.user?.isGM && connection?.state === "active" && ice.walls > 0,
@@ -286,145 +310,176 @@ Hooks.once("init", () => {
           { action: "attack", icon: "fa-gun", title: label("Attack") },
           { action: "melee", icon: "", title: label("CloseCombat") },
           { action: "thrown", icon: "fa-bomb", title: label("Thrown") },
-          { action: "quickhacks", icon: "fa-microchip", title: label("Quickhacks") },
-        ].filter(control => (control.action !== "quickhacks" || offensiveQuickhacks)),
+          { action: "quickhacks", icon: "fa-microchip", title: "Interface" },
+        ].filter(control => (control.action !== "quickhacks" || offensiveQuickhacks || !!netEntry)),
       };
     }
 
-    override activateListeners(html: JQuery) {
-      if (!isStandalone(this.object!)) super.activateListeners(html);
-      // The standalone template has no editable attributes or native status tray.
-      else BasePlaceableHUD.prototype.activateListeners.call(this, html);
+    protected override async _onRender(context: Parameters<NativeTokenHUD["_onRender"]>[0], options: object) {
+      await super._onRender(context, options);
+      if (!this.element) return;
+      if (this.object) updateTokenHUDHealthVisibility(this.element, this.object.document);
+      await bindCombatHUD(this, this.element, context);
     }
-  };
+  } as unknown as typeof CONFIG.Token.hudClass;
 });
 
-Hooks.on("renderTokenHUD", async (hud: TokenHUD, html: JQuery, data: { standalone: boolean; selfCTH?: boolean; attackTitle: string; quickhackStatus: string }) => {
+const boundCombatColumns = new WeakSet<HTMLElement>();
+async function bindCombatHUD(hud: CombatHUD, root: HTMLElement, data: Partial<HUDContext>): Promise<void> {
   const token = hud.object;
   if (game.system!.id !== "cyberpunk-red-core" || !token?.actor || ["container", "blackIce", "demon"].includes(String(token.actor.type))) return;
   if (!data.standalone) {
-    const controls = await renderTemplate(TEMPLATE, data);
-    if (hud.object !== token || hud.element[0] !== html[0]) return;
-    html.find(".col.right").first().append(controls);
+    const controls = await foundry.applications.handlebars.renderTemplate(TEMPLATE, data);
+    if (hud.object !== token || hud.element !== root || !root.querySelector(".col.right")) return;
+    const column = root.querySelector(".col.right")!;
+    column.querySelector(".pneuma-combat-column")?.remove();
+    column.insertAdjacentHTML("beforeend", controls);
   }
-  Hooks.callAll("pneumaCombatToolsRenderCTH", hud, html, data);
+  const html = root.querySelector<HTMLElement>(".pneuma-combat-column");
+  if (!html || boundCombatColumns.has(html)) return;
+  boundCombatColumns.add(html);
+  Hooks.callAll("pneumaCombatToolsRenderCTH", hud, root, data);
   const medicalSource=(selection?.target===token?selection.attacker:selectedAttacker())??(data.selfCTH?token:undefined);
-  html.find("[data-medical-toggle]").on("click keydown",event=>{
-    if(event.type==="keydown"&&!["Enter"," "].includes(event.key??""))return;
-    event.preventDefault();event.stopPropagation();const panel=html.find("[data-medical-menu]"),open=panel.prop("hidden");
-    html.find(".pneuma-self-menu").prop("hidden",true);html.find(".pneuma-target-menu").removeClass("active");
-    html.find("[data-self-settings-toggle], [data-self-close-toggle], [data-self-thrown-toggle], [data-self-actions-toggle]").removeClass("active").attr("aria-expanded","false");
-    panel.prop("hidden",!open);$(event.currentTarget).toggleClass("active",open).attr("aria-expanded",String(open));
-    const colors=getComputedStyle(event.currentTarget);panel.find(".combat-heading").css({backgroundColor:colors.backgroundColor,color:colors.color,borderColor:colors.borderColor});
+  const select = <T extends HTMLElement = HTMLElement>(selector: string) => html.querySelector<T>(selector);
+  const toggle = (control: HTMLElement, open: boolean) => {
+    control.classList.toggle("active", open);
+    control.setAttribute("aria-expanded", String(open));
+  };
+  const hideMedical = () => {
+    const medical = select("[data-medical-menu]");
+    if (medical) medical.hidden = true;
+    const control = select("[data-medical-toggle]");
+    if (control) toggle(control, false);
+  };
+  const closeSelfMenus = () => {
+    html.querySelectorAll<HTMLElement>(".pneuma-self-menu").forEach(panel => { panel.hidden = true; });
+    html.querySelectorAll<HTMLElement>("[data-self-interface-toggle], [data-self-settings-toggle], [data-self-close-toggle], [data-self-thrown-toggle], [data-self-actions-toggle]").forEach(control => toggle(control, false));
+  };
+  bindHUDControls(html, "[data-medical-toggle]", (control, event) => {
+    event.preventDefault(); event.stopPropagation();
+    const panel = select("[data-medical-menu]");
+    if (!panel) return;
+    const open = panel.hidden;
+    closeSelfMenus();
+    select(".pneuma-target-menu")?.classList.remove("active");
+    html.querySelectorAll<HTMLElement>("[data-combat-control]").forEach(button => toggle(button, false));
+    panel.hidden = !open;
+    toggle(control, open);
   });
-  html.find<HTMLButtonElement>("[data-medical-action]").on("click",async event=>{
-    event.preventDefault();event.stopPropagation();const button=event.currentTarget;if(button.disabled||!medicalSource)return;button.disabled=true;
+  bindHUDControls<HTMLButtonElement>(html, "[data-medical-action]", async (control, event) => {
+    event.preventDefault();event.stopPropagation();const button=control;if(button.disabled||!medicalSource)return;button.disabled=true;
     try{await performMedical(medicalSource,token,button.dataset.medicalAction!,button.dataset.medicalItem||undefined,!!event.shiftKey,button.dataset.medicalSkill||undefined);}
-    catch(error){ui.notifications!.error((error as Error).message);}finally{if(hud.object===token)hud.render(true);}
+    catch(error){ui.notifications!.error((error as Error).message);}finally{if(hud.object===token)void hud.render({force:true});}
+  });
+  bindHUDControls<HTMLButtonElement>(html,"[data-net-entry]",async (button,event)=>{
+    event.preventDefault();
+    event.stopPropagation();
+    const body = data.selfCTH ? token : medicalSource;
+    const entry = body && netHud()?.runnerInterface?.(body.document);
+    if (button.disabled || !entry) return;
+    if (entry.reason) { ui.notifications?.warn(entry.reason); return; }
+    button.disabled=true;
+    try { await entry.execute(); }
+    catch (error) { ui.notifications?.error(error instanceof Error ? error.message : String(error)); }
+    finally { button.disabled=false; }
   });
   if (data.selfCTH) {
-    const menus = ["settings", "close", "thrown", "actions"];
-    const closeMenus = () => {
-      html.find("[data-medical-menu]").prop("hidden",true);html.find("[data-medical-toggle]").removeClass("active").attr("aria-expanded","false");
-      for (const name of menus) {
-        html.find(`[data-self-${name}-menu]`).prop("hidden", true);
-        html.find(`[data-self-${name}-toggle]`).removeClass("active").attr("aria-expanded", "false");
-      }
-    };
-    for (const name of menus) html.find(`[data-self-${name}-toggle]`).on("click keydown", event => {
-      if (event.type === "keydown" && !["Enter", " "].includes(event.key ?? "")) return;
+    const menus = ["interface", "settings", "close", "thrown", "actions"];
+    const closeMenus = () => { hideMedical(); closeSelfMenus(); };
+    for (const name of menus) bindHUDControls(html, `[data-self-${name}-toggle]`, (control, event) => {
       event.preventDefault(); event.stopPropagation();
-      const panel = html.find(`[data-self-${name}-menu]`), open = panel.prop("hidden");
-      closeMenus();
-      panel.prop("hidden", !open);
-      $(event.currentTarget).toggleClass("active", open).attr("aria-expanded", String(open));
-      const colors = getComputedStyle(event.currentTarget);
-      panel.find(".combat-heading").css({backgroundColor: colors.backgroundColor, color: colors.color, borderColor: colors.borderColor});
+      const panel = select(`[data-self-${name}-menu]`);
+      if (!panel) return;
+      const open = panel.hidden;
+      closeMenus(); panel.hidden = !open;
+      toggle(control, open);
     });
-    html.find("[data-turn-animation]").on("click",event=>{
+    bindHUDControls(html, "[data-turn-animation]", (control, event) => {
       event.preventDefault();event.stopPropagation();openTurnMarkerSettings(token.document);
       closeMenus();
     });
-    html.find<HTMLButtonElement>("[data-self-grapple]").on("click",async event=>{
-      event.preventDefault();event.stopPropagation();if(event.currentTarget.disabled)return;
-      hud.clear();
-      await useGrapple(token,token,event.currentTarget.dataset.selfGrapple!,!!event.shiftKey);
-      if(hud.object===token)hud.render(true);
+    bindHUDControls<HTMLButtonElement>(html, "[data-self-grapple]", async (control, event) => {
+      event.preventDefault();event.stopPropagation();if(control.disabled)return;
+      await hud.close();
+      await useGrapple(token,token,control.dataset.selfGrapple!,!!event.shiftKey);
+      if(hud.object===token)void hud.render({force:true});
     });
-    html.find<HTMLButtonElement>("[data-self-throw]").on("click",async event=>{
-      event.preventDefault();event.stopPropagation();const button=event.currentTarget;if(button.disabled)return;button.disabled=true;
+    bindHUDControls<HTMLButtonElement>(html, "[data-self-throw]", async (control, event) => {
+      event.preventDefault();event.stopPropagation();const button=control;if(button.disabled)return;button.disabled=true;
       try{
         const id=button.dataset.selfThrow!;
         const grenade=grenadeEntries(Array.from(token.actor!.items) as unknown as MenuWeapon[]).some(item=>item.id===id);
-        if(grenade){hud.clear();const {startAreaAttack}=await import("./aoe/workflow.js");await startAreaAttack(token,token,id,"attack",!!event.shiftKey);}
-        else {const targets=[...game.user!.targets].filter(target=>target!==token);if(targets.length!==1)throw Error("Target one other token for a thrown weapon. Grenades use ground placement.");hud.clear();await attackFromHUD(token,targets[0]!,id,"attack",event);}
+        if(grenade){await hud.close();const {startAreaAttack}=await import("./aoe/workflow.js");await startAreaAttack(token,token,id,"attack",!!event.shiftKey);}
+        else {const targets=[...game.user!.targets].filter(target=>target!==token);if(targets.length!==1)throw Error("Target one other token for a thrown weapon. Grenades use ground placement.");await hud.close();await attackFromHUD(token,targets[0]!,id,"attack",event);}
       }catch(error){ui.notifications!.error((error as Error).message);}finally{button.disabled=false;}
     });
-    html.find<HTMLButtonElement>("[data-self-action]").on("click",async event=>{
-      event.preventDefault();event.stopPropagation();const button=event.currentTarget;if(button.disabled)return;button.disabled=true;
+    bindHUDControls<HTMLButtonElement>(html, "[data-self-action]", async (control, event) => {
+      event.preventDefault();event.stopPropagation();const button=control;if(button.disabled)return;button.disabled=true;
       try{await performSelfAction(token.actor!,button.dataset.selfAction!,button.dataset.message,!!event.shiftKey);}
       catch(error){ui.notifications!.error((error as Error).message);}
-      finally{if(hud.object===token)hud.render(true);}
+      finally{if(hud.object===token)void hud.render({force:true});}
     });
-    html.find<HTMLElement>("[data-self-initiative]").on("click keydown",async event=>{
-      if(event.type==="keydown"&&!["Enter"," "].includes(event.key??""))return;
-      event.preventDefault();event.stopPropagation();const button=event.currentTarget;
-      if(button.getAttribute("aria-disabled")==="true")return;
-      button.setAttribute("aria-disabled","true");
+    bindHUDControls<HTMLButtonElement>(html, "[data-self-initiative]", async (control, event) => {
+        event.preventDefault();event.stopPropagation();const button=control;
+      if(button.disabled)return;
+      button.disabled=true;
       try{await rerollSelfInitiative(token);}
       catch(error){ui.notifications!.error(error instanceof Error?error.message:String(error));}
-      finally{if(hud.object===token)hud.render(true);}
+      finally{if(hud.object===token)void hud.render({force:true});}
     });
     return;
   }
   const attacker = selection?.target === token ? selection.attacker : selectedAttacker();
-  html.find<HTMLButtonElement>("[data-wake-action]").on("click",async event=>{
-    event.preventDefault();event.stopPropagation();const button=event.currentTarget;if(button.disabled||!attacker)return;button.disabled=true;
-    try{await wakeUsingAction(attacker,token);hud.clear();}
+  bindHUDControls<HTMLButtonElement>(html, "[data-wake-action]", async (control, event) => {
+    event.preventDefault();event.stopPropagation();const button=control;if(button.disabled||!attacker)return;button.disabled=true;
+    try{await wakeUsingAction(attacker,token);await hud.close();}
     catch(error){ui.notifications!.error(error instanceof Error?error.message:String(error));}
     finally{button.disabled=false;}
   });
-  if (attacker?.actor && html[0]) {bindWeaponAmmo(html[0], attacker.actor);refreshAttackAmmoLabels(html[0], attacker.actor);}
-  if (attacker?.actor && html[0]) decorateItemList(html[0], attacker.actor);
-  html.find<HTMLButtonElement>("[data-grapple-action]").on("click", async event => {
+  if (attacker?.actor ) {bindWeaponAmmo(html, attacker.actor);refreshAttackAmmoLabels(html, attacker.actor);}
+  if (attacker?.actor ) decorateItemList(html, attacker.actor);
+  bindHUDControls<HTMLButtonElement>(html, "[data-grapple-action]", async (control, event) => {
     event.preventDefault(); event.stopPropagation();
-    if (attacker&&!event.currentTarget.disabled) {hud.clear();await useGrapple(attacker, token, event.currentTarget.dataset.grappleAction!,!!event.shiftKey);}
+    if (attacker&&!control.disabled) {await hud.close();await useGrapple(attacker, token, control.dataset.grappleAction!,!!event.shiftKey);}
   });
-  html.find<HTMLButtonElement>("[data-breach-override]").on("click", async event => {
+  bindHUDControls<HTMLButtonElement>(html, "[data-breach-override]", async (control, event) => {
     event.preventDefault(); event.stopPropagation();
     if (!game.user?.isGM || !attacker?.actor || !token.actor) return;
     const connection = connectionFor(attacker.actor, token.actor.uuid);
     const ice = selfIce(token.actor, connection?.breachCleared ?? 0);
-    const cleared = await Dialog.prompt({title: "Self-ICE: cleared Passwalls", content: `<label>Cleared <input name="cleared" type="number" min="0" max="${ice.walls}" step="1" value="${ice.cleared}"></label>`, label: "Apply", rejectClose: false,
-      options: {classes: ["dialog", "pneuma-combat-save-dialog"]},
-      callback: html => Number(html.find<HTMLInputElement>('[name="cleared"]').val())});
-    if (cleared === null || cleared === undefined) return;
+    const selection = await foundry.applications.api.DialogV2.input({
+      window: {title: "Self-ICE: cleared Passwalls"}, classes: ["pneuma-combat-dialog","dialog","pneuma-combat-save-dialog"],
+      content: `<label>Cleared <input name="cleared" type="number" min="0" max="${ice.walls}" step="1" value="${ice.cleared}"></label>`,
+      ok: {label: "Apply"}, rejectClose: false,
+    });
+    if (selection?.cleared == null) return;
+    const cleared = Number(selection.cleared);
     try {
       if (connectionFor(attacker.actor, token.actor.uuid)?.id !== connection?.id) throw Error("The connection changed.");
       await overrideBreach(attacker.actor, token.actor, cleared);
-      if (hud.object === token) hud.render(true);
+      if (hud.object === token) void hud.render({force:true});
     } catch (error) { ui.notifications!.error((error as Error).message); }
   });
-  html.find<HTMLButtonElement>("[data-quickhack-id]").on("click", async event => {
+  bindHUDControls<HTMLButtonElement>(html, "[data-quickhack-id]", async (control, event) => {
     event.preventDefault(); event.stopPropagation();
-    const button = event.currentTarget;
+    const button = control;
     if (!attacker?.actor || !token.actor || !quickhackEnabled() || button.disabled) return;
     button.disabled = true;
-    hud.clear();
+    await hud.close();
     try {
       if (button.dataset.quickhackId === "jack-out") await jackOut(attacker.actor, token.actor.uuid);
       else await executeQuickhack(attacker, token, button.dataset.quickhackId!,!!event.shiftKey);
     } catch (error) { ui.notifications!.error(error instanceof Error ? error.message : "Jack Out failed."); }
-    finally { if (hud.object === token) hud.render(true); }
+    finally { if (hud.object === token) void hud.render({force:true}); }
   });
-  html.find<HTMLButtonElement>("[data-attack-mode]").on("click", async event => {
+  bindHUDControls<HTMLButtonElement>(html, "[data-attack-mode]", async (control, event) => {
     event.preventDefault();
     event.stopPropagation();
     if (!attacker) return ui.notifications!.warn(label("SelectAttacker"));
-    const button = event.currentTarget;
+    const button = control;
     if (button.disabled || button.getAttribute("aria-disabled") === "true") return;
     const itemId=button.dataset.itemId!,mode=button.dataset.attackMode as AttackMode,count=Number(button.dataset.attackCount??1);
-    hud.clear();
+    await hud.close();
     try {
       await attackFromHUD(attacker, token, itemId, mode, event, count);
     } catch (error) {
@@ -433,59 +488,58 @@ Hooks.on("renderTokenHUD", async (hud: TokenHUD, html: JQuery, data: { standalon
         ? error.message : label("AttackFailed"));
     }
   });
-  html.find("[data-combat-action]").on("click keydown", event => {
-    if (event.type === "keydown" && !["Enter", " "].includes(event.key ?? "")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const action = event.currentTarget.dataset.combatAction;
-    const panel = html.find(".pneuma-target-menu");
-    html.find("[data-medical-menu]").prop("hidden",true);html.find("[data-medical-toggle]").removeClass("active").attr("aria-expanded","false");
-    if (!action || !["attack", "melee", "thrown", "quickhacks"].includes(action)) return;
-    const open = panel.attr("data-open") !== action || !panel.hasClass("active");
-    panel.attr("data-open", action).toggleClass("active", open);
-    html.find('[data-combat-control]')
-      .removeClass("active").attr("aria-expanded", "false");
-    $(event.currentTarget).toggleClass("active", open).attr("aria-expanded", String(open));
-    const colors = getComputedStyle(event.currentTarget);
-    panel.find(".combat-heading").text(action === "quickhacks" ? data.quickhackStatus : action === "attack" ? data.attackTitle : event.currentTarget.title)
-      .css({ backgroundColor: colors.backgroundColor, color: colors.color, borderColor: colors.borderColor });
+  bindHUDControls(html, "[data-combat-action]", (control, event) => {
+    event.preventDefault(); event.stopPropagation();
+    const action = control.dataset.combatAction;
+    const panel = select(".pneuma-target-menu");
+    if (!panel || !action || !["attack", "melee", "thrown", "quickhacks"].includes(action)) return;
+    hideMedical();
+    const open = panel.dataset.open !== action || !panel.classList.contains("active");
+    panel.dataset.open = action; panel.classList.toggle("active", open);
+    html.querySelectorAll<HTMLElement>("[data-combat-control]").forEach(button => toggle(button, false));
+    toggle(control, open);
+    const heading = panel.querySelector(".combat-heading");
+    if (heading) heading.textContent = (action === "quickhacks" ? "Interface" : action === "attack" ? data.attackTitle : control.title) ?? "";
     const weaponPanel = action !== "quickhacks";
-    panel.find(".combat-quickhacks").prop("hidden", weaponPanel || !quickhackEnabled());
-    panel.find(".combat-weapons").prop("hidden", !weaponPanel);
-    panel.find("[data-attack-category]").each((_index, row) => {
-      row.hidden = action === "melee" ? !["melee", "brawling"].includes(row.dataset.attackCategory ?? "") : row.dataset.attackCategory !== action;
-    });
-    panel.find(".combat-empty").prop("hidden", panel.find("[data-attack-category]").toArray().some(row => !row.hidden));
-    panel.find(".combat-description").prop("hidden", true);
+    const hacks = select(".combat-quickhacks"), weapons = select(".combat-weapons");
+    if (hacks) hacks.hidden = weaponPanel;
+    if (weapons) weapons.hidden = !weaponPanel;
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>("[data-attack-category]"));
+    for (const row of rows) row.hidden = action === "melee" ? !["melee", "brawling"].includes(row.dataset.attackCategory ?? "") : row.dataset.attackCategory !== action;
+    const empty = weapons?.querySelector<HTMLElement>(".combat-empty"), description = select(".combat-description");
+    if (empty) empty.hidden = rows.some(row => !row.hidden);
+    if (description) description.hidden = true;
   });
-});
+}
 
 Hooks.on("canvasTearDown", () => {
   selection = undefined;
 });
 
 Hooks.on("deleteActor", (actor: Actor) => {
-  const hud = canvas.tokens?.hud;
+  const hud = tokenHUD();
   if ([hud?.object, selection?.target, selection?.attacker].some(token => token && (token.document.actorId === actor.id || token.actor === actor))) {
     selection = undefined;
-    hud?.clear();
+    void hud?.close();
   }
 });
 
-for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, (item: Item) => {
-  const hud = canvas.tokens?.hud, token = hud?.object;
+for (const hook of ["createItem", "updateItem", "deleteItem"] as const) Hooks.on(hook, (item: Item) => {
+  const hud = tokenHUD(), token = hud?.object;
   const attacker = selection?.target === token ? selection?.attacker : selectedAttacker();
-  if (item.parent?.uuid === token?.actor?.uuid && hud?.element[0]
-    && game.settings!.get(MODULE_ID, "quickhackRequireNeuroport")) hud.render(true);
-  if (attacker?.actor && item.parent?.uuid === attacker.actor.uuid && hud?.element[0]) {
-    refreshWeaponAmmo(hud.element[0], attacker.actor);
-    refreshAttackAmmoLabels(hud.element[0], attacker.actor);
+  if (item.parent?.uuid === token?.actor?.uuid && hud?.element
+    && game.settings!.get(MODULE_ID, "quickhackRequireNeuroport")) void hud.render({force:true});
+  if (attacker?.actor && item.parent?.uuid === attacker.actor.uuid && hud?.element) {
+    refreshWeaponAmmo(hud.element, attacker.actor);
+    refreshAttackAmmoLabels(hud.element, attacker.actor);
   }
 });
 
 // Reposition only the open HUD; no token redraws or canvas-wide work on zoom.
 function refreshHUDPosition() {
-  const hud = canvas.tokens?.hud;
-  if (game.system?.id === "cyberpunk-red-core" && hud?.object && hud.rendered) hud.setPosition();
+  if (game.system?.id !== "cyberpunk-red-core") return;
+  refreshMovementHUDScale();
+  const hud = tokenHUD();
+  if (hud?.object && hud.rendered) hud.setPosition();
 }
 Hooks.on("canvasPan", refreshHUDPosition);

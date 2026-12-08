@@ -1,11 +1,12 @@
+import {mockFoundry} from "./app-v2-fixture.mjs";
 import {test} from 'node:test';import assert from 'node:assert/strict';
 globalThis.Hooks={once(){},on(){}};globalThis.FormApplication=class{};
 globalThis.CONFIG={statusEffects:[{id:'prone'}]};
-globalThis.foundry={utils:{randomID:()=>crypto.randomUUID(),getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
+globalThis.foundry=mockFoundry({utils:{randomID:()=>crypto.randomUUID(),getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}});
 const {hasMartialArts,performSelfAction}=await import('../dist/scripts/self-actions.js');
 test('MA Recovery uses trained Martial Art, beats DV13 strictly, and stands up on either completed result',async()=>{
  for(const total of [13,14]){
-  const removed=[],messages=[],events=[];const roll={luck:0,resultTotal:total,roll:async()=>{},wasCritical:()=>false,handleRollDialog:async event=>{events.push(event);return true;}};
+  const removed=[],messages=[],events=[];const roll={render:async()=>"<div>dice</div>",toJSON:()=>({total:14}),luck:0,resultTotal:total,roll:async()=>{},wasCritical:()=>false,handleRollDialog:async event=>{events.push(event);return true;}};
   const skill={type:'skill',name:'Custom Style',system:{skillType:'martialArt',level:1},createRoll:()=>roll,confirmRoll:async r=>r};
   const actor={uuid:'actor',isOwner:true,system:{stats:{luck:{value:0}}},items:[skill],effects:[{statuses:new Set(['prone'])}],toggleStatusEffect:async(id,options)=>removed.push([id,options.active])};
   globalThis.game={settings:{get:()=> 'roll'}};globalThis.renderTemplate=async()=>'<div>Native roll</div>';
@@ -57,7 +58,7 @@ test('Get Up and MA Recovery remove only registered Prone IDs',async()=>{
   for(const id of [catalogId,'prone'])for(const action of ['getUp','recovery']){
    globalThis.CONFIG={statusEffects:[{id}]};
    const removed=[],messages=[];
-   const roll={luck:0,resultTotal:14,roll:async()=>{},wasCritical:()=>false,handleRollDialog:async()=>true};
+   const roll={render:async()=>"<div>dice</div>",toJSON:()=>({total:14}),luck:0,resultTotal:14,roll:async()=>{},wasCritical:()=>false,handleRollDialog:async()=>true};
    const skill={type:'skill',system:{skillType:'martialArt',level:1},createRoll:()=>roll,confirmRoll:async r=>r};
    const actor={uuid:'registered-prone',isOwner:true,name:'Character',system:{stats:{luck:{value:0}}},items:action==='recovery'?[skill]:[],effects:[{statuses:new Set([id])}],toggleStatusEffect:async(statusId,{active})=>{
     if(!CONFIG.statusEffects.some(status=>status.id===statusId))throw Error('Invalid status ID '+statusId);

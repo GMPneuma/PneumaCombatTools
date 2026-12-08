@@ -35,7 +35,7 @@ export function registerSuppression(){
   Hooks.on("updateCombat",(_combat:Combat,changes:object)=>{
     if(["round","turn","active"].some(path=>updateTouchesPath(changes,path)))refresh();
   });
-  for(const event of ["deleteCombat","createCombatant","deleteCombatant"])Hooks.on(event,refresh);
+  for(const event of ["deleteCombat","createCombatant","deleteCombatant"] as const)Hooks.on(event,refresh);
   Hooks.on("updateCombatant",(_combatant:Combatant,changes:object)=>{
     if(updateTouchesPath(changes,"initiative"))refresh();
   });

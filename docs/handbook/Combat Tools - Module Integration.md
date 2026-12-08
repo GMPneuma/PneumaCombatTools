@@ -8,7 +8,6 @@
 | Cyberpunk RED Core | Native sheets, attack/Evasion/skill/Interface rolls, ammo, armor, injury items and effects. |
 | libWrapper | Required native method wrapping; absence prevents supported initialization. |
 | Pneuma Crew Tools | Optional Biomonitor/HUD shortcut integration. Personal setting, default on; standalone fallback when absent. |
-| Standalone Pneuma Quickhack | Disable it to use Combat Tools QuickHack. An active standalone module suppresses the integrated QuickHack path to avoid duplicate handling. |
 | Visual Tools | Separately distributed optional Neural Intrusion glitch renderer. Combat Tools retains connection/status/Eject mechanics. |
 | Dice So Nice | Uses the native CPR dice handler for supported hidden/revealed rolls. Actual client visibility/duplicates require live verification. |
 | Other themes/HUDs/macros | No blanket compatibility claim. Native classes and behavior are reused where supported; verify overlapping controls in the installed world. |

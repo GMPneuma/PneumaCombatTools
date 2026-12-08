@@ -1,6 +1,6 @@
 # Attacks and Damage
 
-Release 0.9.2 addition: **Route character-sheet attacks through Combat Tools** is under **Attack & Damage Cards** and defaults OFF. With it enabled, supported native sheet attacks use the existing flows when the scene token and target are unambiguous. Area weapons can open placement without a target. Unsupported or ambiguous actions remain native; macros are not universally intercepted. Hand grenades retain their HUD entry.
+Release 0.9.2 addition: **Apply Combat Tools to attacks made from character sheet** is under **Attack & Damage Cards** and defaults ON. With it enabled, supported native sheet attacks use the existing flows when the scene token and target are unambiguous. Area weapons can open placement without a target. Unsupported or ambiguous actions remain native; macros are not universally intercepted. Hand grenades retain their HUD entry.
 
 ## Targeted attack workflow
 

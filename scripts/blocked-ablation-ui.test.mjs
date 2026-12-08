@@ -31,7 +31,8 @@ try {
       switch(op){case '==':return a==b;case '===':return a===b;case '!==':return a!==b;case '&&':return a&&b;case '<=':return a<=b;case '>':return a>b;default:throw Error('Unhandled comparison '+op);}
     });
     const render=Handlebars.compile(template);
-    window.renderTemplate=async(_path,data)=>render(data);
+    window.foundry.applications={handlebars:{renderTemplate:async(_path,data)=>render(data)}};
+    window.renderTemplate=window.foundry.applications.handlebars.renderTemplate;
   },template);
   const sources=await Promise.all(['actor-mutation','native-wrappers','damage-application','native-effect-integration']
     .map(name=>readFile('dist/scripts/'+name+'.js','utf8')));
