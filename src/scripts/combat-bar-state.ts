@@ -27,11 +27,13 @@ export function validMode(value: unknown): MovementMode {
 interface NetCombatContext {
   meatspaceSceneUuid: string;
   combatId: string | null;
+  awaitingInitiative?: boolean;
 }
 
 interface NetToolsApi {
   getCombatContext?: (scene: Scene) => NetCombatContext | undefined;
   getAvatarCombatant?: (token: TokenDocument) => Combatant | undefined;
+  getNetActionReadout?: (token: TokenDocument) => {text:string;description:string;blocked:boolean;empty:boolean} | undefined;
 }
 
 function netToolsApi(): NetToolsApi | undefined {
@@ -46,13 +48,20 @@ export function netCombatContext(scene: Scene | null | undefined): NetCombatCont
   return scene ? netToolsApi()?.getCombatContext?.(scene) : undefined;
 }
 
+export function netActionReadout(token: TokenDocument) {
+  return netToolsApi()?.getNetActionReadout?.(token);
+}
+
 /** NET runs follow their bound meatspace encounter. Ordinary scenes use their local encounter. */
 export function barCombat(sceneId: string | null | undefined = canvas!.scene?.id): Combat | undefined {
   const scene = sceneId === canvas?.scene?.id ? canvas?.scene : sceneId && game.scenes?.get(sceneId);
   const context = scene ? netCombatContext(scene) : undefined;
   if (!context) return displayedEncounter(sceneId);
   const combat = context.combatId ? game.combats?.get(context.combatId) : undefined;
-  return combat?.active && combat.started && combat.scene?.uuid === context.meatspaceSceneUuid ? combat : undefined;
+  if (!combat?.active || (!combat.started && !context.awaitingInitiative)) return;
+  const onMeatspace=combat.scene ? combat.scene.uuid===context.meatspaceSceneUuid : combat.combatants.some(row=>
+    (row.sceneId && `Scene.${row.sceneId}`===context.meatspaceSceneUuid) || row.token?.parent?.uuid===context.meatspaceSceneUuid);
+  return onMeatspace ? combat : undefined;
 }
 
 export function movementMode(): MovementMode {

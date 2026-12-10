@@ -90,7 +90,7 @@ test("cancelled placement spends no ammo and produces no roll or card",async()=>
 });
 test("suppression uses native suppressive mode and requires ten bullets",async()=>{
  const f=fixture("suppression");f.weapon.system.magazine.value=9;
- await assert.rejects(startAreaAttack(f.source,f.target,"w","suppressive"),/10 bullets/);assert.equal(f.messages.length,0);
+ await assert.rejects(startAreaAttack(f.source,f.target,"w","suppressive"),/Not enough ammunition/);assert.equal(f.messages.length,0);
  f.weapon.system.magazine.value=10;await startAreaAttack(f.source,f.target,"w","suppressive");
  assert.equal(f.weapon.system.magazine.value,0);assert.equal(f.calls.filter(x=>x==="suppressive").length,2);
  assert.equal(f.data().area.width,300);assert.doesNotMatch(f.messages[0].content,/data-aoe-action="decline"/);

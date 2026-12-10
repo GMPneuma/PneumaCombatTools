@@ -108,11 +108,15 @@ try {
   const fail=document.createElement('span');fail.className='pneuma-group-outcome';fail.dataset.outcome='fail';cards.append(fail);check(getComputedStyle(fail).color==='rgb(181, 32, 32)','red fail');
   game.user=game.users.get('gm');cards.innerHTML=message.content;bindManualCard(message,cards);check(cards.textContent.includes('DV 13')&&cards.querySelectorAll('button').length===1,'GM controls');
   registerManualRolls();hooks.renderChatInput[0](null,{'#chat-controls':document.querySelector('#chat-controls')});
+  check(document.querySelector('#chat-controls').firstElementChild.classList.contains('pneuma-chat-roll-actions'),'roll buttons first');
+  check(!!document.querySelector('[data-pneuma-group-check]'),'GM dedicated group check');
   const rollIcon=document.querySelector('[data-pneuma-manual-rolls]');const burst=rollIcon.querySelector('.pneuma-roll-sparkles');
   check(getComputedStyle(burst).backgroundImage.includes('roll-menu-sparkles.png'),'roll icon uses the sparkle APNG');
   hooks.renderChatInput[0](null,{'#chat-controls':document.querySelector('#chat-controls')});
   check(rollIcon.querySelectorAll('.pneuma-roll-sparkles').length===1 && !burst.childElementCount,'one decoration after repeated render');
+  const iconBounds=rollIcon.getBoundingClientRect();
   rollIcon.setAttribute('aria-expanded','true');
+  check(getComputedStyle(burst).position==='absolute' && rollIcon.getBoundingClientRect().width===iconBounds.width,'open menu keeps decoration out of layout');
   check(getComputedStyle(burst).backgroundImage==='none','open menu suppresses APNG');
   rollIcon.setAttribute('aria-expanded','false');
   check(getComputedStyle(burst).pointerEvents==='none','sparkles do not intercept clicks');
@@ -131,7 +135,7 @@ try {
   holder.querySelector('[name=customDice]').value='1';holder.querySelector('[name=customSides]').value='1';holder.querySelector('[name=base]').value='-2';facesQueue.push([1]);await baseDialog.buttons.roll.callback([holder]);check(created.content.includes('1d1-2 = -1'),'minimum custom dice and negative modifier');holder.querySelector('[value=standard]').checked=true;holder.querySelector('[value=standard]').dispatchEvent(new Event('change',{bubbles:true}));check(holder.querySelector('.pneuma-custom-roll').disabled,'switching back locks custom');
   game.user=game.users.get('p1');game.user.character=actor;window.canvas={tokens:{controlled:[]}};
   actor.system={stats:{ref:{value:6},luck:{value:2,max:8}}};actor.getStat=stat=>actor.system.stats[stat].value;
-  openManualRolls();check(document.querySelector('.pneuma-roll-flyout-title').textContent==='Manual Rolls','menu header');check(document.activeElement.classList.contains('pneuma-roll-flyout'),'no item initially focused');check(!document.querySelector('[data-roll-choice=stat]')&&!!document.querySelector('[data-roll-choice=skill]')&&!document.querySelector('[data-roll-choice=group]'),'player STAT menu');
+  openManualRolls();check(document.querySelector('.pneuma-roll-flyout-title').textContent==='Cyberpunk Rolls','menu header');check(document.activeElement.classList.contains('pneuma-roll-flyout'),'no item initially focused');check(!document.querySelector('[data-roll-choice=stat]')&&!!document.querySelector('[data-roll-choice=skill]')&&!document.querySelector('[data-roll-choice=group]'),'player STAT menu');
   check(JSON.stringify([...document.querySelectorAll('.pneuma-roll-section')].map(s=>[...s.querySelectorAll('button')].map(b=>b.dataset.rollChoice)))===JSON.stringify([['base'],['skill','role','treatment'],['damage','critical','evasion']]),'three ordered sections');
   document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));check(document.activeElement.dataset.rollChoice==='base','keyboard navigation');document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
   canvas.tokens.controlled=[{actor}];

@@ -8,6 +8,15 @@ import {bindRosterEKGPreview, clearRosterEKGPreview} from "./ekg-hover.js";
 import {showBarStatuses,showBarControls,showBarInitiative,closeBarFlyout,invalidateBarStatuses,leaveBarFlyout,navigateBarEntry} from "./combat-bar-flyout.js";
 
 const MODULE = "pneuma-combattools";
+const PORTRAIT_SIZES = {
+  32: "Small (32 px)",
+  40: "Medium (40 px)",
+  48: "Large (48 px)",
+  60: "Match native macro buttons (60 px)",
+  64: "Extra large (64 px)",
+  80: "Huge (80 px)",
+  96: "Maximum (96 px)",
+};
 let root: HTMLElement | undefined;
 let observer: ResizeObserver | undefined;
 let players: HTMLElement | null = null;
@@ -476,17 +485,18 @@ function render(): void {
   const endTurn = canEndTurn(combat);
   const scene = canvas?.scene?.id;
   const beginScene = game.user?.isGM && scene && !netCombatContext(canvas?.scene) && !encounterForBegin(scene)?.started ? scene : undefined;
-  const size = Number(game.settings!.get(MODULE, "combatBarSize"));
+  const portraitSetting = game.settings!.get(MODULE, "combatBarSize");
+  const size = Object.hasOwn(PORTRAIT_SIZES, portraitSetting) ? Number(portraitSetting) : 40;
   const host = document.getElementById("pvt-dock-combat");
   const preferred = game.settings!.get(MODULE, "combatBarDock");
   const dock = host ? "bottom-docked" : preferred === "bottom-docked" && document.documentElement.hasAttribute("data-pvt-dock-available") ? "bottom-left" : preferred;
   const docked = dock === "bottom-docked";
   const orientation = docked || dock === "top-center" ? "horizontal" : game.settings!.get(MODULE, "combatBarOrientation");
   const minimized = !docked && game.settings!.get(MODULE, "combatBarMinimized");
-  syncBottomDock(docked && !host, [32,40,48,64,80,96].includes(size) ? size : 40);
+  syncBottomDock(docked && !host, size);
   if (host && root.parentElement !== host) host.append(root);
   position();
-  const key = JSON.stringify([size, orientation, dock, !!host, minimized, game.settings!.get(MODULE, "combatBarNameOnly"), combat?.id, combat?.round, combat?.turn, game.user?.isGM, mode, endTurn, turnPending, modePending, beginScene, encounterPending,
+  const key = JSON.stringify([size, orientation, dock, !!host, minimized, game.settings!.get(MODULE, "combatBarNameOnly"), combat?.id, combat?.started, combat?.round, combat?.turn, game.user?.isGM, mode, endTurn, turnPending, modePending, beginScene, encounterPending,
     entries.map(entry => [entry.id, entry.name, entry.img, entry.active, entry.hidden, entry.defeated, awaitingInitiative(entry), !!entry.token])]);
   if (key === renderKey) {const byId=new Map(entries.map(entry=>[entry.id,entry]));root.querySelectorAll<HTMLElement>("li[data-entry-id]").forEach(element=>{const entry=byId.get(element.dataset.entryId!);if(entry)updateHealth(element,entry);});return;}
   renderKey = key;
@@ -502,7 +512,7 @@ function render(): void {
   root.dataset.dock = dock;
   root.classList.toggle("is-minimized", minimized);
   root.classList.toggle("is-gm", !!game.user?.isGM);
-  root.style.setProperty("--portrait-size", `${[32,40,48,64,80,96].includes(size) ? size : 40}px`);
+  root.style.setProperty("--portrait-size", `${size}px`);
   root.dataset.turnKey = turnKey;
   root.hidden = !docked && !entries.length && !game.user?.isGM;
   if (!host) {
@@ -524,18 +534,18 @@ function render(): void {
   if (!minimized) {
     if (combat) {
       const header = document.createElement("header");
-      if (game.user?.isGM) {
+      if (game.user?.isGM && combat.started) {
         const previous = iconButton("fa-arrow-left", "Previous turn", "previous-turn");
         const next = iconButton("fa-arrow-right", "Next turn", "next-turn");
         previous.disabled = next.disabled = turnPending;
         header.append(previous, next);
       }
       const round = document.createElement("span");
-      round.textContent = `R ${combat.round}`;
-      round.title = `Round ${combat.round}`;
+      round.textContent = combat.started ? `R ${combat.round}` : "Initiative";
+      round.title = combat.started ? `Round ${combat.round}` : "Waiting for initiative";
       if(game.user?.isGM){
         round.tabIndex=0;
-        round.setAttribute("aria-label",`Round ${combat.round}: initiative controls`);
+        round.setAttribute("aria-label",`${round.title}: initiative controls`);
         round.addEventListener("pointerenter",()=>showBarInitiative(root!,round));
         round.addEventListener("focus",()=>showBarInitiative(root!,round));
       }
@@ -571,7 +581,7 @@ function render(): void {
       control.dataset.mode = value;
       control.setAttribute("aria-pressed", String(value === mode));
       control.classList.toggle("active", value === mode);
-      control.disabled = modePending || (value === "combat" && !combat);
+      control.disabled = modePending || (value === "combat" && !combat?.started);
       footer.append(control);
     }
     const ekg = iconButton("fa-heart-pulse", "Preview roster EKGs on the map", "roster-ekg");
@@ -632,7 +642,7 @@ export function registerCombatBar(): void {
   game.settings!.register<string, typeof MODULE, "combatBarSize">(MODULE, "combatBarSize", {
     name: "Combat bar portrait size", hint: "Square actor portrait size for your user. Bottom-Docked also sizes the Players button and native macro slots.",
     scope: "user" as NativeSettingScope, config: true, type: String, default: "40",
-    choices: {32: "Small (32 px)", 40: "Medium (40 px)", 48: "Large (48 px)", 64: "Extra large (64 px)", 80: "Huge (80 px)", 96: "Maximum (96 px)"}, onChange: refresh,
+    choices: PORTRAIT_SIZES, onChange: refresh,
   });
   game.settings!.register<string, typeof MODULE, "combatBarOrientation">(MODULE, "combatBarOrientation", {
     name: "Combat bar layout", hint: "Display actors vertically or horizontally from the selected dock.",

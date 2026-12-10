@@ -17,6 +17,7 @@
   <section class="pneuma-combat-menu pneuma-self-menu" data-self-interface-menu hidden>
     <strong class="combat-heading">Interface</strong>
     <button type="button" class="combat-weapon-name ui-control" data-net-entry {{#if netEntry.reason}}disabled title="{{netEntry.reason}}"{{/if}}><i class="fas fa-network-wired" aria-hidden="true"></i><span>{{netEntry.label}}</span></button>
+    {{#with netEntry.jackOut}}<button type="button" class="combat-weapon-name ui-control" data-net-entry="jack-out" {{#if reason}}disabled title="{{reason}}"{{/if}}><i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>{{label}}</span></button>{{/with}}
   </section>
   {{/if}}
   <button type="button" class="control-icon" data-self-settings-toggle title="Settings" aria-label="Settings" aria-expanded="false"><i class="fas fa-gear" aria-hidden="true"></i></button>
@@ -100,6 +101,7 @@
   </div>
   <div class="combat-quickhacks" hidden>
     {{#if netEntry}}<button type="button" class="combat-weapon-name ui-control" data-net-entry {{#if netEntry.reason}}disabled title="{{netEntry.reason}}"{{/if}}><i class="fas fa-network-wired" aria-hidden="true"></i><span>{{netEntry.label}}</span></button>{{/if}}
+    {{#with netEntry.jackOut}}<button type="button" class="combat-weapon-name ui-control" data-net-entry="jack-out" {{#if reason}}disabled title="{{reason}}"{{/if}}><i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>{{label}}</span></button>{{/with}}
     {{#if offensiveQuickhacks}}
     <p class="notes">{{quickhackStatus}}</p>
     <p class="notes">{{quickhackNote}}</p>

@@ -484,7 +484,7 @@ export async function startAreaAttack(source:Token,target:Token,itemId:string,mo
     }
     let roll=item.createRoll(kind==="suppression"?"suppressive":"attack",actor);
     const ammoOK=()=>String(original.type)==="ammo"?Number(foundry.utils.getProperty(original,"system.amount"))>0:molotov||!item.hasAmmo||item.hasAmmo(roll);
-    if(!ammoOK())throw Error(kind==="suppression"?"Suppressive fire requires 10 bullets in the magazine.":"No ammunition available.");
+    if(!ammoOK())throw Error(kind==="suppression"?"Not enough ammunition for Suppressive Fire.":"No ammunition available.");
     let dv:number|undefined=kind==="shell"?13:undefined;
     if(kind==="explosive"){
       const distance=canvas!.grid!.measurePath([source.center,area.origin],{}).distance * Number(canvas!.scene!.grid.size) / Number(canvas!.scene!.grid.distance) / pixelsPerUnit();

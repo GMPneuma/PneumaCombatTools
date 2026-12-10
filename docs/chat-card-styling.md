@@ -1,5 +1,16 @@
 # Combat Tools chat-card styling contract
 
+## Companion modules
+
+On Cyberpunk RED, `game.modules.get("pneuma-combattools").api.opposedCards` exposes version 1.
+`render(view)` accepts prepared roll markup for attack and defense, a hit result, and optional pending, damage and effect markup.
+`mountActions(root, actions)` mounts the permitted defense, roll, apply and cancel controls for the current user.
+Each action supplies a kind, a label and an asynchronous callback. Returning `false` keeps the controls available after a cancelled prompt.
+The sending module owns permissions, message flags, roll prompts, damage application and effect duration.
+
+Standalone canvas flyouts can apply `.pneuma-combat-menu-host` to the parent of a standard `.pneuma-combat-menu`.
+The same Combat Tools layout and Visual Tools canvas theme then apply to the flyout.
+
 ## CSS classes for cards, sections, and controls
 
 The rendered message has `.pneuma-chat-type` and a type class such as
@@ -450,3 +461,11 @@ The resolved exchange keeps the native roll card inside the attack section. The 
 ## Hidden area targets
 
 The shared `.pneuma-aoe-card` contains visible target rows. A GM whisper uses the same card, row, damage, and effect selectors for concealed targets and labels them **GM only · Hidden targets**. For example, `.pneuma-aoe-card .pneuma-aoe-target` selects only the rows present on that card. Both views use the same attack state and existing controls.
+
+## Death Saves
+
+While Death Save Automation is disabled, `body.pneuma-death-saves-off [data-death-save]` hides the actions on existing and newly rendered cards. Previous roll results remain visible.
+
+The root is `.pneuma-death-save-card`. A heading identifies the actor, pending instructions describe the required save, and completed results retain the native CPR roll-card markup and dice internals. `[data-death-save="roll"]` is visible to the assigned owner and GMs. `[data-death-save="adjust"]` is GM-only. These controls dispatch validated GM requests. The roll button is removed after application. Example selector `.pneuma-death-save-card [data-death-save="adjust"]`. The result is public chat, and the prompt is sent to the selected owner or GM.
+
+Mortality countdown cards use the same `.pneuma-death-save-card` root with a deadline paragraph. They omit roll and penalty controls. When enabled, `[data-death-save="blaze"]` offers the assigned player and GM a confirmed choice. The GM validates ownership, the current round and episode before activation. Blaze cards show the fixed death round. Ordinary saves stop for that episode.

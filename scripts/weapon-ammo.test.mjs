@@ -12,6 +12,27 @@ test('normal fire and ten-round modes have separate thresholds',()=>{
  assert.equal(gunAmmo(gun(0,'unarmed')),undefined);
  assert.equal(gunAmmo({system:{isRanged:true}}),undefined);
 });
+test('Autofire and Suppressive Fire use the weapon override only with Sanctum SOF-45 active',(t)=>{
+ const sanctum = {active:false};
+ globalThis.game = {modules:new Map([['sanctum-sof45',sanctum]])};
+ t.after(() => { delete globalThis.game; });
+ const weapon = (rounds, bulletsAutofire) => ({...gun(rounds),flags:{world:{bulletsAutofire}}});
+ assert.equal(ammoBlocks(weapon(5,5),'autofire'),true);
+ assert.equal(ammoBlocks(weapon(10,12),'suppressive'),false);
+ sanctum.active = true;
+ for (const mode of ['autofire','suppressive']) {
+  assert.equal(ammoBlocks(weapon(4,5),mode),true);
+  assert.equal(ammoBlocks(weapon(5,5),mode),false);
+  assert.equal(ammoBlocks(weapon(10,12),mode),true);
+  assert.equal(ammoBlocks(weapon(5,'5'),mode),false);
+  for (const invalid of [undefined,'',0,-1,Infinity,'invalid']) {
+   assert.equal(ammoBlocks(weapon(9,invalid),mode),true);
+   assert.equal(ammoBlocks(weapon(10,invalid),mode),false);
+  }
+ }
+ assert.equal(ammoBlocks(weapon(1,5),'attack'),false);
+ assert.equal(ammoBlocks(weapon(1,5),'aimed'),false);
+});
 test('native reload and ammo picker: ownership, full magazine, depleted reserves, concurrent clicks',async()=>{
  globalThis.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
  const warnings=[];globalThis.ui={notifications:{warn:m=>warnings.push(m)}};

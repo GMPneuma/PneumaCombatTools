@@ -182,3 +182,24 @@ test('synthetic actors require their own token in combat and queued marking rech
  const pending=markMedicalDamage(f.target,40);combat.started=false;await pending;assert.equal(f.target.effects.size,0,'Combat ended before queued effect creation');
  combat.started=true;await markMedicalDamage(f.target,40);assert(needsStabilization(f.target));
 });
+
+test('zero HP always needs stabilization with optional combat marking disabled',async()=>{
+ const f=await setup();enabled=false;
+ await f.target.deleteEmbeddedDocuments('ActiveEffect',[...f.target.effects.keys()]);
+ f.target.system.derivedStats.hp.value=0;
+ await markMedicalDamage(f.target,3);
+ assert.equal(needsStabilization(f.target),true);
+ f.target.system.derivedStats.deathSave={penalty:3};
+ await f.request('stabilize',{total:16});
+ assert.equal(f.target.system.derivedStats.deathSave.penalty,0);
+ assert.equal(f.target.system.derivedStats.hp.value,1);
+});
+
+test('stabilizing a wounded Blaze character preserves the inevitable-death timer',async()=>{
+ const f=await setup();f.target.system.derivedStats.hp.value=0;
+ await f.target.update({'flags.pneuma-combattools.deathSaveEpisode':{id:'blaze',timer:{kind:'blaze',deadline:4}}});
+ await f.request('stabilize',{total:16});
+ assert.equal(f.target.system.derivedStats.hp.value,1);
+ assert.equal(f.target.flags['pneuma-combattools'].deathSaveEpisode.timer.kind,'blaze');
+ assert.equal(needsStabilization(f.target),false);
+});

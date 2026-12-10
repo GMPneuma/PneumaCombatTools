@@ -112,6 +112,15 @@ test('NET view follows only the active encounter on its linked meatspace scene',
  context.combatId=f.combat.id;
  f.combat.active=false; assert.equal(barCombat(),undefined);
  f.combat.active=true; f.combat.started=false; assert.equal(barCombat(),undefined);
+ context.awaitingInitiative=true;
+ assert.equal(barCombat(),f.combat,'show the roster before initiative completes');
+ assert.equal(canEndTurn(barCombat()),false);
+ f.combat.scene=null;
+ f.participant.sceneId=f.scene.id;
+ f.combat.combatants=[f.participant];
+ assert.equal(barCombat(),f.combat,'unlinked encounters use their Meatspace combatant scene');
+ f.combat.started=true;
+ assert.equal(barCombat(),f.combat);
  module.active=false; assert.equal(barCombat(),local);
 });
 test('End Turn shows for the current actor owner even without Combat document update permission',()=>{

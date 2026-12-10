@@ -15,7 +15,7 @@ import { grappleWeaponBlocked } from "./grapple/state.js";
 import { PendingCardRefresh } from "./pending-card-refresh.js";
 import { setItemMarker } from "./item-markers.js";
 import type { CriticalMethod } from "./critical-injury.js";
-import {refreshChatMessage,  bindCardAction, resolutionSection, rollOutcomeClass } from "./card-structure.js";
+import {refreshChatMessage,  bindCardAction, opposedButton, opposedSections, rollDamageControl } from "./card-structure.js";
 import { damageContent, handleDamage, renderDamage, type DamageState, type DamageRequest } from "./damage-flow.js";
 import { homebrew, automaticNPCEvasion } from "./evasion-settings.js";
 import { checkedLuck, evasionButtonLabel, evasionOffer, type EvasionOffer } from "./evasion-rules.js";
@@ -144,16 +144,16 @@ export function autofireResultMultiplier(data: Exchange): number | undefined {
   return Math.min(Math.max(margin,1),maximum);
 }
 export function exchangeContent(data: Exchange): string {
-  if (data.state !== "resolved") return '<div class="pneuma-resolution-card">' + resolutionSection("pending", '<div class="rollcard pneuma-pending-exchange"><div class="rollcard-top"><div class="cpr-block">'
+  if (data.state !== "resolved") return '<div class="pneuma-resolution-card">' + opposedSections({pending:'<div class="rollcard pneuma-pending-exchange"><div class="rollcard-top"><div class="cpr-block">'
     + '<div class="pneuma-pending-title">' + attackHeading(data.title,'div') + '</div>'
     + '<p class="pneuma-pending-status">' + (data.state === "cancelled" ? "Exchange cancelled by GM" : data.state === "applying" ? "Finishing evasion payment…" : "Waiting for defense choice")
-    + '</p></div></div></div><div class="pneuma-pending-controls"></div>') + '</div>';
+    + '</p></div></div></div><div class="pneuma-pending-controls"></div>'}) + '</div>';
   const doc = new DOMParser().parseFromString(data.html, "text/html");
   doc.querySelectorAll<HTMLElement>(".rollcard-top .text-normal").forEach(node=>{node.classList.add("pneuma-attack-name");node.title=data.title;});
   doc.querySelectorAll('[data-action="rollDamage"]').forEach(node=>node.remove());
   doc.querySelectorAll(".rollcard-subtitle").forEach(node => node.classList.add("pneuma-attack-subtitle"));
   // Scope expandable defense details separately from the attack's identically named classes.
-  let defense = "";
+  let defense: {html:string}|undefined;
   if (data.defense) {
     const part = new DOMParser().parseFromString(data.defense.html, "text/html");
     for (const node of Array.from(part.querySelectorAll("[data-visible-element]"))) {
@@ -173,23 +173,20 @@ export function exchangeContent(data: Exchange): string {
         heading.append(cost);
       }
     }
-    defense = resolutionSection("evade", part.body.innerHTML,
-      "pneuma-defense-result " + rollOutcomeClass(!data.hit));
+    defense={html:part.body.innerHTML};
   }
   const multiplier=autofireResultMultiplier(data);
   const opposed = data.unaware ? "Defender unaware — no evasion" : data.defense ? "Evasion " + data.defense.total : data.ranged ? "DV " + data.dv : "Defense declined";
-  const damageControl = data.disableSource==="microwaver" || (data.hit===false && !data.damageAllowedOnMiss) ? "" : data.weaponId
-    ? '<button type="button" class="pneuma-result-damage" data-action="pneumaRollDamage" aria-label="Roll Damage" title="Roll damage (Click to roll immediately; Shift-click to modify)"><i class="fas fa-droplet" aria-hidden="true"></i></button>'
-    : "";
+  const canRollDamage=data.weaponId && data.disableSource!=="microwaver" && (data.hit!==false || data.damageAllowedOnMiss);
+  const damageControl=canRollDamage ? rollDamageControl("Roll Damage",true) : "";
   return '<div class="pneuma-resolution-card">'
-    + resolutionSection("attack", doc.body.innerHTML, "pneuma-attack-result " + rollOutcomeClass(!!data.hit))
-    + defense + resolutionSection("result", '<p class="pneuma-combat-outcome" title="' + escape(opposed) + '">' + damageControl + '<strong class="pneuma-result-summary">'
+    + opposedSections({attack:{html:doc.body.innerHTML},defense,hit:!!data.hit,result:'<p class="pneuma-combat-outcome" title="' + escape(opposed) + '">' + damageControl + '<strong class="pneuma-result-summary">'
     + '<span class="' + (data.hit ? "pneuma-hit" : "pneuma-miss") + '">'
     + (data.hit ? "Hits" : "Misses") + '</span>'
     + (data.smart?.used ? ' <small class="pneuma-smart-history">Second chance (first roll: '+Number(data.smart.firstTotal)+')</small>' : '')
     + (multiplier!==undefined?' <span class="pneuma-autofire-multiplier">Autofire ×'+multiplier+'</span>':'')
     + '</strong></p>' + (data.cannotEvade ? '<small class="pneuma-cannot-evade" title="' + escape(data.cannotEvade) + '">'
-      + (data.evasionOverride ? 'GM allowed evasion' : 'Target cannot evade') + '</small>' : '')) + damageContent(data) + '</div>';
+      + (data.evasionOverride ? 'GM allowed evasion' : 'Target cannot evade') + '</small>' : ''),damage:damageContent(data)}) + '</div>';
 }
 function canRetrySmart(data: Exchange): boolean {
   return data.state === "resolved" && data.hit === false && !data.damage && !data.damageAllowedOnMiss
@@ -648,7 +645,7 @@ export function registerCombatResolution(): void {
       const panel = document.createElement("div"); panel.className = "pneuma-defense-controls";
       for (const [text, evade] of data.state === "applying" ? [["Finish payment", true] as const]
         : [[data.ranged ? evasionButtonLabel(choice) : "Free evasion", true] as const, ["Do not Evade", false] as const]) {
-        const button = document.createElement("button"); button.type = "button"; button.textContent = text; button.dataset.chatAction = data.state === "applying" ? "retry" : evade ? "evade" : "decline";
+        const button = opposedButton("defend",text); button.dataset.chatAction = data.state === "applying" ? "retry" : evade ? "evade" : "decline";
         if (evade && data.state === "waiting") {
           const icon = document.createElement("i"); icon.className = "fas fa-person-running pneuma-evade-icon";
           icon.setAttribute("aria-hidden", "true");
@@ -668,8 +665,7 @@ export function registerCombatResolution(): void {
         panel.append(button);
       }
       if (game.user!.isGM && data.state === "waiting") {
-        const cancel = document.createElement("button");
-        cancel.dataset.gmOnly = "true"; cancel.className = "pneuma-cancel-exchange"; cancel.type = "button"; cancel.textContent = "Cancel exchange";
+        const cancel = opposedButton("cancel","Cancel exchange");
         cancel.addEventListener("click", () => {
           void request(message.id!, "cancel").catch(error => ui.notifications!.error(error.message));
         });

@@ -1,5 +1,7 @@
 # Combat Tools backlog
 
+- NETTools combat integration is implemented locally. Both modules use shared opposed-card sections and damage controls. Combat Tools also exposes its timed-effect index and HUD menu styling to companion modules.
+
 - NETTools linked initiative (implemented locally, 2026-11-30). The Combat Bar follows the run's meatspace encounter from its NET scene. Multiplayer playtest pending.
 
 - Performance Recorder (1.0.1). Capture player and GM activity around reported lag, including chat redraws, document events, frame time and measured Visual Tools work. A shareable JSON file includes the summary and detailed timeline. A separate text export contains the summary. Live multiplayer verification pending.
@@ -805,3 +807,7 @@ Status-menu release completion (v0.9.40, 2026-11-16): the status-manager, custom
 Settings search correction (v0.9.41, 2026-11-16): grouped native setting rows preserve their category on the immediate parent so Foundry v12 search keeps matching module categories visible. Labels, hints, menu buttons, nested groups, clear-search behavior and draft controls are covered by a browser regression using the native search method. Live Foundry validation remains pending.
 
 Status icon rendering correction (v0.9.42, 2026-11-16): matching token effects use the catalog's transparent status glyph before applying the configured color, preventing opaque native critical-injury artwork from becoming solid squares. Unknown, unavailable or opaque-corner glyphs retain original artwork; Addiction remains unchanged. Effect documents, overlays, sizing and other sprite filters are preserved. Pixel-level browser regression and automated checks cover these cases; live Foundry validation remains pending.
+
+- Death Save Automation implemented locally with native rolls, stabilization integration, GM penalty adjustment, and configurable round delay. Live Foundry multiplayer validation pending. Further Homebrew options remain TBD.
+
+- BODY stabilization countdown with a signed rounds modifier and optional Blaze of Glory implemented locally. Blaze defaults to three rounds and half maximum HP rounded up. Healing and stabilization cannot cancel Blaze. Combat-round timers and live multiplayer verification remain to be validated in Foundry.

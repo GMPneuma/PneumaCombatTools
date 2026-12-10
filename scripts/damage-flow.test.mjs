@@ -35,7 +35,7 @@ try {
  });
  assert.deepEqual(aware,[{confirmed:true,unaware:true},{confirmed:true,unaware:false}]);
  const structure = await readFile(new URL('../dist/scripts/card-structure.js', import.meta.url), 'utf8');
- await page.addScriptTag({type:'module',content:structure+'\nObject.assign(window,{resolutionSection,rollOutcomeClass,combatCardKind,canRenderCombatCard,decorateSharedCard});'});
+ await page.addScriptTag({type:'module',content:structure+'\nObject.assign(window,{opposedSections,opposedButton,rollDamageControl,resolutionSection,rollOutcomeClass,combatCardKind,canRenderCombatCard,decorateSharedCard});'});
  await page.waitForFunction(()=>!!window.resolutionSection);
  const catalog=await readFile(new URL('../dist/scripts/instant-catalog.js',import.meta.url),'utf8');
  await page.addScriptTag({type:'module',content:catalog.replace(/^export .* from .*$/gm,'')+'\nObject.assign(window,{instantEffects,instantId});'});

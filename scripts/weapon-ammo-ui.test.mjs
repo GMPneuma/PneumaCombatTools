@@ -19,7 +19,7 @@ try {
   window.calls=[];
   const gun=(id,value)=>({id,uuid:'Actor.test.Item.'+id,system:{isRanged:true,weaponType:'smg',magazine:{value,max:30}},reserve:{system:{amount:60}},getMagazineSpace(){return 30-this.system.magazine.value;},getInstalledItems(){return [this.reserve];},async reload(){calls.push('reload');this.system.magazine.value=30;},async load(){calls.push('change');}});
   window.actor={isOwner:true,items:new Map([['empty',gun('empty',0)],['partial',gun('partial',9)],['full',gun('full',30)]])};
-  window.game={i18n:{localize:key=>({'CPR.global.ammo.type.armorPiercing':'Armor-Piercing','CPR.global.ammo.type.basic':'Basic'}[key]??key)}};
+  window.game={modules:new Map([['sanctum-sof45',{active:false}]]),i18n:{localize:key=>({'CPR.global.ammo.type.armorPiercing':'Armor-Piercing','CPR.global.ammo.type.basic':'Basic'}[key]??key)}};
   actor.items.get('partial')._getLoadedAmmoProp=()=> 'armorPiercing';actor.items.get('full')._getLoadedAmmoProp=()=> 'basic';
   const weapons=[...actor.items.keys()].map(id=>({id,name:{empty:'Empty SMG',partial:'Partial SMG',full:'Full SMG'}[id],category:'attack',gunAmmo:true,autofire:true,ammoDetail:id==='partial'?'Armor-Piercing':id==='full'?'Basic · 30/30':''}));
   weapons.push({id:'bow',name:'Bow',category:'attack'});
@@ -67,6 +67,25 @@ try {
  assert.equal(await row('empty').locator('[data-attack-mode="aimed"]').isVisible(),false);
  const initialHeight=(await row('partial').boundingBox()).height;
  assert.equal(await row('partial').locator('[data-attack-mode="autofire"]').isDisabled(),true);
+ assert.equal(await row('partial').locator('[data-attack-mode="autofire"]').getAttribute('title'),'Requires 10 rounds');
+ async function refreshCustomAutofire(rounds, active) {
+  await page.evaluate(({bulletsAutofire, active}) => {
+   game.modules.get('sanctum-sof45').active = active;
+   actor.items.get('partial').flags = {world:{bulletsAutofire}};
+   refreshWeaponAmmo(document.querySelector('#token-hud'),actor);
+  },{bulletsAutofire:rounds, active});
+ }
+ for (const mode of ['autofire','suppressive']) {
+  const button = row('partial').locator(`[data-attack-mode="${mode}"]`);
+  await refreshCustomAutofire(5,false);
+  assert.equal(await button.getAttribute('title'),'Requires 10 rounds');
+  await refreshCustomAutofire(12,true);
+  assert.equal(await button.isDisabled(),true);
+  assert.equal(await button.getAttribute('title'),'Requires 12 rounds');
+  await refreshCustomAutofire(5,true);
+  assert.equal(await button.isDisabled(),false);
+ }
+ await refreshCustomAutofire(null,false);
  assert.equal(await row('partial').locator('.combat-weapon-name').getAttribute('aria-disabled'),'false');
  assert.equal(await row('empty').locator('.combat-weapon-name').getAttribute('aria-disabled'),'true');
  assert.equal(await page.locator('[data-item-id="bow"]').first().getAttribute('aria-disabled'),null);

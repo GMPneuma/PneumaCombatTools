@@ -1,0 +1,10 @@
+<div class="pneuma-form-content"><div class="pneuma-form-body">
+<fieldset><legend>Death Saves</legend>
+<div class="form-group"><label for="pneuma-homebrew-delay">Delay Death Saves by rounds</label><div class="form-fields"><input id="pneuma-homebrew-delay" name="delay" type="number" min="0" step="1" value="{{delay}}"></div><p class="hint">Zero requires a save on the first turn at 0 HP. One skips that turn and starts saves on the next round.</p></div>
+<div class="form-group"><label for="pneuma-homebrew-bodyCountdown">Use BODY-round stabilization deadline</label><div class="form-fields"><input id="pneuma-homebrew-bodyCountdown" name="bodyCountdown" type="checkbox" {{checked bodyCountdown}}></div><p class="hint">When HP reaches 0, the character has BODY + modifier rounds to stabilize, with a minimum of one round. The countdown replaces Death Save rolls and their delay.</p></div>
+<div class="form-group"><label for="pneuma-homebrew-bodyModifier">BODY rounds modifier (+/−)</label><div class="form-fields"><input id="pneuma-homebrew-bodyModifier" name="bodyModifier" type="text" pattern="(\+|-)?[0-9]+" required value="{{bodyModifier}}"></div></div>
+</fieldset>
+<fieldset><legend>Blaze of Glory</legend>
+<div class="form-group"><label for="pneuma-homebrew-blazeEnabled">Offer Blaze of Glory</label><div class="form-fields"><input id="pneuma-homebrew-blazeEnabled" name="blazeEnabled" type="checkbox" {{checked blazeEnabled}}></div><p class="hint">At 0 HP, the player can choose to regain half maximum HP, rounded up. The character dies when the timer ends, even after healing or stabilization.</p></div>
+<div class="form-group"><label for="pneuma-homebrew-blazeRounds">Rounds before death</label><div class="form-fields"><input id="pneuma-homebrew-blazeRounds" name="blazeRounds" type="number" min="1" step="1" value="{{blazeRounds}}"></div></div>
+</fieldset></div><footer class="sheet-footer pneuma-combat-save-footer"><button type="submit">Save</button></footer></div>

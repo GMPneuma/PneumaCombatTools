@@ -1,10 +1,12 @@
 # Combat Tools feature inventory
 
+- Combat Tools shares opposed roll sections, damage controls and token HUD menu styling with NETTools. Its timed-effect index also tracks NET effect candidates across scenes and GM handoffs.
+
 - The meatspace token HUD groups NetArch entry and target quickhacks under Interface. NET Tools handles entry, returning to a connected runner’s NetSpace, and the NetSpace right-click HUD.
 
 - Foundry v13 saves personal Combat Tools preferences per user in the world, including combat bar and Biomonitor visibility.
 
-- With v13 Visual Tools enabled, its Bottom Dock Bar hosts the combat bar and shares the existing portrait-size setting. Turning off Show combat bar leaves players and macros in the dock. Standalone Combat Tools retains its Bottom-Docked position.
+- With v13 Visual Tools enabled, its Bottom Dock Bar hosts the combat bar and shares the portrait size setting, including a 60 px option to match native macro buttons. Turning off Show combat bar leaves players and macros in the dock. Standalone Combat Tools retains its Bottom-Docked position.
 
 - **Reroll Initiative every round** is an optional world setting under Movement & Initiative. From round 2, NPCs reroll automatically and connected owners receive a roll prompt. The highest eligible reroll takes the opening turn. Once turns advance, a delayed player roll preserves the acting combatant. Combat bar portraits show an amber warning until initiative is rolled. Unrolled combatants can use the tracker.
 
@@ -166,7 +168,7 @@ The world icon-color setting defaults to amber (`#ffc36a`). Saving null, empty o
 
 The GM world setting **Report player weapon reloads** (on by default, under Attack & Damage Cards) reports successful player-owned character gun reloads and ammunition changes during the acting character's active scene encounter. Plain chat text uses the character's name and weapon name, including when the GM performs the action. Eligibility uses native actor.hasPlayerOwner. Native sheet, CTH and macro calls to CPR's reload/load methods are covered; bows, characters without player owners, cancelled/no-op actions and manual ammunition edits are excluded. Nested ammo-change/reload calls produce one message. Automated coverage is not live Foundry verification.
 
-Targeted weapon rows disable Autofire and Suppressive Fire below 10 rounds, and all gun attacks when empty. Empty guns automatically replace the three attack-mode icons with Reload (circular arrow) and Change Ammo (opposing arrows) in the same row. Right-click the weapon name (or Shift+F10) toggles these icon sets on loaded guns; finishing an ammo action restores attack icons if ammunition is loaded. Reload uses CPR's native reload, Change Ammo uses its native selector, and full magazines or depleted selected-ammo reserves disable Reload with an explanation. Item updates refresh ammunition availability. Reloading does not start an attack. Bows retain their existing loading workflow; exotic burst costs remain deferred to the core system.
+Targeted weapon rows use the weapon's `flags.world.bulletsAutofire` override for the Autofire and Suppressive Fire buttons, tooltips and attack checks when Sanctum SOF-45 is active. The HUD requires 10 rounds if Sanctum is inactive or the override is missing or invalid. CPR handles final ammunition validation and deduction. Empty guns automatically replace the three attack-mode icons with Reload (circular arrow) and Change Ammo (opposing arrows) in the same row. Right-click the weapon name (or Shift+F10) toggles these icon sets on loaded guns. Finishing an ammo action restores attack icons if ammunition is loaded. Reload uses CPR's native reload, Change Ammo uses its native selector, and full magazines or depleted selected-ammo reserves disable Reload with an explanation. Item updates refresh ammunition availability. Reloading does not start an attack. Bows retain their existing loading workflow.
 
 Cover Up clarification (0.8.4): explicitly a no-roll alternative to Evasion, available without evasion eligibility. Settings separate its effects from Evasion roll rules; behavior is unchanged.
 
@@ -245,6 +247,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 ## HUD, combat bar and movement
 
 - When Pneuma's NETTools links a NET scene, runners and spectators see the same meatspace initiative order. The current actor's owner and the GM can use End Turn from either view.
+- The MeatSpace **Interface** menu offers **View NetSpace** and **Jack Out** for the connected runner. Jack Out uses NETTools' existing turn, action-budget, and effect checks.
 - In Combat Move, the runner's linked NET avatar uses the body's initiative slot for movement permission. Its movement leaves the body's distance tracker in meatspace.
 
 - **Begin Encounter** is a crossed-swords GM control. It starts the current scene's encounter, creating one if needed, and leaves the selected sidebar tab in place.
@@ -885,3 +888,11 @@ The Biomonitor HUD, Crew shortcut and token-hover display share pre-rendered ani
 ## Area attack target visibility
 
 Public area attacks list visible targets. Hidden tokens caught by the initial footprint, scatter, or a GM’s manual addition appear on a linked GM whisper. Both cards use the same attack, damage roll, and map markers. A GM-only roll keeps all targets on its original card. A player’s self roll lists visible targets for that player.
+
+The chat toolbar places Cyberpunk Rolls and a GM-only Group Check launcher before native privacy controls. The roll icon retains its layout when the menu opens.
+
+Death Save Automation defaults on. At the start of a player-owned character’s turn at 0 HP, the active GM posts one Death Save card and prompts the connected owner, falling back to the GM. It uses native RED death-save rolls with a natural-10 failure and strict roll-under BODY. Each save increases the running penalty by one; a failure applies Dead. A GM can edit a signed additional penalty on the card. DeathSave Homebrew configures rounds of delay, default zero. Reaching 0 HP applies Needs Stabilization even when the optional damage marker is disabled. Stabilization restores 1 HP and resets the running penalty while native injury base penalties persist.
+
+The **DeathSave Homebrew** settings entry uses the standard red mug for homebrew rules. Its window gives descriptions a full row and keeps controls compact. It offers a stabilization deadline of BODY plus a signed rounds modifier, minimum one combat round, counted from the round the character reaches 0 HP. Successful stabilization ends that deadline. Optional Blaze of Glory restores half maximum HP rounded up and replaces saves with inevitable death after a configurable number of combat rounds, default three. Healing and stabilization preserve the Blaze deadline. Both homebrew options default off.
+
+The world setting **Injuries & Effects → Death Save Automation** also controls pending card actions, stabilization deadlines, and Blaze of Glory. Turning it off hides the card controls immediately and stops automatic saves and countdown effects. Re-enabling it resumes existing deadlines using their originally scheduled combat round.

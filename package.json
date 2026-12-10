@@ -1,6 +1,6 @@
 {
   "name": "pneuma-combattools",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Combat utilities for Cyberpunk RED in Foundry VTT.",
@@ -11,7 +11,7 @@
     "check": "tsc -p tsconfig.json --noEmit && node scripts/check.mjs",
     "build": "node scripts/build.mjs",
     "test": "pnpm build && node scripts/test.mjs",
-    "test:browser": "node scripts/settings-subforms-ui.test.mjs && node scripts/status-hud.test.mjs && node scripts/chat-buttons-ui.test.mjs && node scripts/quickhack-sheet.test.mjs"
+    "test:browser": "node scripts/settings-subforms-ui.test.mjs && node scripts/status-hud.test.mjs && node scripts/chat-buttons-ui.test.mjs && node --test scripts/opposed-cards-ui.test.mjs && node scripts/quickhack-sheet.test.mjs"
   },
   "devDependencies": {
     "fvtt-v13-types": "npm:@league-of-foundry-developers/foundry-vtt-types@13.346.0-beta.20250812191140",

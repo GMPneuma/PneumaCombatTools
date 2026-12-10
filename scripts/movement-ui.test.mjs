@@ -46,7 +46,7 @@ try {
   window.game={combat,combats:Object.assign(new Map([['c',combat]]),{find(fn){return [...this.values()].find(fn);}}),user:{id:'gm',isGM:true},users:[{id:'gm',active:true,isGM:true}],settings:{register:(_module,key,config)=>{if(key==='movementTracking')window.movementSetting=config;},get:(_module,key)=>key==="hudScale"?1:window.movementEnabled}};
  });
  const rules=await readFile('dist/scripts/encounter.js','utf8')+'\n'+(await readFile('dist/scripts/combat-bar-state.js','utf8')).replace(/^import .*;\s*/gm,'').replace('const MODULE = '+JSON.stringify('pneuma-combattools')+';','')+'\n'+await readFile('dist/scripts/movement-rules.js','utf8');
- const movement=await readFile('dist/scripts/status-catalog.js','utf8')+'\n'+(await readFile('dist/scripts/prone.js','utf8')).replace(/^import .*;\s*/gm,'')+'\n'+(await readFile('dist/scripts/movement.js','utf8')).replace(/^import .*;\s*/gm,'');
+ const movement=await readFile('dist/scripts/update-path.js','utf8')+'\n'+await readFile('dist/scripts/status-catalog.js','utf8')+'\n'+(await readFile('dist/scripts/prone.js','utf8')).replace(/^import .*;\s*/gm,'')+'\n'+(await readFile('dist/scripts/movement.js','utf8')).replace(/^import .*;\s*/gm,'');
  await page.addScriptTag({type:'module',content:rules+'\nconst electedGM=()=>game.users.find(user=>user.active&&user.isGM);const grappleFor=()=>undefined;\n'+movement+'\nregisterMovement();hooks.refreshToken.forEach(fn=>fn(token));'});
  const controls=page.locator('.pneuma-movement-hud'),reset=page.getByRole('button',{name:'Reset',exact:true});
  const counter=controls.locator('output');
@@ -61,6 +61,34 @@ try {
  assert.ok(counterBox.y+counterBox.height<300,'The MOVE readout sits above the token');
  assert.equal(counterBox.height,22,'The box is smaller than the native default control size');
  assert.equal(await counter.evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(32, 48, 64)');
+ await page.evaluate(()=>{
+  window.netBudget={text:'NET Actions 2 / 3',description:'NET Actions · 2/3 remaining',blocked:false,empty:false};
+  game.modules=new Map([['pneuma-nettools',{active:true,api:{
+   getNetActionReadout:document=>document===doc?netBudget:undefined,
+   getCombatContext:()=>({combatId:game.combat.id}),
+  }}]]);
+  hooks.updateScene.forEach(fn=>fn(canvas.scene,{'flags.pneuma-nettools.run':{}}));
+ });
+ assert.equal(await counter.textContent(),'NET Actions 2 / 3');
+ assert.equal(await reset.isVisible(),false);
+ assert.equal(await page.evaluate(()=>canvas.tokens.children.find(child=>child.name==='pneuma-movement').visible),false);
+ const netBox=await counter.boundingBox();
+ assert.equal(netBox.y,counterBox.y,'NET Actions uses the MOVE height');
+ assert.equal(netBox.x+netBox.width/2,counterBox.x+counterBox.width/2,'NET Actions uses the MOVE center');
+ await page.evaluate(()=>{
+  netBudget={text:'NET Actions 1 / 3',description:'One action remaining',blocked:false,empty:false};
+  hooks.updateCombatant.forEach(fn=>fn({parent:game.combat,token:{parent:{id:'meatspace'}}},{'flags.pneuma-nettools.actions':{}}));
+ });
+ assert.equal(await counter.textContent(),'NET Actions 1 / 3','Linked meatspace budget updates refresh the NetSpace readout');
+ await page.evaluate(()=>{
+  movementEnabled=false;movementSetting.onChange();
+  netBudget={...netBudget,blocked:true};
+  hooks.updateToken.forEach(fn=>fn(doc,{'flags.pneuma-nettools.iceEngagement.pending':{}}));
+ });
+ assert.equal(await controls.locator('output').textContent(),'NET Actions 1 / 3','NET Actions remains visible with physical MOVE tracking off');
+ assert.equal(await controls.evaluate(element=>element.classList.contains('pneuma-move-running')),true,'Pending ICE updates reach the runner counter');
+ await page.evaluate(()=>{movementEnabled=true;game.modules.clear();hooks.updateScene.forEach(fn=>fn(canvas.scene,{'flags.-=pneuma-nettools':null}));});
+ assert.equal(await counter.textContent(),'3 / 6');
  assert.equal(await reset.textContent(),'Reset');
  assert.equal(await run.textContent(),'');
  const runBox=await run.boundingBox();

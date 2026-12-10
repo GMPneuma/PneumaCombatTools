@@ -1,5 +1,5 @@
 import {cprModuleURL} from "./cpr-module-url.js";
-import {refreshChatMessage, bindCardAction} from "./card-structure.js";
+import {opposedButton, refreshChatMessage, bindCardAction} from "./card-structure.js";
 import { escapeHTML as escape } from "./shared.js";
 import {requireParticipants,resolveEncounter,encounterRef,tokenEncounter,type EncounterRef} from "./encounter.js";
 import {renderDamageEditor} from "./damage-editor.js";
@@ -391,16 +391,13 @@ export async function renderDamage(message: ChatMessage, data: Exchange, html: H
   const panel = document.createElement("div"); panel.className = "pneuma-damage-controls";
   const recoveryPanel = document.createElement("div"); recoveryPanel.className = "pneuma-damage-recovery-controls";
   const button = (label: string, run: (event: MouseEvent) => Promise<unknown>, destination?: "recorded" | "selected", gmOnly = false, container: HTMLElement = recoveryPanel) => {
-    const node = document.createElement("button");
+    const node = destination ? opposedButton("apply",label) : document.createElement("button");
     node.type="button";
     node.dataset.gmOnly = String(gmOnly);
     if (destination) {
-      node.className = "pneuma-apply-damage";
       node.dataset.pneumaDamageTarget = destination;
       node.title = (destination === "recorded" ? "Apply damage to " + data.defenderName : "Apply damage to the selected token") + " (Shift-click for options)";
       node.setAttribute("aria-label", node.title);
-      const icon = document.createElement("i"); icon.className = "fas fa-bolt"; icon.setAttribute("aria-hidden", "true");
-      node.append(icon);
       const row = document.createElement("div"); row.className = "pneuma-damage-recipient";
       row.dataset.damageRecipient=destination;
       panel.append(row);

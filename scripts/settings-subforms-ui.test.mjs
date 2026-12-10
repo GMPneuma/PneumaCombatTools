@@ -12,11 +12,15 @@ try {
    return route.fulfill({contentType:'text/javascript',body:await readFile('dist'+pathname)});
  });
  await page.goto('http://fixture.test/');
- await page.setContent('<fieldset data-combat-settings-group="combat"><div class="form-group"><label>Close Combat Armor Rules</label><div><button data-key="pneuma-combattools.closeArmorMenu"></button></div></div></fieldset>');
+ await page.setContent('<main><div class="form-group"><label>Close Combat Armor Rules</label><button data-key="pneuma-combattools.closeArmorMenu"></button></div><div class="form-group"><label>DeathSave Homebrew</label><button data-key="pneuma-combattools.homebrewMenu"></button></div></main>');
  await page.addStyleTag({content:await readFile('dist/styles/homebrew-badge.css','utf8')});
- assert.match(await page.locator('label').evaluate(label=>getComputedStyle(label,'::after').backgroundImage),/pneuma-homebrew.png/);
- await page.locator('fieldset').evaluate(el=>el.removeAttribute('data-combat-settings-group'));
- assert.equal(await page.locator('label').evaluate(label=>getComputedStyle(label,'::after').content),'none');
+ await page.evaluate(async()=>{
+   window.foundry={applications:{api:{ApplicationV2:class {},HandlebarsApplicationMixin:Base=>Base}},utils:{getRoute:path=>path}};
+   const {groupModuleSettings}=await import('/scripts/settings-layout.js');
+   for(let render=0;render<2;render++) groupModuleSettings(document.querySelector('main'));
+ });
+ assert.match(await page.getByRole('img',{name:"Pneuma's Homebrew"}).getAttribute('src'),/pneuma-homebrew.png$/);
+ assert.equal(await page.locator('label:has-text("DeathSave Homebrew") .fa-beer-mug-empty').count(),1);
  await page.setContent('<style>body{font:14px Arial;background:#eee;padding:16px}section{width:620px;margin-bottom:20px}input,select,button{box-sizing:border-box;height:28px}button{cursor:pointer}.form-group{display:flex;flex-wrap:wrap;align-items:center;margin:8px 0}.form-group>label{flex:3}.form-fields{display:flex;flex:2}.notes{color:#555;font-size:12px}.sheet-footer>*{flex:1}</style><section class="pneuma-combat-settings"><fieldset><legend>Evasion</legend><div class="form-group"><label>Hide attack weapon names for NPCs</label><input type="checkbox"></div><div class="form-group"><label>Ranged Evasion</label><div class="form-fields pneuma-evasion-controls"><select><option>Homebrew</option></select><button><i>≡</i> Homebrew</button></div></div></fieldset></section><section id="pneuma-quickhack-settings"></section><section id="pneuma-custom-statuses"></section>');
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
  await page.addScriptTag({path:fileURLToPath(import.meta.resolve('handlebars/dist/handlebars.js'))});

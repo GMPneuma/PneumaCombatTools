@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 - 2026-12-10
+
+- Add Death Save Automation with owner prompts, GM penalty adjustments, stabilization deadlines with signed BODY modifiers, and optional Blaze of Glory. The world switch also governs pending cards and timers.
+- Add a GM Group Check shortcut to chat and a 60 px combat portrait size to match native macro buttons.
+- Respect Sanctum SOF-45 weapon-specific burst costs for Autofire and Suppressive Fire.
+- Show NET Actions on the token HUD and linked encounters awaiting initiative on the Combat Bar. Share opposed-card controls and effect tracking with companion modules.
+
 ## 1.0.5 - 2026-11-25
 
 - Show actor names in Group Roll result rows and roll-detail labels, including on existing cards when chat reloads.

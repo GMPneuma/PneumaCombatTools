@@ -68,11 +68,11 @@ function inActiveCombat(actor:Actor):boolean {
 /** Only HP loss by a participant in an active, started encounter is eligible. */
 const damageWork=new Map<string,Promise<void>>();
 export async function markMedicalDamage(actor:Actor,before:number):Promise<void> {
-  const damaged=medicalEnabled()&&inActiveCombat(actor)&&["character","mook"].includes(String(actor.type))&&medicalHP(actor)<before;
+  const damaged=(medicalEnabled()&&inActiveCombat(actor)||medicalHP(actor)<=0)&&["character","mook"].includes(String(actor.type))&&medicalHP(actor)<before;
   if(!damaged)return;
   const key=actor.uuid;
   const next=(damageWork.get(key)??Promise.resolve()).catch(()=>{}).then(async()=>{
-    if(!medicalEnabled()||!inActiveCombat(actor))return;
+    if(medicalHP(actor)>0&&(!medicalEnabled()||!inActiveCombat(actor)))return;
     const inactive=actor.effects.find(e=>e.disabled && e.statuses.has(STATUS));
     if(!needsStabilization(actor) && inactive) await inactive.update({disabled:false});
     else if(!needsStabilization(actor))await actor.createEmbeddedDocuments("ActiveEffect",[{description:"Created by Pneuma Combat Tools.", name:"Needs Stabilization",img:"icons/svg/regen.svg",statuses:[STATUS],changes:[]}]);
@@ -141,7 +141,7 @@ async function applyPatient(req:Request,healer:Actor,patient:Actor,target:TokenD
   }else if(req.action==="stabilize") {
     if(!Number.isFinite(req.total)||req.total!<=stabilizationDV(patient))return;
     if(medicalHP(patient)<1) {
-      await patient.update({"system.derivedStats.hp.value":1} as never);
+      await patient.update({"system.derivedStats.hp.value":1,"system.derivedStats.deathSave.penalty":0,...(get(patient,`flags.${M}.deathSaveEpisode.timer.kind`)==="blaze"?{}:{[`flags.${M}.-=deathSaveEpisode`]:null})} as never);
       const status=masterStatuses.find(s=>s.name==="Unconscious")!;
       if(!patient.effects.some(e=>!e.disabled&&e.statuses.has(status.id)))await patient.createEmbeddedDocuments("ActiveEffect",[{description:"Created by Pneuma Combat Tools.", name:"Unconscious",img:status.img,statuses:[status.id],changes:[],duration:{seconds:60,startTime:game.time!.worldTime}}] as never);
     }
@@ -257,7 +257,7 @@ export function expireQuickFixes(combat?:Combat,candidates:()=>Actor[]=allActors
   return next;
 }
 export function registerMedical() {
-  game.settings!.register<boolean, typeof M, "enableStabilization">(M,"enableStabilization",{name:"Enable Stabilization Function",hint:"Automatically apply Needs Stabilization after HP loss to characters participating in active combat. Medical actions are always available.",scope:"world",config:true,type:Boolean,default:false});
+  game.settings!.register<boolean, typeof M, "enableStabilization">(M,"enableStabilization",{name:"Enable Stabilization Function",hint:"Automatically apply Needs Stabilization after HP loss to characters participating in active combat. Reaching 0 HP always applies it. Medical actions are always available.",scope:"world",config:true,type:Boolean,default:false});
   const previousHP=new Map<string,number>();
   const remember=(actor:Actor)=>previousHP.set(actor.uuid,medicalHP(actor));
   Hooks.on("createActor",remember);Hooks.on("createToken",(token:TokenDocument)=>{if(token.actor)remember(token.actor);});

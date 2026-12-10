@@ -8,7 +8,7 @@ const automation:Record<string,string>={
   "On Fire (Deadly)":"6 HP damage at turn end, bypassing armor. Highest fire level only; active GM and combat turn progression required. Extinguish clears fire.",
   "Prone":"Restricts movement and enables Get Up / Martial Arts Recovery. Clears at combat end.",
   "Unconscious":"Enables Wake Up by another conscious character. Combat Tools Sleep also clears on damage or expiry; ordinary Unconscious does not.",
-  "Needs Stabilization":"Added after combat HP loss when Enable Stabilization Function is on; cleared by successful stabilization.",
+  "Needs Stabilization":"Added at 0 HP, or after combat HP loss when Enable Stabilization Function is on; cleared by successful stabilization.",
   "Speed Heal":"Clears the tracked status when the patient's combat ends; this marker does not itself heal HP.",
   "Grappled":"Combat Tools grapples apply the -2 all-actions penalty and manage escape/cleanup. Adding this marker alone does not start a grapple.",
   "Human Shield":"Managed by the Combat Tools grapple/human-shield workflow. Adding this marker alone does not create a human shield.",

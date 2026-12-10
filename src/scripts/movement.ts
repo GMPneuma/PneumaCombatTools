@@ -2,6 +2,8 @@ import { primaryGM as electedGM } from "./shared.js";
 import {committedCost,rememberPassedCost,storedMovement,movementRound,isVehiclePlacement,sceneMeters,walkAllowance,metersPerSpace,type MoveRecord} from "./movement-rules.js";
 import {grappleFor} from "./grapple/state.js";
 import {displayedEncounter} from "./encounter.js";
+import {netActionReadout,netCombatContext} from "./combat-bar-state.js";
+import {updateTouchesPath} from "./update-path.js";
 import {isProne} from "./prone.js";
 const MODULE="pneuma-combattools",flag=`flags.${MODULE}.movement`;
 // Prepared coordinates can follow token animation; source coordinates are the committed destination.
@@ -45,6 +47,7 @@ interface Display {
   actions:HTMLDivElement;
   reset:HTMLButtonElement;
   run:HTMLSpanElement;
+  net?:boolean;
   markerKey?:string;
   stateKey?:string;
 }
@@ -88,12 +91,12 @@ export function movementReadout(token:Token) {
 
 function draw(token:Token){
   const doc=token.document;
-  if(token.destroyed||token.isPreview||!active()){clear(token);return;}
-  const context=movementTurn(doc);
-  if(!token.visible||!token.actor||!context||!showMovement(token,context)){clear(token);return;}
-  const prone=isProne(token.actor);
-  const record=currentMovement(doc,context)??initial(doc);
-  if(!record){clear(token);return;}
+  if(token.destroyed||token.isPreview||!token.visible||!token.actor){clear(token);return;}
+  const net=netActionReadout(doc);
+  const context=!net&&active() ? movementTurn(doc) : undefined;
+  const record=context&&showMovement(token,context) ? currentMovement(doc,context)??initial(doc) : undefined;
+  if(!net&&!record){clear(token);return;}
+  const prone=!net&&isProne(token.actor);
   // Native HUD HTML lives outside Token's restricted PIXI hit area and follows canvas pan/zoom.
   const host=document.getElementById("hud");
   if(!host)return;
@@ -106,7 +109,6 @@ function draw(token:Token){
     const marker=new PIXI.Graphics();container.addChild(marker);canvas!.tokens!.addChild(container);
     const hud=document.createElement("div");hud.className="placeable-hud pneuma-movement-hud";
     const label=document.createElement("output");label.className="ui-control pneuma-movement-value";
-    label.setAttribute("aria-label","Movement spent / allowance");
     const actions=document.createElement("div");actions.className="pneuma-movement-actions";
     const reset=document.createElement("button");reset.type="button";reset.className="ui-control pneuma-movement-reset";
     reset.textContent="Reset";
@@ -121,28 +123,35 @@ function draw(token:Token){
     hud.append(label,actions);host.append(hud);display={container,marker,hud,label,actions,reset,run};displays.set(token,display);
   }
   if(display.hud.parentElement!==host)host.append(display.hud);
+  display.net=!!net;
   refreshMovementHUDScale(host);
-  display.container.visible=token.visible&&!record.hidden;
+  display.container.visible=!!record&&!record.hidden;
   display.container.alpha=token.alpha;
   display.container.renderable=token.renderable;
-  const readout=movementReadout(token);
-  const value=readout?.text??"";
+  const readout=record ? movementReadout(token) : undefined;
+  const value=net?.text??readout?.text??"";
   if(display.label.value!==value)display.label.value=value;
+  const description=net?.description??"Movement spent / allowance";
+  if(display.label.getAttribute("aria-label")!==description)display.label.setAttribute("aria-label",description);
+  if(display.label.title!==(net?.description??""))display.label.title=net?.description??"";
   const runText=readout?.running?"Run":"";
   if(display.run.textContent!==runText)display.run.textContent=runText;
-  display.hud.classList.toggle("pneuma-move-running",!!readout?.running);
-  display.hud.classList.toggle("pneuma-move-over-budget",!!readout?.overBudget);
-  display.label.hidden=!readout;
-  display.reset.hidden=prone||!token.isOwner;
-  display.actions.hidden=display.reset.hidden&&!readout?.running;
+  display.hud.classList.toggle("pneuma-move-running",!!(net?.blocked??readout?.running));
+  display.hud.classList.toggle("pneuma-move-over-budget",!!(net?.empty??readout?.overBudget));
+  display.label.hidden=!net&&!readout;
+  display.reset.hidden=!!net||prone||!token.isOwner;
+  // Keep the value at the MOVE height even when NET Actions has no buttons below it.
+  display.actions.hidden=!net&&display.reset.hidden&&!readout?.running;
   const top=token.tooltip?.text ? Math.min(-8,token.tooltip.y-token.tooltip.height-4) : -8;
-  const stateKey=[prone,token.x,token.y,token.w,token.h,top,token.isOwner,record.start.x,record.start.y].join(":");
+  const stateKey=[token.x,token.y,token.w,token.h,top,record?.start.x,record?.start.y].join(":");
   if(display.stateKey===stateKey)return;
   display.stateKey=stateKey;
   display.hud.style.left=`${token.x+token.w/2}px`;
   display.hud.style.top=`${token.y+top}px`;
-  const markerKey=[record.start.x,record.start.y,token.w,token.h].join(":");
-  if(display.markerKey!==markerKey){display.markerKey=markerKey;display.marker.clear().lineStyle(2,0xffffff,0.45).drawRect(record.start.x,record.start.y,token.w,token.h);}
+  if(record){
+    const markerKey=[record.start.x,record.start.y,token.w,token.h].join(":");
+    if(display.markerKey!==markerKey){display.markerKey=markerKey;display.marker.clear().lineStyle(2,0xffffff,0.45).drawRect(record.start.x,record.start.y,token.w,token.h);}
+  }
 }
 export function registerMovement(){
   Hooks.on("preMoveToken",rememberPassedCost);
@@ -194,6 +203,11 @@ export function registerMovement(){
     queued.add(token);if(scheduled)return;scheduled=true;
     requestAnimationFrame(()=>{scheduled=false;const tokens=[...queued];queued.clear();for(const token of tokens)draw(token);});
   };
+  const enqueueNetTokens=()=>{
+    if(!netCombatContext(canvas?.scene))return false;
+    for(const token of canvas?.tokens?.placeables??[])enqueue(token);
+    return true;
+  };
   let turns=new Map<string,string>();
   const refreshTurns=(force=false)=>{
     const next=new Map<string,string>(),combat=displayedEncounter();
@@ -206,18 +220,28 @@ export function registerMovement(){
   Hooks.on("refreshToken",(token:Token)=>{
     // The detached marker must inherit visibility immediately, before the next rendered frame.
     const display=displays.get(token);
-    if(display){display.container.visible=token.visible&&showMovement(token)&&!currentMovement(token.document)?.hidden;display.container.alpha=token.alpha;display.container.renderable=token.renderable;}
+    if(display){display.container.visible=token.visible&&!display.net&&showMovement(token)&&!currentMovement(token.document)?.hidden;display.container.alpha=token.alpha;display.container.renderable=token.renderable;}
     enqueue(token);
   });
-  Hooks.on("updateToken",(doc:TokenDocument)=>{if(doc.object)enqueue(doc.object);});
+  Hooks.on("updateToken",(doc:TokenDocument,changes:Record<string,unknown>={})=>{
+    if(doc.parent===canvas?.scene&&updateTouchesPath(changes,"flags.pneuma-nettools.iceEngagement")&&enqueueNetTokens())return;
+    if(doc.object)enqueue(doc.object);
+  });
   Hooks.on("recordToken",(doc:TokenDocument)=>{
     if(!doc.object)return;
     plannedCosts.delete(doc.object);
     enqueue(doc.object);
   });
   Hooks.on("controlToken",(token:Token)=>enqueue(token));
-  Hooks.on("updateActor",(actor:Actor)=>{for(const token of canvas!.tokens?.placeables??[])if(token.actor?.uuid===actor.uuid)enqueue(token);});
+  Hooks.on("updateActor",(actor:Actor)=>{
+    if(enqueueNetTokens())return;
+    for(const token of canvas!.tokens?.placeables??[])if(token.actor?.uuid===actor.uuid)enqueue(token);
+  });
+  for(const hook of ["createItem","updateItem","deleteItem"] as const)Hooks.on(hook,(item:Item)=>{
+    if(String(item.type)==="role")enqueueNetTokens();
+  });
   for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,(effect:ActiveEffect)=>{
+    if(enqueueNetTokens())return;
     for(const token of canvas!.tokens?.placeables??[])if(token.actor &&
       [effect.parent?.uuid,effect.parent?.parent?.uuid].includes(token.actor.uuid))enqueue(token);
   });
@@ -226,10 +250,14 @@ export function registerMovement(){
   Hooks.on("canvasTearDown",()=>{queued.clear();turns.clear();for(const token of displays.keys())clear(token);});
   Hooks.on("canvasReady",()=>refreshTurns(true));
   Hooks.on("updateCombat",(_combat:Combat,changes:Record<string,unknown>)=>{
-    if(["round","turn","active","scene"].some(key=>key in changes))refreshTurns();
+    if(["round","turn","active","scene"].some(key=>key in changes)&&!enqueueNetTokens())refreshTurns();
   });
-  Hooks.on("deleteCombat",()=>refreshTurns(true));
+  Hooks.on("deleteCombat",()=>{if(!enqueueNetTokens())refreshTurns(true);});
+  Hooks.on("updateScene",(scene,changes)=>{
+    if(scene===canvas?.scene&&updateTouchesPath(changes,"flags.pneuma-nettools"))refreshTurns(true);
+  });
   for(const hook of ["createCombatant","updateCombatant","deleteCombatant"] as const)Hooks.on(hook,(participant:Combatant,changes:Record<string,unknown>={})=>{
+    if(participant.parent?.id===netCombatContext(canvas?.scene)?.combatId && enqueueNetTokens())return;
     if(participant.parent?.id!==displayedEncounter()?.id)return;
     if(hook!=="updateCombatant"||["initiative","tokenId"].some(key=>key in changes))refreshTurns();
     const token=participant.token?.object;if(token)enqueue(token);

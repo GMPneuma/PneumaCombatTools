@@ -1,8 +1,16 @@
 import {updateTouchesPath} from "./update-path.js";
 
-/** Keep world and synthetic actors eligible for expiry across scene changes and GM handoffs. */
-export function registerExpiryIndex(matches:(actor:Actor)=>boolean):()=>Actor[] {
-  const candidates=new Map<string,Actor>();
+type ExpiryFilter = (actor:Actor)=>boolean;
+let sharedIndex:ReturnType<typeof createExpiryIndex> | undefined;
+
+/** All consumers share document hooks, token bindings and one initial world scan. */
+export function registerExpiryIndex(matches:ExpiryFilter):()=>Actor[] {
+  sharedIndex ??= createExpiryIndex();
+  return sharedIndex.register(matches);
+}
+
+function createExpiryIndex() {
+  const subscriptions=new Map<Map<string,Actor>,ExpiryFilter>();
   const dirty=new Set<Actor>();
   const tokensByBase=new Map<string,Set<TokenDocument>>();
   const bindings=new Map<TokenDocument,{base:string; actor?:Actor}>();
@@ -16,7 +24,7 @@ export function registerExpiryIndex(matches:(actor:Actor)=>boolean):()=>Actor[] 
     tokens?.delete(token);
     if(!tokens?.size)tokensByBase.delete(old.base);
     if(old.actor){
-      candidates.delete(old.actor.uuid);
+      for (const candidates of subscriptions.keys()) candidates.delete(old.actor.uuid);
       dirty.delete(old.actor);
     }
     bindings.delete(token);
@@ -47,7 +55,8 @@ export function registerExpiryIndex(matches:(actor:Actor)=>boolean):()=>Actor[] 
   Hooks.on("createActor",mark);
   Hooks.on("updateActor",(actor:Actor)=>mark(actor));
   Hooks.on("deleteActor",(actor:Actor)=>{
-    mark(actor);dirty.delete(actor);candidates.delete(actor.uuid);
+    mark(actor);dirty.delete(actor);
+    for (const candidates of subscriptions.keys()) candidates.delete(actor.uuid);
   });
   Hooks.on("createToken",(token:TokenDocument)=>pendingTokens.add(token));
   Hooks.on("updateToken",(token:TokenDocument,changes:object)=>{
@@ -67,12 +76,23 @@ export function registerExpiryIndex(matches:(actor:Actor)=>boolean):()=>Actor[] 
     for(const token of pendingTokens)bind(token);
     pendingTokens.clear();
     for(const actor of dirty){
-      if(matches(actor))candidates.set(actor.uuid,actor);
-      else candidates.delete(actor.uuid);
+      for (const [candidates,matches] of subscriptions) {
+        if(matches(actor)) candidates.set(actor.uuid,actor);
+        else candidates.delete(actor.uuid);
+      }
     }
     dirty.clear();
-    return [...candidates.values()];
   }
   Hooks.once("ready",collect);
-  return collect;
+  return {
+    register(matches:ExpiryFilter) {
+      const candidates=new Map<string,Actor>();
+      subscriptions.set(candidates,matches);
+      if (seeded) {
+        for (const actor of game.actors ?? []) dirty.add(actor);
+        for (const binding of bindings.values()) if (binding.actor) dirty.add(binding.actor);
+      }
+      return () => { collect(); return [...candidates.values()]; };
+    }
+  };
 }

@@ -15,7 +15,7 @@
 }
 
 /* Compact action rows share one themed menu surface. */
-#token-hud .pneuma-combat-menu {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu {
   display: block;
   width: 230px;
   left: calc(100% + 5px);
@@ -39,21 +39,21 @@
   pointer-events: all;
 }
 #token-hud .pneuma-target-menu.active { visibility: visible; }
-#token-hud .pneuma-combat-menu ul {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu ul {
   list-style: none;
   padding: 3px;
   margin: 8px 0;
   max-height: 240px;
   overflow-y: auto;
 }
-#token-hud .pneuma-combat-menu li {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu li {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 0;
   overflow-wrap: anywhere;
 }
-#token-hud .pneuma-combat-menu img { flex: 0 0 24px; border: 0; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu img { flex: 0 0 24px; border: 0; }
 
 /* Enlarge only the native status picker, not the Combat Tools panel or on-token effects. */
 #token-hud.pneuma-readable-hud .status-effects:not(.pneuma-combat-menu) {
@@ -116,13 +116,13 @@
 .pneuma-dv-yellow { color: var(--pneuma-dv-yellow); }
 .pneuma-dv-red { color: var(--pneuma-dv-red); }
 
-#token-hud .pneuma-combat-menu [hidden] { display: none; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu [hidden] { display: none; }
 /* Native-size mode buttons flow into columns beside the weapon name. */
-#token-hud .pneuma-combat-menu li[data-attack-category] {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu li[data-attack-category] {
   display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns:24px;
 }
-#token-hud .pneuma-combat-menu .combat-weapon-name { display:flex; align-items:center; gap:6px; width:100%; height:28px; min-width:0; overflow:hidden; text-align:left; justify-content:flex-start; }
-#token-hud .pneuma-combat-menu button {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-weapon-name { display:flex; align-items:center; gap:6px; width:100%; height:28px; min-width:0; overflow:hidden; text-align:left; justify-content:flex-start; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu button {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -130,23 +130,23 @@
   margin: 0;
   padding: 2px;
 }
-#token-hud .pneuma-combat-menu button:enabled:is(:hover, :focus-visible) {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu button:enabled:is(:hover, :focus-visible) {
   background: var(--pneuma-menu-hover-background);
 }
-#token-hud .pneuma-combat-menu button:focus-visible {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu button:focus-visible {
   outline: 1px solid var(--pneuma-menu-hover-outline);
   outline-offset: -1px;
 }
-#token-hud .pneuma-combat-menu .combat-weapon-mode {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-weapon-mode {
   display: flex; align-items: center; justify-content: center;
   box-sizing: border-box; width: 24px; height: 28px; flex:0 0 24px; padding: 0; line-height: 1;
 }
-#token-hud .pneuma-combat-menu button[aria-disabled="true"]:not(:disabled) {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu button[aria-disabled="true"]:not(:disabled) {
   opacity: var(--control-disabled-opacity, 0.5);
 }
-#token-hud .pneuma-combat-menu .combat-ammo-menu:not([hidden]) { grid-column: 2 / span 3; grid-row: 1; display: flex; gap: 6px; }
-#token-hud .pneuma-combat-menu .combat-weapon-mode[hidden] { display: none; }
-#token-hud .pneuma-combat-menu .combat-ammo-count { display: none; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-ammo-menu:not([hidden]) { grid-column: 2 / span 3; grid-row: 1; display: flex; gap: 6px; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-weapon-mode[hidden] { display: none; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-ammo-count { display: none; }
 #token-hud .pneuma-target-menu[data-open="attack"]:has(.combat-heading:hover) [data-weapon-ammo] > .combat-weapon-mode,
 #token-hud .pneuma-target-menu[data-open="attack"]:has(.combat-heading:hover) [data-weapon-ammo] > .combat-ammo-menu { display: none; }
 #token-hud .pneuma-target-menu[data-open="attack"]:has(.combat-heading:hover) .combat-ammo-count {
@@ -161,12 +161,12 @@
 }
 #token-hud .combat-weapon-mode > svg { display: block; width: 22px; height: 22px; }
 
-#token-hud .combat-weapon-name span {
+:is(#token-hud, .pneuma-combat-menu-host) .combat-weapon-name span {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* Hidden menu rows must win over the more specific grid layout rule. */
-#token-hud .pneuma-combat-menu li[data-attack-category][hidden] { display: none; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu li[data-attack-category][hidden] { display: none; }
 
 /* Only top-level CTH icons receive the optional world color. */
 #token-hud .pneuma-combat-column > .control-icon > i { color: var(--pneuma-cth-icon-color, #ffffff); }
@@ -330,18 +330,18 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
   background:var(--pneuma-status-hover-background,var(--pneuma-chat-button-hover-background,#e3e3df));
 }
 
-#token-hud .pneuma-combat-menu li[data-attack-category="thrown"] { grid-template-columns: minmax(0, 1fr); }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu li[data-attack-category="thrown"] { grid-template-columns: minmax(0, 1fr); }
 
 /* Visual item markers inherit the host theme. */
 .pneuma-item-markers { display: inline-flex; flex-wrap: wrap; gap: 0.25em; margin-inline-start: 0.4em; }
 .pneuma-item-markers .pneuma-item-marker { flex: none; font-size: 0.8em; line-height: 1.2; border: 1px solid currentColor; border-radius: 3px; padding: 0.1em 0.3em; }
-#token-hud .pneuma-combat-menu .combat-weapon-name:has(.pneuma-item-markers) {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-weapon-name:has(.pneuma-item-markers) {
   display:grid; grid-template-columns:24px minmax(0,1fr); height:auto; min-height:28px; gap:4px 6px;
 }
-#token-hud .combat-weapon-name:has(.pneuma-item-markers) > img { grid-column:1; grid-row:1; width:24px; height:24px; }
-#token-hud .combat-weapon-name:has(.pneuma-item-markers) > span:not(.pneuma-item-markers) { grid-column:2; grid-row:1; }
-#token-hud .combat-weapon-name:has(.pneuma-item-markers):not(:has(> img)) > span:not(.pneuma-item-markers) { grid-column:1 / -1; }
-#token-hud .combat-weapon-name > .pneuma-item-markers { grid-column:1 / -1; grid-row:2; margin-inline-start:0; justify-self:start; }
+:is(#token-hud, .pneuma-combat-menu-host) .combat-weapon-name:has(.pneuma-item-markers) > img { grid-column:1; grid-row:1; width:24px; height:24px; }
+:is(#token-hud, .pneuma-combat-menu-host) .combat-weapon-name:has(.pneuma-item-markers) > span:not(.pneuma-item-markers) { grid-column:2; grid-row:1; }
+:is(#token-hud, .pneuma-combat-menu-host) .combat-weapon-name:has(.pneuma-item-markers):not(:has(> img)) > span:not(.pneuma-item-markers) { grid-column:1 / -1; }
+:is(#token-hud, .pneuma-combat-menu-host) .combat-weapon-name > .pneuma-item-markers { grid-column:1 / -1; grid-row:2; margin-inline-start:0; justify-self:start; }
 
 #token-hud .pneuma-close-combat-icon { width: 1em; height: 1em; vertical-align: -0.125em; }
 
@@ -470,14 +470,14 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 .pneuma-grapple-card .pneuma-grapple-controls button { flex: 1 1 auto; width: auto; }
 .pneuma-grapple-card .pneuma-grapple-rolls > div { margin-block: 4px; }
 
-#token-hud .pneuma-combat-menu .combat-heading {
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu .combat-heading {
   display: block;
   padding: 4px 6px;
   border-block-end: 1px solid var(--pneuma-hud-menu-border-color, rgba(255, 255, 255, .22));
   text-align: left;
 }
 
-#token-hud .pneuma-combat-menu details { width: 100%; grid-column: 1 / -1; text-align: left; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu details { width: 100%; grid-column: 1 / -1; text-align: left; }
 #token-hud .combat-quickhacks .notes:empty { display: none; }
 
 
@@ -787,9 +787,9 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 #pneuma-combat-bar.is-minimized.is-gm { width: max-content; min-width: 58px; }
 
 /* Self actions are flyouts, never items in the native icon-column layout. */
-#token-hud .pneuma-self-menu { position:absolute; top:0; width:240px; box-sizing:border-box; max-height:60vh; overflow:auto; padding:6px; pointer-events:all; text-align:left; }
-#token-hud .pneuma-self-menu[hidden] { display:none; }
-#token-hud .pneuma-self-menu .combat-weapon-name { flex:0 0 auto; min-height:28px; white-space:nowrap; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-self-menu { position:absolute; top:0; width:240px; box-sizing:border-box; max-height:60vh; overflow:auto; padding:6px; pointer-events:all; text-align:left; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-self-menu[hidden] { display:none; }
+:is(#token-hud, .pneuma-combat-menu-host) .pneuma-self-menu .combat-weapon-name { flex:0 0 auto; min-height:28px; white-space:nowrap; }
 
 
 
@@ -1397,7 +1397,12 @@ button.pneuma-chat-button[data-chat-role="gm"] {
 #token-hud .pneuma-medical-choices > ul { padding-left: 12px; }
 
 /* Three-second sparkle burst around the native chat roll-menu icon every 15 seconds. */
+#chat-controls .pneuma-chat-roll-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 [data-pneuma-manual-rolls] { position: relative; overflow: visible; }
+[data-pneuma-manual-rolls] > .pneuma-roll-sparkles {
+  position: absolute; left: 50%; top: 50%; width: 52px; height: 44px;
+  transform: translate(-50%, -50%); pointer-events: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   [data-pneuma-manual-rolls]:not([aria-expanded="true"]) > .pneuma-roll-sparkles {
     position: absolute; left: 50%; top: 50%; width: 52px; height: 44px;
@@ -1786,6 +1791,17 @@ body.pneuma-dock-full-width #sidebar {
 #pneuma-area-settings .pneuma-form-body { display: flex; flex-direction: column; }
 #pneuma-custom-statuses .status-tabs .item { height: auto; white-space: normal; }
 
+#pneuma-homebrew .form-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .25rem .75rem;
+}
+#pneuma-homebrew .form-group > label { min-width: 0; max-width: none; line-height: 1.3; }
+#pneuma-homebrew .form-fields { min-width: 0; justify-self: end; }
+#pneuma-homebrew :is(input[type="number"], input[name="bodyModifier"]) { width: 4rem; }
+#pneuma-homebrew .hint { grid-column: 1 / -1; margin: 0; }
+
 :is(#pneuma-biomonitor-settings, #pneuma-token-hud-settings, #pneuma-turn-indicator-options) .pneuma-bar-settings-body {
   display: grid;
   gap: .85rem;
@@ -1824,6 +1840,7 @@ body.pneuma-dock-full-width #sidebar {
   min-width: 0;
 }
 #pneuma-token-hud-settings color-picker input[type="text"] { min-width: 0; }
+.pneuma-death-saves-off [data-death-save] { display: none !important; }
 #pneuma-token-hud-settings color-picker input[type="color"] {
   flex: 0 0 1.5rem;
   width: 1.5rem;

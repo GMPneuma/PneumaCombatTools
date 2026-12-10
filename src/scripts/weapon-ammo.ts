@@ -1,15 +1,25 @@
 import type { EquipmentItem } from "./weapon-data.js";
 
-/** Bows retain their existing load-and-continue workflow. Exotic burst costs follow core. */
+/** Bows retain their existing load-and-continue workflow. */
 export function gunAmmo(item: EquipmentItem) {
   const data = item.system;
   if (!data.isRanged || ["bow", "thrownWeapon", "unarmed", "martialArts"].includes(data.weaponType ?? "")
     || (data.weaponType ?? "").toLowerCase().includes("melee") || !data.magazine || !(data.magazine.max > 0)) return undefined;
   return { rounds: Math.max(0, Number(data.magazine.value) || 0), capacity: Number(data.magazine.max) };
 }
+function burstRounds(item: EquipmentItem, mode: string): number | undefined {
+  if (mode !== "autofire" && mode !== "suppressive") return undefined;
+  if (typeof game === "undefined" || !game.modules?.get("sanctum-sof45")?.active) return 10;
+  const flags = item.flags as { world?: { bulletsAutofire?: unknown } } | undefined;
+  const configured = flags?.world?.bulletsAutofire;
+  const rounds = typeof configured === "number" || typeof configured === "string"
+    ? Math.floor(Number(configured)) : NaN;
+  return Number.isFinite(rounds) && rounds >= 1 ? rounds : 10;
+}
+
 export function ammoBlocks(item: EquipmentItem, mode: string): boolean {
   const ammo = gunAmmo(item);
-  return !!ammo && ammo.rounds < (["autofire", "suppressive"].includes(mode) ? 10 : 1);
+  return !!ammo && ammo.rounds < (burstRounds(item, mode) ?? 1);
 }
 interface Loadable extends Item {
   _getLoadedAmmoProp?(prop: string): unknown;
@@ -54,14 +64,17 @@ export function refreshWeaponAmmo(root: HTMLElement, actor: Actor) {
     const pending = busy.has(item.uuid);
     const showAmmo = ammo.rounds === 0 || row.dataset.ammoOpen === "true";
     row.querySelectorAll<HTMLButtonElement>("[data-attack-mode]").forEach(button => {
-      const blocked = ammoBlocks(item as unknown as EquipmentItem, button.dataset.attackMode!);
+      const required = burstRounds(item as unknown as EquipmentItem, button.dataset.attackMode!);
+      const blocked = ammo.rounds < (required ?? 1);
       button.setAttribute("aria-disabled", String(blocked || pending || button.dataset.unavailable === "true"));
       // Keep the weapon name focusable/right-clickable even when empty.
       if (!button.classList.contains("combat-weapon-name")) {
         button.disabled = blocked || pending || button.dataset.unavailable === "true";
         button.hidden = showAmmo;
       }
-      button.title = blocked ? (["autofire", "suppressive"].includes(button.dataset.attackMode!) ? "Requires 10 rounds" : "Empty — Right click to reload") : button.dataset.originalTitle!;
+      button.title = !blocked ? button.dataset.originalTitle!
+        : required === undefined ? "Empty — Right click to reload"
+        : required === 1 ? "Requires 1 round" : `Requires ${required} rounds`;
     });
     const menu = row.querySelector<HTMLElement>(".combat-ammo-menu")!;
     menu.hidden = !showAmmo;

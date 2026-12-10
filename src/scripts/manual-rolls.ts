@@ -587,8 +587,8 @@ let closeRollFlyout: (()=>void) | undefined;
 export function openManualRolls(anchor = document.querySelector<HTMLElement>("[data-pneuma-manual-rolls]")): void {
   if(closeRollFlyout){closeRollFlyout();return;}
   if(!anchor)return;
-  const panel=document.createElement("div");panel.className="pneuma-roll-flyout";panel.setAttribute("role","menu");panel.setAttribute("aria-label","Manual rolls");
-  const heading=document.createElement("div");heading.className="pneuma-roll-flyout-title";heading.textContent="Manual Rolls";heading.setAttribute("aria-hidden","true");panel.append(heading);
+  const panel=document.createElement("div");panel.className="pneuma-roll-flyout";panel.setAttribute("role","menu");panel.setAttribute("aria-label","Cyberpunk Rolls");
+  const heading=document.createElement("div");heading.className="pneuma-roll-flyout-title";heading.textContent="Cyberpunk Rolls";heading.setAttribute("aria-hidden","true");panel.append(heading);
   panel.tabIndex=-1;
   const events=new AbortController();
   const close=(focus=false)=>{events.abort();panel.remove();anchor.setAttribute("aria-expanded","false");closeRollFlyout=undefined;if(focus&&anchor.isConnected)anchor.focus();};
@@ -678,11 +678,25 @@ export function registerManualRolls(): void {
     button.dataset.pneumaManualRolls = "true";
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
-    button.setAttribute("aria-label", "Manual rolls");
-    button.title = "Manual rolls";
-    const privacy = controls.querySelector("#roll-privacy");
-    if (privacy) privacy.after(button);
-    else controls.prepend(button);
+    button.setAttribute("aria-label", "Cyberpunk Rolls");
+    button.dataset.tooltip = "Cyberpunk Rolls";
+    const actions = document.createElement("div");
+    actions.className = "pneuma-chat-roll-actions";
+    actions.append(button);
+    if (game.user?.isGM) {
+      const group = document.createElement("button");
+      group.type = "button";
+      group.className = "ui-control icon fa-solid fa-users";
+      group.dataset.pneumaGroupCheck = "true";
+      group.setAttribute("aria-label","Group Check");
+      group.dataset.tooltip = "Group Check";
+      group.addEventListener("click",event=>{
+        event.stopPropagation();
+        if (game.user?.isGM) void groupPrompt().catch(report);
+      });
+      actions.append(group);
+    }
+    controls.prepend(actions);
     updateRollSparkles(button, game.settings!.get(M, "showRollMenuSparkles") as boolean);
     button.addEventListener("click", event => { event.stopPropagation(); openManualRolls(button); });
   });

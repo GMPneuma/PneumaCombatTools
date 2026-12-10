@@ -7,7 +7,7 @@ const groups = [
   { id: "evasion", title: "Combat Rules", keys: ["evasionEligibility", "configureEvasion", "skipIneligibleEvasion", "npcAutoEvasion", "areaSettingsMenu", "closeArmorMenu", "smartAmmoHomebrew", "ablateBlockedHits", "empBehaviorMenu"] },
   { id: "movement", title: "Movement & Initiative", keys: ["movementTracking", "pneumaHomebrew", "rerollRoundInitiative"] },
   { id: "turn-marker", title: "Turn Indicator", keys: ["turnMarkerEnabled", "turnMarkerSettings", "turnIndicatorOptions"] },
-  { id: "injuries", title: "Injuries & Effects", keys: ["enableStabilization", "criticalInjuries", "injuryTurnEndReminder", "customStatusesMenu"] },
+  { id: "injuries", title: "Injuries & Effects", keys: ["enableStabilization", "deathSaveAutomation", "homebrewMenu", "criticalInjuries", "injuryTurnEndReminder", "customStatusesMenu"] },
   { id: "quickhack", title: "QuickHack", keys: ["quickhackEnabled", "quickhackMode", "quickhackMessages", "customQuickhackMenu"] },
   { id: "combat-bar", title: "Combat Bar", keys: ["combatBar", ...COMBAT_BAR_SETTING_KEYS,"combatBarSettings"] },
   { id: "token-hud", title: "Token HUD & Targeting", keys: ["tokenHUDSettings", "hoverDV", "hoverDVEncounterOnly", "ekgVisibilitySettings", "hoverEKGSize"] },
@@ -88,7 +88,7 @@ export function combatBarPositionControls(root: HTMLElement): void {
 
 
 function markHomebrewSetting(row: HTMLElement, key: string): void {
-  const mug = key === "ablateBlockedHits" || key === "rerollRoundInitiative";
+  const mug = key === "ablateBlockedHits" || key === "rerollRoundInitiative" || key === "homebrewMenu";
   if (!mug && !["closeArmorMenu", "maNoAblation", "pneumaHomebrew", "smartAmmoHomebrew"].includes(key)) return;
   const label = row.querySelector(":scope > label");
   if (!label || label.querySelector(".pneuma-homebrew-badge, .pneuma-homebrew-rule-icon")) return;

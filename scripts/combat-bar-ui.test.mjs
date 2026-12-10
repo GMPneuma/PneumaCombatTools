@@ -85,14 +85,37 @@ try {
  const flyouts=(await readFile(output+'/scripts/combat-bar-flyout.js','utf8')).replace(/^import .*;\s*/gm,'');
  await page.addScriptTag({type:'module',content:(await readFile(output+'/scripts/update-path.js','utf8'))+'\n'+state+'\n'+flyouts+'\n'+biomonitor+'\nconst registerBarTurns=()=>{};const bindRosterEKGPreview=()=>{};const clearRosterEKGPreview=()=>{};const requestEndTurn=async combat=>{calls.gmRequests=(calls.gmRequests??0)+1;return combat.nextTurn();};\n'+source+'\nregisterCombatBar();emit("canvasReady");'});
  const bar=page.locator('#pneuma-combat-bar');await bar.waitFor();
+ await page.evaluate(()=>{
+  window.meatspaceScene=canvas.scene;
+  canvas.scene={id:'net',uuid:'Scene.net'};
+  combat.scene=null;
+  combat.started=false;
+  combat.round=0;
+  combat.turn=null;
+  combat.combatants=combat.turns;
+  game.combats.get=id=>game.combats.find(candidate=>candidate.id===id);
+  game.modules=new Map([['pneuma-nettools',{active:true,api:{getCombatContext:()=>({
+   meatspaceSceneUuid:'Scene.scene',combatId:combat.id,awaitingInitiative:!combat.started,
+  })}}]]);
+  emit('canvasReady');
+ });
+ assert.equal(await bar.locator('li').count(),3,'NetSpace displays the unlinked Meatspace roster');
+ assert.equal(await bar.locator('header span').textContent(),'Initiative');
+ assert.equal(await bar.getByRole('button',{name:'Next turn',exact:true}).count(),0);
+ await page.evaluate(()=>{
+  combat.started=true;combat.round=1;combat.turn=0;
+  emit('updateCombat',combat,{round:1,turn:0});
+ });
+ assert.equal(await bar.locator('header span').textContent(),'R 1');
+ await page.evaluate(()=>{game.modules.clear();combat.scene=canvas.scene=meatspaceScene;emit('canvasReady');});
  const warning=bar.locator('.pneuma-bar-initiative-warning');
  assert.equal(await warning.count(),3);
  await page.evaluate(()=>{combat.turns[0].initiative=0;emit('updateCombatant',combat.turns[0]);});
  assert.equal(await warning.count(),2);
  await page.evaluate(()=>{combat.turns[0].initiative=null;emit('updateCombatant',combat.turns[0]);});
  assert.equal(await warning.count(),3);
- const marker=await warning.first().boundingBox(),portrait=await bar.locator('.pneuma-bar-token').first().boundingBox();
- assert.ok(marker.x>=portrait.x && marker.y>=portrait.y && marker.y+marker.height<=portrait.y+portrait.height);
+ const marker=await warning.first().boundingBox(),initiativePortrait=await bar.locator('.pneuma-bar-token').first().boundingBox();
+ assert.ok(marker.x>=initiativePortrait.x && marker.y>=initiativePortrait.y && marker.y+marker.height<=initiativePortrait.y+initiativePortrait.height);
  assert.equal(await warning.first().evaluate(e=>getComputedStyle(e).pointerEvents),'none');
  assert.equal(await bar.locator('li').count(),3);
  assert.equal(await bar.locator('.pneuma-bar-health').count(),3,'GM sees every health strip');

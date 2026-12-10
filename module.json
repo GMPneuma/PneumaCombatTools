@@ -2,7 +2,7 @@
   "id": "pneuma-combattools",
   "title": "Pneuma's Combat Tools",
   "description": "Combat utilities for Cyberpunk RED in Foundry Virtual Tabletop.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "authors": [
     {
       "name": "GMPneuma"
@@ -44,5 +44,5 @@
   ],
   "url": "https://github.com/GMPneuma/PneumaCombatTools",
   "manifest": "https://raw.githubusercontent.com/GMPneuma/PneumaCombatTools/foundry-v13-feed/module.json",
-  "download": "https://github.com/GMPneuma/PneumaCombatTools/releases/download/v2.0.0/pneuma-combattools.zip"
+  "download": "https://github.com/GMPneuma/PneumaCombatTools/releases/download/v2.0.1/pneuma-combattools.zip"
 }
