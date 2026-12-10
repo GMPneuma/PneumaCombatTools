@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.3 - 2026-12-10
+
+- Simplify Death Save cards to one heading, a smaller Success or Failure label, and a clear outcome. Keep the native dice and GM adjustment visible.
+
 ## 2.0.2 - 2026-12-10
 
 - Declare verified compatibility with Foundry VTT 13 so the Setup screen displays the correct version badge.

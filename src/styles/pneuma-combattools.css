@@ -1841,6 +1841,14 @@ body.pneuma-dock-full-width #sidebar {
 }
 #pneuma-token-hud-settings color-picker input[type="text"] { min-width: 0; }
 .pneuma-death-saves-off [data-death-save] { display: none !important; }
+.pneuma-death-save-card .rollcard-bottom .text-massive:is(.roll-success, .roll-failure) {
+  font-size: 1.65rem;
+  line-height: 1.2;
+}
+.pneuma-death-save-card .pneuma-death-save-outcome {
+  margin: 0 0 0.35em;
+  text-align: center;
+}
 #pneuma-token-hud-settings color-picker input[type="color"] {
   flex: 0 0 1.5rem;
   width: 1.5rem;

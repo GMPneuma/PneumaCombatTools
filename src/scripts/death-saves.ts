@@ -33,13 +33,14 @@ function syncCardControls(enabled:boolean) {
 }
 const report=(error:unknown)=>ui.notifications?.error(String(error instanceof Error?error.message:error));
 const data=(message:ChatMessage)=>get(message,"flags."+M+".deathSave") as SaveCard|undefined;
+const outcomeText=(success:boolean)=>success?"You have survived!":"You have died!";
 let queue=Promise.resolve();
 const enqueue=(task:()=>Promise<unknown>)=>{queue=queue.catch(()=>{}).then(task).then(()=>{});void queue.catch(report);return queue;};
 function content(actor:Actor,card:SaveCard) {
   const result=card.result, timer=card.timer;
   const title=timer ? timer.kind==="blaze" ? "Blaze of Glory" : "Stabilization Countdown" : "Death Save";
-  return '<section class="pneuma-death-save-card"><h3>Death Save — '+esc(actor.name)+'</h3>'+
-    (timer ? '<p>'+(timer.kind==="blaze" ? "Death is inevitable at the start of round " : "Stabilize before the start of round ")+timer.deadline+'.</p>' : result ? result.html+'<p><strong>'+(result.success?"Survived":"Death save failed")+'</strong></p>' :
+  return '<section class="pneuma-death-save-card">'+(!result||timer?'<h3>'+title+'</h3>':'')+
+    (timer ? '<p>'+(timer.kind==="blaze" ? "Death is inevitable at the start of round " : "Stabilize before the start of round ")+timer.deadline+'.</p>' : result ? result.html+'<p class="pneuma-death-save-outcome">'+outcomeText(result.success)+'</p>' :
       '<p>Roll below BODY '+Number(get(actor,"system.stats.body.value"))+'. A natural 10 fails.</p>')+
     (timer ? "" : '<p>GM adjustment for the next save: '+adjustment(actor)+'</p>')+
     (!card.complete&&!timer?'<button type="button" data-death-save="roll">'+(result?"Finish applying result":"Roll Death Save")+'</button>':'')+
@@ -234,10 +235,21 @@ export function registerDeathSaves() {
   });
   Hooks.on("createChatMessage",message=>{if(data(message)?.user===game.user?.id)void promptSave(message.id!).catch(report);});
   Hooks.on("renderChatMessageHTML",(message,root)=>{
-    if(!data(message))return;
+    const card=data(message);
+    if(!card)return;
+    if(card.result&&!card.timer) {
+      const section=root.querySelector(".pneuma-death-save-card");
+      section?.querySelector(":scope > h3")?.remove();
+      const outcome=section?.querySelector(":scope > .rollcard + p");
+      if(outcome) {
+        outcome.textContent=outcomeText(card.result.success);
+        outcome.classList.add("pneuma-death-save-outcome");
+        section?.querySelector(".rollcard-bottom .d10-rollcard-data")?.before(outcome);
+      }
+    }
     for(const button of Array.from(root.querySelectorAll<HTMLButtonElement>("[data-death-save]"))) {
       const action=button.dataset.deathSave;
-      button.hidden=action==="adjust"?!game.user?.isGM:!game.user?.isGM&&data(message)!.user!==game.user?.id;
+      button.hidden=action==="adjust"?!game.user?.isGM:!game.user?.isGM&&card.user!==game.user?.id;
       button.onclick=()=>{
         if(!automationEnabled())return;
         if(action==="roll"){

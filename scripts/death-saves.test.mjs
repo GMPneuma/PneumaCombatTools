@@ -52,9 +52,14 @@ test('roll-under BODY, increasing penalty, duplicate clicks and natural ten',asy
  await f.api.resolve(message,f.player);await f.api.resolve(message,f.player);
  assert.equal(f.rolls(),1);assert.equal(f.actor.system.derivedStats.deathSave.penalty,1);
  assert.equal(message.flags['pneuma-combattools'].deathSave.result.success,true);
+ assert.match(message.content,/You have survived!/);
+ assert.match(message.content,/GM adjustment for the next save: 0/);
+ assert.doesNotMatch(message.content,/Death Save - Runner/);
  f.combat.round++;f.die(10);await f.api.startTurn(f.combat);
  await f.api.adjust([...f.messages.values()][1],f.gm,-20);
  await f.api.resolve([...f.messages.values()][1],f.player);
+ assert.match([...f.messages.values()][1].content,/You have died!/);
+ assert.doesNotMatch([...f.messages.values()][1].content,/Death save failed/i);
  assert.equal(f.actor.effects.at(-1).statuses.has('dead'),true);
  assert.equal(f.actor.system.derivedStats.deathSave.penalty,2);
 });
