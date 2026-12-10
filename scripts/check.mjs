@@ -24,6 +24,7 @@ export async function check(base = root) {
   assert.equal(manifest.id, "pneuma-combattools");
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.compatibility.minimum, "13");
+  assert.equal(manifest.compatibility.verified, "13");
   assert.equal(manifest.compatibility.maximum, "13");
   assert.match(manifest.version, v13Version, "Foundry v13 requires a 2.x package version.");
   assert.equal(manifest.manifest, "https://raw.githubusercontent.com/GMPneuma/PneumaCombatTools/foundry-v13-feed/module.json");

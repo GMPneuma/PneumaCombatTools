@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2 - 2026-12-10
+
+- Declare verified compatibility with Foundry VTT 13 so the Setup screen displays the correct version badge.
+
 ## 2.0.1 - 2026-12-10
 
 - Add Death Save Automation with owner prompts, GM penalty adjustments, stabilization deadlines with signed BODY modifiers, and optional Blaze of Glory. The world switch also governs pending cards and timers.
