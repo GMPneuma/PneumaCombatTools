@@ -87,6 +87,8 @@ try {
  });
  assert.equal(await controls.locator('output').textContent(),'NET Actions 1 / 3','NET Actions remains visible with physical MOVE tracking off');
  assert.equal(await controls.evaluate(element=>element.classList.contains('pneuma-move-running')),true,'Pending ICE updates reach the runner counter');
+ await page.evaluate(()=>{netBudget={...netBudget,docked:true};hooks.updateToken.forEach(fn=>fn(doc,{'flags.pneuma-nettools.iceEngagement.pending':{}}));});
+ await controls.waitFor({state:'detached'});
  await page.evaluate(()=>{movementEnabled=true;game.modules.clear();hooks.updateScene.forEach(fn=>fn(canvas.scene,{'flags.-=pneuma-nettools':null}));});
  assert.equal(await counter.textContent(),'3 / 6');
  assert.equal(await reset.textContent(),'Reset');

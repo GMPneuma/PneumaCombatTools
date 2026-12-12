@@ -33,7 +33,7 @@ interface NetCombatContext {
 interface NetToolsApi {
   getCombatContext?: (scene: Scene) => NetCombatContext | undefined;
   getAvatarCombatant?: (token: TokenDocument) => Combatant | undefined;
-  getNetActionReadout?: (token: TokenDocument) => {text:string;description:string;blocked:boolean;empty:boolean} | undefined;
+  getNetActionReadout?: (token: TokenDocument) => {text:string;description:string;blocked:boolean;empty:boolean;docked?:boolean} | undefined;
 }
 
 function netToolsApi(): NetToolsApi | undefined {

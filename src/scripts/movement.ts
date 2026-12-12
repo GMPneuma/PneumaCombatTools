@@ -93,6 +93,7 @@ function draw(token:Token){
   const doc=token.document;
   if(token.destroyed||token.isPreview||!token.visible||!token.actor){clear(token);return;}
   const net=netActionReadout(doc);
+  if(net?.docked){clear(token);return;}
   const context=!net&&active() ? movementTurn(doc) : undefined;
   const record=context&&showMovement(token,context) ? currentMovement(doc,context)??initial(doc) : undefined;
   if(!net&&!record){clear(token);return;}

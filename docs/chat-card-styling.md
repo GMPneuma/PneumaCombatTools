@@ -129,7 +129,7 @@ Resolved means attack outcome, not that all damage/effects are complete. Applyin
 
 Retain native `.rollcard`, `.rollcard-top`, `.rollcard-bottom`, `.cpr-block`, dice/breakdown and application/undo markup. `.pneuma-roll-winner` / `.pneuma-roll-loser` add outcome shading; do not overwrite native borders globally. `.pneuma-hit` / `.pneuma-miss` mark the outcome word.
 
-Async controls may appear after the initial render and differ by viewer. Match classes/data actions, not English button text or child index. Shared chat growth handling reveals controls on updated visible cards without treating initial history as new action.
+Async controls may appear after the initial render and differ by viewer. Match classes/data actions, not English button text or child index. Shared resolution scrolling anchors the newest visible Combat Tools card at the bottom of the sidebar or popout as its contents grow or the pane resizes. Older card updates reveal their controls within the same scroll container. New messages follow Foundry's chat position and author rules.
 
 ## Button skinning
 

@@ -1,3 +1,4 @@
+import {empDisabled} from "./emp-rules.js";
 import {opposedCards} from "./card-structure.js";
 import {registerExpiryIndex} from "./expiry-index.js";
 import {registerDeathSaves} from "./death-saves.js";
@@ -5,6 +6,7 @@ import type {NativeSettingScope} from "./user-scope.js";
 import {registerRoundInitiative} from "./round-initiative.js";
 import {registerLegacyCleanup} from "./legacy-cleanup.js";
 import {tokenHUD, bindHUDControls, updateTokenHUDHealthVisibility, type CombatHUD, type NativeTokenHUD, type HUDContext} from "./hud-v13.js";
+import {hudRailRows} from "./hud-rail.js";
 import {registerPerformanceRecorder} from "./performance-settings.js";
 import {medicalMenuGroups} from "./medical-menu.js";
 import {registerSelfChatKey} from "./self-chat-key.js";
@@ -104,7 +106,8 @@ const selectedAttacker = () => {
 Hooks.once("init", () => {
   if (game.system!.id !== "cyberpunk-red-core") return;
   const module = game.modules?.get(MODULE_ID) as {api?:Record<string,unknown>} | undefined;
-  if (module) module.api = {...module.api,interfaceHud:true,opposedCards,registerExpiryIndex};
+  if (module) module.api = {...module.api,empDisabled,interfaceHud:true,opposedCards,registerExpiryIndex,
+    hudRailRows,hudScale:()=>game.settings!.get(MODULE_ID,"hudScale")};
   registerLegacyCleanup();
   registerPerformanceRecorder();
   registerSocketHealth();

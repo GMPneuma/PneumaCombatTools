@@ -44,7 +44,7 @@ export async function applyEmpSelection(combat: Combat, requestId: string, selec
   if (!request.selected) {
     await combat.update({[`${path}.empRequests.${request.id}.selected`]:chosen.map(i => i.id!)});
   }
-  const resisted=request.policy.hardened&&(request.source===undefined||request.source==="emp"||request.source==="microwaver")?chosen.filter(i=>empHardened(i,all)):[];
+  const resisted=request.policy.hardened&&(request.source===undefined||request.source==="emp"||request.source==="microwaver")?chosen.filter(i=>String(i.type)!=="cyberdeck"&&empHardened(i,all)):[];
   const effective=chosen.filter(i=>!resisted.includes(i));
   const affected = expandEmp(effective,all,request.policy.cascade);
   const duration=request.seconds?(request.duration??effectDuration(request.seconds,combat)):undefined;

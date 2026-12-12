@@ -493,3 +493,15 @@ test('workflow EMP icon preserves manually applied EMP statuses and repairs stal
  f.actor.effects.push({id:'stale-emp',name:'EMP',disabled:false,statuses:new Set([id]),flags:{[module]:{empStatus:true}}});
  await syncEmpStatus(f.actor);assert(!f.actor.effects.some(effect=>effect.id==='stale-emp'));assert(f.actor.effects.some(effect=>effect.id==='manual-emp'));
 });
+
+test("cyberdecks are targets except when protected, including cascades",()=>{
+ const f=fixture(), deck={id:"deck",type:"cyberdeck",system:{equipped:"equipped",installedItems:{list:[]},installedIn:["arm"]}};
+ const hard={id:"hard",type:"itemUpgrade",name:"Hardened Circuitry",system:{}};
+ const items=[...f.actor.items,deck,hard],policy={...f.policy,electronics:false,hardened:"consume"};
+ assert.ok(eligibleEmpItems(items,policy).includes(deck));
+ assert.ok(!eligibleEmpItems(items,policy,"short-circuit").includes(deck));
+ deck.system.installedItems.list.push("hard");
+ assert.ok(!eligibleEmpItems(items,policy).includes(deck));
+ assert.ok(!eligibleEmpItems(items,policy,"microwaver").includes(deck));
+ assert.ok(!expandEmp([items[0]],items,true).includes(deck));
+});

@@ -4,7 +4,11 @@ import { combatCardKind, canRenderCombatCard, decorateSharedCard } from "./card-
 export function scrollResolutionCard(root: HTMLElement): void {
   if (!root.isConnected || !root.getClientRects().length) return;
   const log = root.closest<HTMLElement>(".chat-scroll");
-  if (!log) return;
+  if (!log?.clientHeight) return;
+  if (root === root.parentElement?.lastElementChild) {
+    log.scrollTop = log.scrollHeight;
+    return;
+  }
   const card = root.getBoundingClientRect();
   const viewport = log.getBoundingClientRect();
   const top = viewport.top + log.clientTop;
@@ -13,39 +17,61 @@ export function scrollResolutionCard(root: HTMLElement): void {
     log.scrollTop += card.bottom - bottom;
   else if (card.top < top) log.scrollTop += card.top - top;
 }
-export function watchResolutionCard(root: HTMLElement): () => void {
+export function watchResolutionCard(root: HTMLElement, onlyLatest = false): () => void {
   let frame = 0;
   const schedule = () => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => scrollResolutionCard(root));
+    frame = requestAnimationFrame(() => {
+      if (!onlyLatest || root === root.parentElement?.lastElementChild) scrollResolutionCard(root);
+    });
   };
   const observer = new ResizeObserver(schedule);
-  observer.observe(root); schedule();
+  observer.observe(root);
+  const log = root.closest(".chat-scroll");
+  if (log) observer.observe(log);
+  schedule();
   return () => { observer.disconnect(); cancelAnimationFrame(frame); };
 }
 export function registerResolutionScroll(): void {
-  let updatedId: string | undefined;
+  let active: {id: string; isNew: boolean; authoredHere: boolean} | undefined;
+  let frame = 0;
   let disconnect: (() => void)[] = [];
-  const attach = (id: string) => requestAnimationFrame(() => {
-    if (updatedId !== id) return;
-    disconnect.forEach(stop => stop()); disconnect = [];
-    document.querySelectorAll<HTMLElement>('.chat-message[data-message-id="' + CSS.escape(id) + '"]')
-      .forEach(root => {
-        if (root.classList.contains("pneuma-combat-message")) disconnect.push(watchResolutionCard(root));
+  const clear = () => {
+    disconnect.forEach(stop => stop());
+    disconnect = [];
+  };
+  const attach = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      clear();
+      if (!active) return;
+      const {isNew, authoredHere} = active;
+      const roots = document.querySelectorAll<HTMLElement>(
+        '.chat-scroll .chat-log > .pneuma-combat-message[data-message-id="' + CSS.escape(active.id) + '"]'
+      );
+      roots.forEach(root => {
+        if (isNew && !authoredHere && root.closest(".chat-scroll")?.classList.contains("scrolled")) return;
+        disconnect.push(watchResolutionCard(root, isNew));
       });
-  });
-  Hooks.on("updateChatMessage", (message: ChatMessage) => {
+    });
+  };
+  const track = (message: ChatMessage, isNew: boolean) => {
     if (!message.id || !canRenderCombatCard(message) || !combatCardKind(message)) return;
-    updatedId = message.id; attach(message.id);
-  });
+    active = {id: message.id, isNew, authoredHere: message.author?.id === game.user?.id};
+    attach();
+  };
+  Hooks.on("createChatMessage", message => track(message, true));
+  Hooks.on("updateChatMessage", message => track(message, false));
   // A template render may finish after the update hook; bind to that replacement too.
   Hooks.on("renderChatMessageHTML", (message: ChatMessage, html?: HTMLElement) => {
     if (!combatCardKind(message) || !canRenderCombatCard(message)) return;
     if (html) decorateSharedCard(html,message);
-    if (message.id && message.id === updatedId) attach(message.id);
+    if (message.id && message.id === active?.id) attach();
   });
   Hooks.on("deleteChatMessage",(message: ChatMessage) => {
-    if (message.id !== updatedId) return;
-    updatedId = undefined;disconnect.forEach(stop => stop());disconnect = [];
+    if (message.id !== active?.id) return;
+    active = undefined;
+    cancelAnimationFrame(frame);
+    clear();
   });
 }

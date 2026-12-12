@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.4 - 2026-12-12
+
+- Include cyberdecks in EMP and Microwaver targeting. Hardened Circuitry protects decks against direct and cascading EMP effects.
+- Share EMP disablement and token HUD layout with NETTools. Hide the duplicate NET Actions readout when NETTools docks it separately.
+- Keep the newest resolution card visible as it grows or the chat pane resizes, including in popouts.
+
 ## 2.0.3 - 2026-12-10
 
 - Simplify Death Save cards to one heading, a smaller Success or Failure label, and a clear outcome. Keep the native dice and GM adjustment visible.

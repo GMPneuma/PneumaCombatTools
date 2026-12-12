@@ -292,6 +292,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 - Native status/injury/drug synchronization, custom status names/icons, and declarative native timed effects.
 - Persistent item Used/Disabled badges without renaming items; marker API for other integrations.
 - Shared chat button skin variables; stable hover/focus/selected/busy geometry and native card framing.
+- The newest visible resolution card follows the bottom of the chat sidebar or popout as its content grows or the pane resizes. Older card updates scroll into view within the message history.
 - HUD messaging API v2, instant-effect and item-marker APIs, plus read-only Neural Intrusion API/hook for Visual Tools.
 
 ## Boundaries
@@ -898,3 +899,7 @@ The **DeathSave Homebrew** settings entry uses the standard red mug for homebrew
 The world setting **Injuries & Effects → Death Save Automation** also controls pending card actions, stabilization deadlines, and Blaze of Glory. Turning it off hides the card controls immediately and stops automatic saves and countdown effects. Re-enabling it resumes existing deadlines using their originally scheduled combat round.
 
 Resolved cards show one Death Save title, a compact Success or Failure label, and the outcome directly below it. The native dice, roll details, and GM adjustment remain available.
+
+### Cyberdeck EMP targeting
+
+EMP and Microwaver selection includes carried, equipped and installed cyberdecks. Hardened Circuitry excludes a deck from direct and cascading EMP effects. NETTools can query deck disablement. Automated coverage only, pending live Foundry verification.

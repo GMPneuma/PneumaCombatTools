@@ -15,6 +15,7 @@
 }
 
 /* Compact action rows share one themed menu surface. */
+.pneuma-combat-menu-host { --pneuma-hud-rail-icon-size: var(--font-size-16, 16px); }
 :is(#token-hud, .pneuma-combat-menu-host) .pneuma-combat-menu {
   display: block;
   width: 230px;

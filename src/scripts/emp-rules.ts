@@ -45,11 +45,20 @@ export function empHardened(item:EmpItem,all:EmpItem[]):boolean {
 export function internalFrame(item:EmpItem):boolean {
   return item.type==="cyberware"&&(["6JMYrnxIsTgSmbFi","2XhNJ80rCSvxAenP","nH3p5XdyArI2faqK","R3b9aNqHxWIAo4tX","vuq1KEbsMjpOTqhl"].some(id=>String(sourceId(item)??"").endsWith("."+id))||/\b(implanted|internal).*\b(linear )?frame\b/i.test(item.name??""));
 }
+export function protectedDeck(item:EmpItem,all:EmpItem[]) {
+  if(item.type!=="cyberdeck")return false;
+  const net=game.modules?.get("pneuma-nettools") as {active?:boolean;api?:{deckHardened?:(deck:EmpItem)=>boolean}}|undefined;
+  if(net?.active && net.api?.deckHardened)return net.api.deckHardened(item);
+  return !!item.system.providesHardening || all.some(i=>
+    (item.system.installedItems?.list?.includes(i.id!)||i.system.installedIn?.includes(item.id!)) &&
+    (i.system.providesHardening||String(sourceId(i)).endsWith(".uFrp6fXRYfuorIwk")||/^hardened circuitry$/i.test(i.name?.trim()??"")));
+}
 export function eligibleEmpItems<T extends EmpItem>(items: T[], policy: EmpPolicy, source:DisableSource="emp"): T[] {
   const immune = new Set(policy.immune.map(v => v.trim().toLowerCase()).filter(Boolean));
   return items.filter(item => {
     if(policy.excludeFashionware&&item.type==="cyberware"&&item.system.type==="fashionware")return false;
-    if(policy.hardened==="exclude"&&(source==="emp"||source==="microwaver")&&empHardened(item,items))return false;
+    if(protectedDeck(item,items))return false;
+    if(item.type!=="cyberdeck"&&policy.hardened==="exclude"&&(source==="emp"||source==="microwaver")&&empHardened(item,items))return false;
     const itemSource = sourceId(item);
     if(policy.excludeBioware&&item.type==="cyberware"&&(
       ["grafted muscle and bone lace","enhanced antibodies"].includes((item.name??"").trim().toLowerCase())||
@@ -63,6 +72,7 @@ export function eligibleEmpItems<T extends EmpItem>(items: T[], policy: EmpPolic
       if(source==="short-circuit"&&["aC234RUXPPUb08cO","hsoSD662cLKvHKZJ"].some(id=>String(sourceId(item)).endsWith("."+id)))return false;
     }
     if (item.type === "cyberware") return !!(item.system.isInstalledInActor ?? item.system.isInstalled) && (policy.foundational || !item.system.isFoundational);
+    if(item.type==="cyberdeck")return item.system.equipped==="equipped"||item.system.equipped==="carried"||!!item.system.isInstalled||!!item.system.isInstalledInActor;
     return policy.electronics && !!item.system.isElectronic && (item.system.equipped === "carried" || item.system.equipped === "equipped");
   });
 }
@@ -101,7 +111,7 @@ export function randomEmp<T extends EmpItem>(eligible: T[], all: T[], count: num
 export function expandEmp<T extends EmpItem>(selected: T[], all: T[], cascade: boolean): T[] {
   const result = new Map(selected.map(item => [item.id, item]));
   if (cascade) for (const item of result.values()) for (const child of all) {
-    if (!result.has(child.id) && (child.system.installedIn?.includes(item.id!) || item.system.installedItems?.list?.includes(child.id!))) result.set(child.id, child);
+    if (!result.has(child.id) && !protectedDeck(child,all) && (child.system.installedIn?.includes(item.id!) || item.system.installedItems?.list?.includes(child.id!))) result.set(child.id, child);
   }
   return [...result.values()];
 }
