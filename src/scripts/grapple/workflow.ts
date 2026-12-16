@@ -440,40 +440,55 @@ export function registerGrapple() {
     }).catch(report);
   });
   Hooks.on("deleteCombat",(combat: Combat) => finishCombat(combat,true));
-  // Foundry sends update options from the initiating client to the GM with the document update.
-  // Capture before mutation, then move the held token only after the grappler's update succeeds.
-  type MoveOptions = { pneumaGrappleFollow?: string; grapplePrevious?: { id: string; x: number; y: number; elevation: number } };
+  type Position = Pick<TokenDocument, "x" | "y" | "elevation">;
+  type Follow = { id: string; position: Position };
+  type MoveOptions = { grappleMoves?: Record<string, { origin?: Follow; trail?: Follow }> };
+  const position = ({x,y,elevation}:Position):Position => ({x,y,elevation});
+  const samePosition = (a:Position,b:Position) => a.x===b.x && a.y===b.y && a.elevation===b.elevation;
+  // An operation can move multiple tokens. Preserve each grappler's path across the update hooks.
+  const grappleMove = (options:MoveOptions,token:TokenDocument) => ((options.grappleMoves ??= {})[token.uuid] ??= {});
   // One GM moves cross-owner tokens. Re-read current state inside the same queue as release/throw.
   Hooks.on("updateToken",(token: TokenDocument,changes,options) => {
     if (gm()?.id !== game.user?.id || !["x","y","elevation"].some(key => key in changes)) return;
     const g = grappleFor(token);
-    const previous = (options as MoveOptions).grapplePrevious;
+    const move = (options as MoveOptions).grappleMoves?.[token.uuid];
+    const previous = move?.trail ?? move?.origin;
     if (!g || g.source.token !== token.uuid || previous?.id !== g.id) return;
     void serialized(async () => {
       const current = grappleFor(token);
       if (current?.id !== g.id) return;
       const target = (token.parent as Scene).tokens.find(t => t.uuid === current.target.token);
       if (!target) return;
-      await target.update({x:previous.x,y:previous.y,elevation:previous.elevation}, {pneumaGrappleFollow:current.id} as MoveOptions & NonNullable<Parameters<typeof target.update>[1]>);
+      await target.update(previous.position);
     }).catch(report);
   });
-  function blockHeldMovement(token:TokenDocument, g:Grapple|undefined, options:MoveOptions, isGM:boolean) {
-    if (!g || g.target.token!==token.uuid || (isGM && options.pneumaGrappleFollow===g.id)) return;
+  function blockHeldMovement(token:TokenDocument, g:Grapple|undefined, isGM:boolean) {
+    if (isGM || g?.target.token!==token.uuid) return;
     ui.notifications!.warn("Grappled: this token moves with the grappler.");
     return false;
   }
-  Hooks.on("preMoveToken",(token:TokenDocument,_movement,operation) =>
-    blockHeldMovement(token,grappleFor(token),operation as MoveOptions,!!game.user?.isGM));
+  Hooks.on("preMoveToken",(token,movement,operation) => {
+    const g = grappleFor(token);
+    const options = operation as MoveOptions;
+    if (blockHeldMovement(token,g,!!game.user?.isGM) === false) return false;
+    const waypoints = movement.passed?.waypoints;
+    if (g?.source.token !== token.uuid || !waypoints?.length) return;
+    // Expand the committed path so a long drag can end one grid step behind the grappler.
+    const points = [movement.origin,...waypoints].map(point => ({...point})) as TokenDocument.GetCompleteMovementPathWaypoint[];
+    const path = token.getCompleteMovementPath(points);
+    const destination = path.at(-1);
+    const previous = destination && path.reverse().find(step => !samePosition(step,destination));
+    if (previous) grappleMove(options,token).trail = {id:g.id,position:position(previous)};
+  });
   Hooks.on("preUpdateToken",(token: TokenDocument,changes,options,userId: string) => {
-    delete (options as MoveOptions).grapplePrevious;
     if (changes.x === undefined && changes.y === undefined && changes.elevation === undefined) return;
     const g = grappleFor(token);
     const from=token._source ?? token;
     if (!(["x","y","elevation"] as const).some(key => changes[key] !== undefined && changes[key] !== from[key])) return;
     if (g?.source.token === token.uuid) {
-      (options as MoveOptions).grapplePrevious = {id:g.id,x:from.x,y:from.y,elevation:from.elevation};
+      grappleMove(options as MoveOptions,token).origin = {id:g.id,position:position(from)};
     }
-    return blockHeldMovement(token,g,options as MoveOptions,!!game.users?.get(userId)?.isGM);
+    return blockHeldMovement(token,g,!!game.users?.get(userId)?.isGM);
   });
   Hooks.on("deleteScene",(scene: Scene) => {
     if (gm()?.id !== game.user?.id) return;

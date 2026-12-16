@@ -1,5 +1,7 @@
 # Combat Tools feature inventory
 
+- Combat chat cards apply styling classes to card sections and controls. Ordinary descendants use their existing HTML and Cyberpunk RED selectors.
+
 - Combat Tools shares opposed roll sections, damage controls and token HUD menu styling with NETTools. Its timed-effect index also tracks NET effect candidates across scenes and GM handoffs.
 
 - The meatspace token HUD groups NetArch entry and target quickhacks under Interface. NET Tools handles entry, returning to a connected runner’s NetSpace, and the NetSpace right-click HUD.
@@ -234,7 +236,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 - Self-HUD Close Combat controls identify the other participant. Choke/Throw/Release unlock after the establishing turn in combat; Choke has a once-per-round guard.
 - Choke applies Choking 1 then Choking 2 to the defender. Unconscious replaces the managed stage; skipped rounds clear managed choking markers. Release, successful escape/break, throw and other grapple-end cleanup remove all Choking 1/2 markers from participants, including manual ones. Unconscious and unrelated conditions remain.
 - The token status menu omits Lightly/Seriously/Mortally Wounded, Speed Heal and Quick Fix; their catalog definitions and automated effects remain intact.
-- Separate follow-up results preserve the original grapple card. Managed penalties, held-token following/scale and cleanup; held-object transfer remains manual.
+- Separate follow-up results preserve the original grapple card. Combat Tools manages grapple penalties, held-token scale and cleanup. The held token moves to the previous step of the grappler's committed movement path. GMs can reposition the held token directly during an active grapple. Held-object transfer remains manual.
 - Jack-In, detection, connection tracking, Jack Out, eleven QuickHacks, Force Out and encounter-long ejection.
 - Configurable QuickHack availability and result audiences; native Interface/Concentration rolls, range/wall sight and installed-program checks.
 - Optional target Neuroport filter (0.9.22): QuickHack settings includes “Hide QuickHack menu without installed Neuroport”, a GM-controlled world checkbox, default off. When enabled, target QuickHack controls require installed Neuroport cyberware; renamed foundational Neuroport items are recognized by native type. Neuroport accessories alone do not qualify. Open HUDs refresh on setting and target inventory changes. Automated checks are separate from live Foundry verification.

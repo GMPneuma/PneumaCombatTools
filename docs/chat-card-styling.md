@@ -24,11 +24,10 @@ sections use their existing names, including `damage-roll`, `damage-apply`,
 and `effects`. Other blocks have names such as `heading`, `roll`,
 `area-controls`, `damage-editor`, `targets`, and `receipts`. The existing
 message body is the `content` section. Existing CPR and Combat Tools classes
-remain available for specific objects. Elements within a managed card have
-`.pneuma-chat-element` and a tag-specific class such as
-`.pneuma-chat-element-img`, `.pneuma-chat-element-label`, or
-`.pneuma-chat-element-input`. The damage bonus field also has
-`.pneuma-damage-bonus-input` for targeted styling.
+remain available for specific objects. The blanket `.pneuma-chat-element`
+and `.pneuma-chat-element-<tag>` classes were removed. Use scoped native
+element selectors such as `.pneuma-chat-section-damage-roll input` or specific
+classes such as `.pneuma-damage-bonus-input`.
 
 Controls have `.pneuma-chat-control` and, where an action is defined,
 `.pneuma-chat-button-<action>`. Use action classes with existing state

@@ -42,6 +42,7 @@ const controlActions = [
 ] as const;
 const sectionSelector = "[data-pneuma-section]," + sectionKinds.map(([, selector]) => selector).join(",");
 const controlSelector = 'button,[role="button"],' + controlActions.map(([, selector]) => selector).join(",");
+const presentationSelector = sectionSelector + "," + controlSelector;
 const actionClasses = new WeakMap<HTMLElement, string>();
 const cssName = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
@@ -59,8 +60,7 @@ function tagCard(root: HTMLElement, content: HTMLElement, kind?: string): boolea
   return true;
 }
 
-function tagElement(node: HTMLElement): void {
-  node.classList.add("pneuma-chat-element", "pneuma-chat-element-" + node.localName);
+function tagPresentation(node: HTMLElement): void {
   const data = node.dataset;
   if (node.matches(sectionSelector)) {
     const kind = data.pneumaSection ?? sectionKinds.find(([, selector]) => node.matches(selector))?.[0];
@@ -82,19 +82,18 @@ function tagElement(node: HTMLElement): void {
   } else actionClasses.delete(node);
 }
 
-function tagTree(node: HTMLElement): void {
-  tagElement(node);
-  for (const child of Array.from(node.querySelectorAll("*"))) {
-    if (child instanceof HTMLElement) tagElement(child);
-    else child.classList.add("pneuma-chat-element", "pneuma-chat-element-" + child.localName);
-  }
+function tagCardSectionsAndControls(node: HTMLElement): void {
+  if (node.matches(presentationSelector)) tagPresentation(node);
+  node.querySelectorAll(presentationSelector).forEach(child => {
+    if (child instanceof HTMLElement) tagPresentation(child);
+  });
 }
 
 const icons:Record<string,string>={evade:'fa-person-running',damage:'fa-droplet',apply:'fa-bolt',injury:'fa-heart-crack',roll:'fa-dice',resist:'fa-shield-halved',retry:'fa-wrench',release:'fa-wrench',cancel:'fa-xmark',choose:'fa-list-check'};
 const clicked=new WeakSet<HTMLElement>();
 const disabled=(node:HTMLElement)=>node.matches(":disabled,[aria-disabled=\"true\"]");
 function decorate(node:HTMLElement):void {
-  tagElement(node);
+  tagPresentation(node);
   node.classList.add("pneuma-chat-button");
   const text=node.textContent?.trim()??"",action=node.dataset.chatAction??node.dataset.sceneEffectAction??node.dataset.trapAction??node.dataset.aoeAction??node.dataset.instantAction??node.dataset.quickhackAction??"";
   const gmOnly=!!node.dataset.trapAction || !!node.dataset.sceneEffectAction && action!=="avoid" || node.dataset.gmOnly==="true"
@@ -130,9 +129,10 @@ export function styleChatButtons(root:HTMLElement, moduleCard=false, kind?: stri
   const taggedCard = tagCard(root, content, kind);
   if (!moduleCard && !taggedCard && !root.matches(cardRoots) && !root.querySelector(cardRoots + "," + controls)) return;
   for(const node of Array.from(root.querySelectorAll<HTMLElement>(controls)))decorate(node);
-  if (taggedCard) tagTree(content);
+  if (taggedCard) tagCardSectionsAndControls(content);
   else if (moduleCard) {
-    for (const section of Array.from(content.querySelectorAll<HTMLElement>("[data-pneuma-section], .pneuma-armor-controls, .pneuma-attached-effects"))) tagTree(section);
+    content.querySelectorAll<HTMLElement>("[data-pneuma-section], .pneuma-armor-controls, .pneuma-attached-effects")
+      .forEach(tagCardSectionsAndControls);
   }
   if(observed.has(root))return;observed.add(root);
   // Inspect changed controls/subtrees only; native dice expansion needs no full-card pass.
@@ -148,20 +148,17 @@ export function styleChatButtons(root:HTMLElement, moduleCard=false, kind?: stri
     for(const record of records){
       if (record.type === "childList") {
         for (const node of Array.from(record.addedNodes)) {
-          if (taggedCard && node instanceof HTMLElement && content.contains(node)) tagTree(node);
+          if (taggedCard && node instanceof HTMLElement && content.contains(node)) tagCardSectionsAndControls(node);
           collect(node);
         }
         const button = (record.target as Element).closest?.<HTMLElement>(controls);
         if (button) changed.add(button);
       } else {
-        if (taggedCard && record.target instanceof HTMLElement && content.contains(record.target)) tagElement(record.target);
+        if (taggedCard && record.target instanceof HTMLElement && content.contains(record.target)) tagPresentation(record.target);
         collect(record.target);
       }
     }
-    for (const node of changed) if (root.contains(node)) {
-      decorate(node);
-      if (taggedCard) tagTree(node);
-    }
+    for (const node of changed) if (root.contains(node)) decorate(node);
     watch();
     finish?.();
   });

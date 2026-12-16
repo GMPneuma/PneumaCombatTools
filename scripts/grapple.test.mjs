@@ -171,17 +171,18 @@ test('A manually supplied native grapple penalty is reused and retained on relea
  await f.hold();assert.deepEqual(f.actors[0].effects.map(e=>e.id),['manual']);
  await f.request('release');assert.deepEqual(f.actors[0].effects.map(e=>e.id),['manual']);
 });
-test('Socket authority serializes simultaneous Chokes and independent defender movement is blocked',async()=>{
+test('Socket authority serializes simultaneous Chokes and only a GM can reposition the held token',async()=>{
  const f=setup();await f.hold();registerGrapple();f.hooks.ready.forEach(fn=>fn());
  const rev=f.read().revision;for(const id of ['one','two'])f.hooks.socket({grappleType:'request',request:id,user:'a',scene:'scene',id:'g',revision:rev,action:'choke'});
  for(let n=0;n<30&&f.replies.length<2;n++)await new Promise(r=>setTimeout(r,5));
  assert.equal(f.replies.length,2);assert.equal(f.replies.filter(r=>r.error).length,1);assert.equal(f.actors[1].system.derivedStats.hp.value,24);
  assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{x:200},{},'b'),false);
- assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{x:200},{},'gm'),false);
- assert.equal(f.hooks.preMoveToken[0](f.tokens[1],{},{}),false);
+ assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{x:200},{},'gm'),undefined);
+ assert.equal(f.hooks.preMoveToken[0](f.tokens[1],{},{}),undefined);
  assert.equal(f.hooks.preMoveToken[0](f.tokens[0],{},{}),undefined);
- assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{elevation:3},{pneumaGrappleFollow:'g'},'gm'),undefined);
- assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{elevation:3},{pneumaGrappleFollow:'g'},'b'),false);
+ game.user=f.users.get('b');
+ assert.equal(f.hooks.preMoveToken[0](f.tokens[1],{},{}),false);
+ assert.equal(f.hooks.preUpdateToken[0](f.tokens[1],{elevation:3},{},'b'),false);
  assert.equal(f.hooks.preUpdateToken[0](f.tokens[0],{x:200},{},'a'),undefined);
 });
 test('Card names are escaped and pending cards do not expose roll HTML',async()=>{
@@ -219,7 +220,7 @@ test('Held token scales to 0.8 preserving mirroring, restores original scale on 
   await f.request(action);assert.deepEqual(f.tokens[1].texture,{scaleX:-1.3,scaleY:1.6});
  }
 });
-test('GM places held token on previous square for player moves, turns and multi-square moves, and stops after release',async()=>{
+test('GM follows direct token updates from the previous position and stops after release',async()=>{
  const f=setup();registerGrapple();await f.hold();
  const emit=async(token,changes,user='gm')=>{
   const options={};game.user=f.users.get(user);
@@ -241,6 +242,38 @@ test('GM places held token on previous square for player moves, turns and multi-
  await emit(f.tokens[2],{x:900});assert.equal(f.tokens[1].x,400);
  await emit(f.tokens[1],{x:350},'b');assert.equal(f.tokens[1].x,400);
  game.user=f.users.get('gm');await f.request('release');await emit(f.tokens[0],{x:700});assert.equal(f.tokens[1].x,400);
+});
+test('A multi-square drag puts the held token one step behind the committed path',async()=>{
+ const f=setup();registerGrapple();await f.hold();
+ const [grappler,held,other]=f.tokens;
+ const origin={x:0,y:0,elevation:0};
+ const corner={x:300,y:0,elevation:0};
+ const previous={x:300,y:200,elevation:4};
+ const arrival={x:300,y:300,elevation:4};
+ const pending={x:600,y:300,elevation:4};
+ const correction={x:0,y:100};
+ assert.equal(f.hooks.preMoveToken[0](held,{},{}),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](held,correction,{},'gm'),undefined);
+ update(held,correction);
+ for(const cb of f.hooks.updateToken)cb(held,correction,{},'gm');
+ assert.equal(f.read().state,'active');
+ assert.deepEqual([grappler.x,grappler.y],[origin.x,origin.y]);
+ grappler.getCompleteMovementPath=waypoints=>{
+  assert.deepEqual(waypoints,[origin,corner,arrival]);
+  return [origin,corner,previous,arrival];
+ };
+ const options={};
+ game.user=f.users.get('a');
+ const movement={origin,destination:pending,passed:{waypoints:[corner,arrival]},pending:{waypoints:[pending]}};
+ assert.equal(f.hooks.preMoveToken[0](grappler,movement,options),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](grappler,arrival,options,'a'),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](other,{x:800},options,'a'),undefined);
+ assert.deepEqual([held.x,held.y,held.elevation],[0,100,0]);
+ update(grappler,arrival);
+ game.user=f.users.get('gm');
+ for(const cb of f.hooks.updateToken)cb(grappler,arrival,options,'a');
+ await new Promise(r=>setTimeout(r,0));
+ assert.deepEqual([held.x,held.y,held.elevation],[previous.x,previous.y,previous.elevation]);
 });
 test('Cleanup on combat reset or grappler deletion restores held token scale',async()=>{
  for(const mode of ['reset','delete']){

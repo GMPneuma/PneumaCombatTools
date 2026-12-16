@@ -54,7 +54,8 @@ try {
    return card;
  });
  const card = page.locator('.pneuma-chat-type-aoe');
- assert.equal(await card.locator('.pneuma-chat-section-damage-roll .pneuma-chat-element-input').count(), 1);
+ assert.equal(await card.locator('.pneuma-chat-section-damage-roll input').count(), 1);
+ assert.equal(await card.locator('.pneuma-chat-element, .pneuma-chat-element-input').count(), 0);
  const visibility = card.locator('.pneuma-chat-section-area-controls .pneuma-chat-button-toggle-aoe-visibility');
  assert.equal(await visibility.count(), 1);
  await visibility.evaluate(button => {button.dataset.aoeHidden = 'true'; button.textContent = 'Show area';});

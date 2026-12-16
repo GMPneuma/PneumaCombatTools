@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.5 - 2026-12-16
+
+- Place held tokens one step behind the grappler’s committed movement path, including multi-square drags. GMs can reposition a held token during an active grapple.
+- Reduce chat card styling work by tagging card sections and controls. Custom themes can use those selectors and scoped native selectors in place of the former `.pneuma-chat-element*` classes.
+
 ## 2.0.4 - 2026-12-12
 
 - Include cyberdecks in EMP and Microwaver targeting. Hardened Circuitry protects decks against direct and cascading EMP effects.
