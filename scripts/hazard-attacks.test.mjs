@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {installMockLibWrapper} from './lib-wrapper-fixture.mjs';
-import {consumeHazardAttack,installHazardAttackGuard} from '../dist/scripts/hazard-attacks.js';
+import {consumeHazardAttack,installHazardAttackGuard,markControlledHazardAttack,reserveControlledHazardAttack} from '../dist/scripts/hazard-attacks.js';
 registerHooks({resolve(specifier,context,next){
  if(specifier==='/systems/cyberpunk-red-core/modules/item/cpr-item.js')return {shortCircuit:true,url:'data:text/javascript,export default globalThis.HazardNativeItem'};
  if(specifier==='/systems/cyberpunk-red-core/modules/rolls/cpr-rolls.js')return {shortCircuit:true,url:'data:text/javascript,export const CPRAttackRoll=globalThis.HazardAttackRoll'};
@@ -31,10 +31,50 @@ test('hazard round allowance persists, blocks concurrent rolls and resets on a n
 test('explicit confirmation and native wrapper share one allowance for the same roll',async()=>{
  const f=setup(),roll={};await consumeHazardAttack(f.actor,roll);await consumeHazardAttack(f.actor,roll);assert.equal(f.updates(),1);
 });
+test('NET control shares the hazard allowance and releases a reservation when activation fails',async()=>{
+ const f=setup(),runControl={active:true,api:{hasDeviceControl:token=>token===f.token}};
+ f.actor.system={derivedStats:{hp:{value:12}}};
+ game.modules=new Map([['pneuma-nettools',runControl]]);
+ await assert.rejects(consumeHazardAttack(f.actor,{}),/under NET control/);
+ assert.equal(f.updates(),0);
+ await assert.rejects(reserveControlledHazardAttack(f.token,async()=>{throw Error('NET turn changed');}),/NET turn changed/);
+ const roll={};
+ await reserveControlledHazardAttack(f.token,async()=>{});
+ markControlledHazardAttack(roll);
+ const gm=game.user;
+ game.user={id:'runner',isGM:false};
+ await consumeHazardAttack(f.actor,roll);
+ game.user=gm;
+ runControl.active=false;
+ await assert.rejects(consumeHazardAttack(f.actor,{}),{code:'HAZARD_ATTACK_SPENT'});
+ f.combat.round++;
+ await consumeHazardAttack(f.actor,{}, {...f.token,flags:{}});
+ await consumeHazardAttack(f.actor,{});
+ f.actor.system.derivedStats.hp.value=0;
+ await assert.rejects(reserveControlledHazardAttack(f.token,async()=>{}),/destroyed/);
+});
 test('nonhazards and condition instances are unaffected; outside combat no round allowance is stored',async()=>{
  let f=setup();delete f.token.flags['pneuma-scenetools'].hazardBody;f.token.flags['pneuma-scenetools'].hazardCondition={};
  await consumeHazardAttack(f.actor,{});await consumeHazardAttack(f.actor,{});assert.equal(f.updates(),0);
  f=setup();f.combat.started=false;await consumeHazardAttack(f.actor,{});await consumeHazardAttack(f.actor,{});assert.equal(f.updates(),0);
+});
+test('a physical counter blocks automation and reserves the attack on the operator turn',async()=>{
+ const f=setup(),operator={uuid:'Scene.s.Token.operator'};
+ f.actor.system={derivedStats:{hp:{value:12}}};
+ game.modules=new Map([['pneuma-scenetools',{active:true,api:{
+  hazardCounter:{hasControl:token=>token===f.token}
+ }}]]);
+ await assert.rejects(consumeHazardAttack(f.actor,{}),/operated by a character/);
+ assert.equal(f.updates(),0);
+ let fired=0;
+ const fire=()=>reserveControlledHazardAttack(f.token,async()=>{fired++;},operator);
+ f.combat.combatant={token:{uuid:'Scene.s.Token.other'}};
+ await assert.rejects(fire(),/operator's turn/);
+ assert.equal(fired,0);
+ f.combat.combatant={token:operator};
+ await fire();
+ assert.equal(fired,1);
+ await assert.rejects(fire(),{code:'HAZARD_ATTACK_SPENT'});
 });
 test('inactive GMs and failed writes cannot proceed to native confirmation',async()=>{
  const f=setup();game.user={id:'other',isGM:true};await assert.rejects(()=>consumeHazardAttack(f.actor,{}),/active GM/);

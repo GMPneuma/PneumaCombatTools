@@ -6,6 +6,7 @@ import type {NativeSettingScope} from "./user-scope.js";
 import {registerRoundInitiative} from "./round-initiative.js";
 import {registerLegacyCleanup} from "./legacy-cleanup.js";
 import {tokenHUD, bindHUDControls, updateTokenHUDHealthVisibility, type CombatHUD, type NativeTokenHUD, type HUDContext} from "./hud-v13.js";
+import {sceneHazardCounter} from "./device-attack.js";
 import {hudRailRows} from "./hud-rail.js";
 import {registerPerformanceRecorder} from "./performance-settings.js";
 import {medicalMenuGroups} from "./medical-menu.js";
@@ -365,6 +366,29 @@ async function bindCombatHUD(hud: CombatHUD, root: HTMLElement, data: Partial<HU
   boundCombatColumns.add(html);
   Hooks.callAll("pneumaCombatToolsRenderCTH", hud, root, data);
   const medicalSource=(selection?.target===token?selection.attacker:selectedAttacker())??(data.selfCTH?token:undefined);
+  const counter=sceneHazardCounter();
+  const wrench=counter?.button?.(medicalSource?.document,token.document);
+  if (wrench && counter?.use) {
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="control-icon";
+    button.dataset.hazardCounter="";
+    button.disabled=!!wrench.disabled;
+    button.title=wrench.label;
+    button.setAttribute("aria-label",wrench.label);
+    button.innerHTML='<i class="fas fa-wrench" aria-hidden="true"></i>';
+    html.append(button);
+    bindHUDControls<HTMLButtonElement>(html,"[data-hazard-counter]",async(control,event)=>{
+      event.preventDefault();event.stopPropagation();
+      if (control.disabled) return;
+      control.disabled=true;
+      try {
+        const result=await counter.use?.(medicalSource?.document,token.document);
+        if (result) ui.notifications?.info(result);
+      } catch (error) {ui.notifications?.warn(error instanceof Error ? error.message : String(error));}
+      finally {if (hud.object===token) void hud.render({force:true});}
+    });
+  }
   const select = <T extends HTMLElement = HTMLElement>(selector: string) => html.querySelector<T>(selector);
   const toggle = (control: HTMLElement, open: boolean) => {
     control.classList.toggle("active", open);

@@ -12,6 +12,7 @@ try{
   window.playNotificationSound=()=>{};window.injuryGuidance={};window.FormApplication=class {};
   window.Dialog=class {constructor(data){window.messageDialog=data;}render(){return this;}};
   window.hooks={};window.Hooks={on:(k,f)=>(hooks[k]??=[]).push(f),once:(k,f)=>(hooks[k]??=[]).push(f),callAll:(k,...args)=>(hooks[k]??[]).forEach(f=>f(...args))};
+  window.onCombatSettingsRender=fn=>Hooks.on("renderSettingsConfig",(_app,root)=>{if(root instanceof HTMLElement)fn(root);});
   window.values={};window.settings={};
   window.actor={uuid:"Actor.test",name:"Smitty",isOwner:true,system:{derivedStats:{hp:{value:40,max:40}}},items:[{type:"criticalInjury",name:"Crushed Windpipe"}],
     allApplicableEffects:()=>[{name:"Crushed Windpipe",statuses:new Set(["windpipe"])},{name:"Prone",statuses:new Set(["prone"])},{name:"Disabled",disabled:true,statuses:new Set(["disabled"])}],
@@ -27,7 +28,7 @@ try{
   window.fromUuid=async uuid=>uuid===actor.uuid?actor:canvas.tokens.placeables?.find(t=>t.actor.uuid===uuid)?.actor??null;
   game.messages=Array.from({length:3},(_,n)=>({id:'old'+n,visible:true,isContentVisible:true,flags:{'pneuma-combattools':{exchange:{state:'waiting',defenderActor:actor.uuid}}}}));
   window.foundry={utils:{randomID:()=>String(window.testMessageId=(window.testMessageId??0)+1),getProperty:(o,p)=>p.split(".").reduce((v,k)=>v?.[k],o)}};
-  window.ui={sidebar:{activateTab:()=>{window.openedChat=true;}},notifications:{info:()=>{}}};
+  window.ui={sidebar:{changeTab:()=>{window.openedChat=true;}},notifications:{info:()=>{}}};
  });
  await page.addScriptTag({type:"module",content:(await readFile("dist/scripts/socket-health.js","utf8")).replace('const MODULE = "pneuma-combattools";','const SOCKET_MODULE = "pneuma-combattools";').replace("get(MODULE)","get(SOCKET_MODULE)")+"\n"+(await readFile("dist/scripts/hud-messages.js","utf8")).replace(/^import .*;\s*/gm,"")+"\n"+(await readFile("dist/scripts/update-path.js","utf8"))+"\n"+(await readFile("dist/scripts/item-markers.js","utf8")).replace(/^import .*;\s*/gm,"").replace('const MODULE = "pneuma-combattools";', "")+"\n"+(await readFile("dist/scripts/biomonitor.js","utf8"))+"\n"+(await readFile("dist/scripts/grapple/rules.js","utf8"))+"\n"+(await readFile("dist/scripts/grapple/state.js","utf8")).replace(/^import .*;\s*/gm,"").replace('export const MODULE = "pneuma-combattools";', "")+"\nconst forceOutEntries=()=>window.testIncoming??[]; const beginForceOut=async()=>{}; const hasInstantCondition=()=>true; const clearInstantCondition=async()=>{}; const escapeHTML=s=>String(s??'');\n"+(await readFile("dist/scripts/neural-intrusion.js","utf8")).replace(/^import .*;\s*/gm,"")+"\n const movementHUD=()=>[]; const grappleProperty = property;\n"+(await readFile("dist/scripts/status-catalog.js","utf8"))+"\n"+(await readFile("dist/scripts/hud-conditions.js","utf8")).replace(/^import .*;\s*/gm,"")+"\n"+(await readFile("dist/scripts/eye-hud.js","utf8")).replace(/^import .*;\s*/gm,"")+"\nObject.assign(window,{sendHUDMessage,hasBiomonitor,collectHUDConditions,actorInFocus});const originalGrappleHUD=grappleHUD;grappleHUD=(...args)=>{window.grappleCollections=(window.grappleCollections??0)+1;return originalGrappleHUD(...args);};const originalCollect=collectHUDConditions; collectHUDConditions=(...args)=>{window.medicalCollections=(window.medicalCollections??0)+1;return originalCollect(...args);};registerEyeHUD();"});
  const ts = (await import("../node_modules/typescript/lib/typescript.js")).default;
@@ -361,7 +362,8 @@ try{
  await page.getByRole('button',{name:'Open Biomonitor',exact:true}).click();
  await page.waitForFunction(()=>window.biomonitorOpened);
  assert.equal(await page.locator('#pneuma-biomon-shortcut').evaluate(b=>getComputedStyle(b).color),'rgb(255, 98, 98)');
- await page.getByRole('button',{name:'Minimize Biomonitor',exact:true}).click();
+ await page.evaluate(()=>document.dispatchEvent(new Event('pneumaCrewNetrunnerOpened')));
+ await page.getByRole('button',{name:'Open Biomonitor',exact:true}).waitFor();
  await page.waitForSelector('#pneuma-eye-hud.is-integrated-mini',{state:'attached'});
  const miniWork=await page.evaluate(async()=>{
    const host=document.getElementById('pneuma-crewtools-calendar');
@@ -394,6 +396,15 @@ try{
  await page.evaluate(()=>game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',false));
  const miniMessages=await page.locator('#pneuma-eye-attachments').boundingBox();
  assert.ok(miniMessages.y>=hostBox.y+hostBox.height,'Minimized notices appear below the host');
+ await page.evaluate(()=>{
+   const net=document.createElement('section');
+   net.id='pnt-net-action-hud';
+   net.style.cssText='position:fixed;left:108px;top:150px;width:180px;height:100px';
+   document.body.append(net);
+   document.dispatchEvent(new Event('pneumaCrewNetrunnerOpened'));
+ });
+ await page.waitForFunction(()=>document.getElementById('pneuma-eye-attachments').getBoundingClientRect().top>=250);
+ await page.locator('#pnt-net-action-hud').evaluate(el=>el.remove());
  await page.screenshot({path:process.env.TEMP+'/pneuma-integrated-mini.png'});
  await page.getByRole('button',{name:'Open Biomonitor',exact:true}).click();
  await page.waitForFunction(()=>!document.querySelector('#pneuma-eye-hud').classList.contains('is-minimized'));
@@ -482,7 +493,7 @@ try{
   game.settings.set('pneuma-combattools','eyeHUDAnimateMessages',false);
   const form=document.createElement('div');form.id='animation-setting-test';form.innerHTML='<div class="form-group"><input name="pneuma-combattools.eyeHUDAnimateMessages"></div>';document.body.append(form);
   game.settings.set('pneuma-combattools','forcePlayerHUDAnimations',true);
-  hooks.renderSettingsConfig.forEach(fn=>fn({},[form]));
+   hooks.renderSettingsConfig.forEach(fn=>fn({},form));
   moduleEntry.api.hud.send({source:'forced',id:'player',text:'Forced player animation',mode:'flash'});
  });
  assert.equal(await page.evaluate(()=>settings.forcePlayerHUDAnimations.scope),'world');
@@ -491,7 +502,7 @@ try{
  assert.equal(await page.locator('.pneuma-hud-flash').evaluate(e=>e.getAnimations().length),1);
  await page.evaluate(()=>{
   moduleEntry.api.hud.dismiss('forced','player');game.user.isGM=true;
-  hooks.renderSettingsConfig.forEach(fn=>fn({},[document.getElementById('animation-setting-test')]));
+   hooks.renderSettingsConfig.forEach(fn=>fn({},document.getElementById('animation-setting-test')));
   moduleEntry.api.hud.send({source:'forced',id:'gm',text:'GM preference',mode:'flash'});
  });
  assert.equal(await page.locator('#animation-setting-test .form-group').evaluate(e=>e.hidden),false);

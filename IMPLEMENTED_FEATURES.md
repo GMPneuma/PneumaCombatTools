@@ -1,5 +1,8 @@
 # Combat Tools feature inventory
 
+- A weapon attack made from a NET Tools Control Node's linked Meatspace token uses the controlling runner's attack stat, skill, and Luck. The device supplies the position, line of sight, weapon, and ammunition. Confirming the shot spends the runner's NET Action and records the node's activation.
+- A Hazard Actor controlled through a Scene Tools Electronics/Security Tech counter uses its own attack stats, skills, and Luck. Combat Tools checks the operator's turn and spends the hazard's attack allowance.
+
 - Combat chat cards apply styling classes to card sections and controls. Ordinary descendants use their existing HTML and Cyberpunk RED selectors.
 
 - Combat Tools shares opposed roll sections, damage controls and token HUD menu styling with NETTools. Its timed-effect index also tracks NET effect candidates across scenes and GM handoffs.

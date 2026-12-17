@@ -595,6 +595,38 @@ test("ammo changing during the dialog stops confirmation; sufficient ammo and me
  }
 });
 
+test("controlled weapons use the correct stats and check sight before committing the shot",async()=>{
+ const {startCombatExchange}=await import("../dist/scripts/combat-resolution.js");
+ for (const result of ["cancel","blocked","takeover","fire","physical"]) {
+  setup(); game.users.filter=()=>[{id:"gm",isGM:true,active:true}]; game.user={isGM:false};
+  const operator={...actor,uuid:"Actor.runner"};
+  const calls=[];
+  let blocked=false;
+  const roll={luck:0,handleRollDialog:async()=>{blocked=result==="blocked";return result!=="cancel";}};
+  const item={system:{isRanged:true,weaponType:"heavyPistol",dvTable:"Pistol"},
+    createRoll(mode,who){assert.equal(who,result==="physical"?actor:operator);calls.push(mode);return roll;},hasAmmo:()=>true,
+    confirmRoll(){calls.push("ammo");throw Error("weapon fired");}};
+  actor.items={get:()=>item};
+  const device={id:"a",actor,center:{x:100,y:100},document:{uuid:"Token.a",elevation:0},
+    checkCollision(point,options){assert.deepEqual(options.origin,this.center);assert.equal(point.x,200);return blocked;}};
+  const target={id:"d",actor,isVisible:true,center:{x:200,y:100},document:{uuid:"Token.d",elevation:0}};
+  globalThis.canvas={tokens:new Map([[device.id,device],[target.id,target]]),grid:{measurePath(points){
+    assert.deepEqual(points,[device.center,target.center]);return {distance:5};}}};
+  game.tables={getName:()=>({getResultsForRoll:()=>[{description:"13"}]})};
+  const attack={actor:operator,operatorTokenUuid:"Token.runner",async commit(){
+    calls.push("NET Action");if(result==="takeover")throw Error("Control lost");}};
+  game.modules=result==="physical" ? new Map([["pneuma-scenetools",{active:true,api:{hazardCounter:{
+    getDeviceAttack(token){assert.equal(token,device.document);return {operatorName:"Tech",async commit(){calls.push("hazard action");}};}
+  }}}]]) : new Map([["pneuma-nettools",{active:true,api:{async getDeviceAttack(token){
+    assert.equal(token,device.document);return attack;}}}]]);
+  const shot=startCombatExchange(device,target,"gun","attack",{});
+  if(result==="cancel") assert.equal(await shot,undefined);
+  else await assert.rejects(shot,{blocked:/line of sight/,takeover:/Control lost/,fire:/weapon fired/,physical:/weapon fired/}[result]);
+  assert.deepEqual(calls,result==="physical"?["attack","hazard action","ammo"]:result==="fire"?["attack","NET Action","ammo"]:
+    result==="takeover"?["attack","NET Action"]:["attack"]);
+ }
+});
+
 test("melee bypasses ranged homebrew while thrown remains subject to it",()=>{
  setup();actor.system.stats.ref.value=1;
  assert.equal(offer(actor,false).allowed,true);assert.equal(offer(actor,false).cost,0);

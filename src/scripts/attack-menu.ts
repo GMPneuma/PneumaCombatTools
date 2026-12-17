@@ -5,6 +5,7 @@ import { grappleWeaponBlocked } from "./grapple/state.js";
 import { improvisedSource, thrownRollItem } from "./thrown-weapons.js";
 import { isQuickhackLauncher } from "./quickhack/availability.js";
 import { availableWeapons, type EquipmentItem } from "./weapon-data.js";
+import { getDeviceAttack } from "./device-attack.js";
 
 /** HUD eligibility and routing; combat exchanges reuse native CPR rolls. */
 export type AttackMode = "attack" | "aimed" | "autofire" | "suppressive";
@@ -79,6 +80,7 @@ export async function attackFromHUD(attacker: Token, target: Token, itemId: stri
   if (rolling.has(actor.uuid)) return;
   rolling.add(actor.uuid);
   try {
+   if (count!==1 && await getDeviceAttack(attacker.document)) throw Error("Choose one attack at a time for a controlled device.");
    for(let shot=0;shot<count;shot++){
     // Recheck state after the first native workflow; it may consume ammo or change tokens.
     if(shot){

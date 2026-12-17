@@ -185,6 +185,32 @@ test("thrown grenade uses a native Athletics weapon and consumes exactly one inv
  assert.equal(f.weapon.system.amount,1);assert.equal(f.calls.filter(x=>x==="consume").length,0);
  assert.equal(f.data().exchange.criticalMethod,"Grenade");assert.equal(f.data().exchange.thrownSource.system.damage,"6d6");
 });
+test("linked launcher uses the runner for the attack and the device for damage and ammo",async()=>{
+ const f=fixture();const create=f.weapon.createRoll;
+ f.weapon.createRoll=function(mode,actor){assert.equal(actor,mode==="attack"?f.b:f.a);return create.call(this,mode);};
+ game.modules.set("pneuma-nettools",{active:true,api:{async getDeviceAttack(token){
+  assert.equal(token,f.source.document);
+  return {actor:f.b,operatorTokenUuid:f.target.document.uuid,
+   async commit(){assert.equal(f.weapon.system.magazine.value,20);f.calls.push("NET Action");}};
+ }}});
+ await startAreaAttack(f.source,f.target,"w","attack");
+ assert.equal(f.weapon.system.magazine.value,19);
+ assert.ok(f.calls.indexOf("NET Action") < f.calls.indexOf("consume"));
+});
+test("a physically countered launcher uses its own stats and reports the operator",async()=>{
+ const f=fixture(),create=f.weapon.createRoll;
+ f.weapon.createRoll=function(mode,actor){assert.equal(actor,f.a);return create.call(this,mode);};
+ game.modules.set("pneuma-scenetools",{active:true,api:{hazardCounter:{
+  getDeviceAttack(token){
+   assert.equal(token,f.source.document);
+   return {operatorName:"Tech",async commit(){f.calls.push("hazard action");}};
+  }
+ }}});
+ await startAreaAttack(f.source,f.target,"w","attack");
+ assert.equal(f.data().exchange.operatorName,"Tech");
+ assert.equal(f.weapon.system.magazine.value,19);
+ assert.ok(f.calls.indexOf("hazard action") < f.calls.indexOf("consume"));
+});
 test("cancelling native attack confirmation spends nothing",async()=>{
  const f=fixture();const create=f.weapon.createRoll;
  f.weapon.createRoll=function(mode){return {...create.call(this,mode),handleRollDialog:async()=>false}};

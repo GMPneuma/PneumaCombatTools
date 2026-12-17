@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.6 - 2026-12-16
+
+- Route attacks from NET-controlled devices through the runner’s attack stats and the device’s weapons and line of sight. Spend the NET Action when the player confirms the attack.
+- Show an Electronics/Security Tech wrench on eligible Scene Tools hazards. Attacks after a physical counter use the hazard’s own stats and check the operator’s turn.
+- Close the biomonitor when the Netrunner panel opens and keep shared HUD panels aligned at different UI scales.
+
 ## 2.0.5 - 2026-12-16
 
 - Place held tokens one step behind the grappler’s committed movement path, including multi-square drags. GMs can reposition a held token during an active grapple.

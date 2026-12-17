@@ -1,6 +1,6 @@
 import {eligibleSmartShot, registerSmartAmmo, rollSmartShot, smartChoice, smartRule, smartShot, type SmartShot} from "./smart-ammo.js";
 import {withActorMutation} from "./actor-mutation.js";
-import {consumeHazardAttack} from "./hazard-attacks.js";
+import {consumeHazardAttack, markControlledHazardAttack} from "./hazard-attacks.js";
 import {confirmAreaRoll} from "./aoe/weapon.js";
 import {findNativeItem} from "./native-lookup.js";
 import {attackTitle,attackHeading} from "./attack-title.js";
@@ -24,6 +24,7 @@ import { attackDialog, registerAttackDialog, diceJSON, evasionDialog, showDiceAs
 import { distanceWithElevation, tableResultDV } from "./dv-data.js";
 import { getTable } from "./dv-hover.js";
 import type { AttackMode } from "./attack-menu.js";
+import { checkDeviceSight, deviceOperatorLine, getDeviceAttack } from "./device-attack.js";
 
 const MODULE = "pneuma-combattools";
 const CHANNEL = "module." + MODULE;
@@ -35,7 +36,10 @@ declare global {
 }
 interface Usage { round: string; used: number; lastPayment?: string }
 interface Defense { roller?: string; total: number; html: string; dice: string[]; bonus: number; fee: number; penalty: number }
+
 export interface Exchange extends Partial<EncounterRef> {
+  operatorTokenUuid?: string;
+  operatorName?: string;
   roller?: string;
   cannotEvade?: string; evasionOverride?: boolean; attackRevealed?: boolean;
   disableSource?: "microwaver";
@@ -145,7 +149,7 @@ export function autofireResultMultiplier(data: Exchange): number | undefined {
 }
 export function exchangeContent(data: Exchange): string {
   if (data.state !== "resolved") return '<div class="pneuma-resolution-card">' + opposedSections({pending:'<div class="rollcard pneuma-pending-exchange"><div class="rollcard-top"><div class="cpr-block">'
-    + '<div class="pneuma-pending-title">' + attackHeading(data.title,'div') + '</div>'
+    + '<div class="pneuma-pending-title">' + attackHeading(data.title,'div') + '</div>' + deviceOperatorLine(data.operatorName)
     + '<p class="pneuma-pending-status">' + (data.state === "cancelled" ? "Exchange cancelled by GM" : data.state === "applying" ? "Finishing evasion payment…" : "Waiting for defense choice")
     + '</p></div></div></div><div class="pneuma-pending-controls"></div>'}) + '</div>';
   const doc = new DOMParser().parseFromString(data.html, "text/html");
@@ -180,7 +184,7 @@ export function exchangeContent(data: Exchange): string {
   const canRollDamage=data.weaponId && data.disableSource!=="microwaver" && (data.hit!==false || data.damageAllowedOnMiss);
   const damageControl=canRollDamage ? rollDamageControl("Roll Damage",true) : "";
   return '<div class="pneuma-resolution-card">'
-    + opposedSections({attack:{html:doc.body.innerHTML},defense,hit:!!data.hit,result:'<p class="pneuma-combat-outcome" title="' + escape(opposed) + '">' + damageControl + '<strong class="pneuma-result-summary">'
+    + opposedSections({attack:{html:doc.body.innerHTML+deviceOperatorLine(data.operatorName)},defense,hit:!!data.hit,result:'<p class="pneuma-combat-outcome" title="' + escape(opposed) + '">' + damageControl + '<strong class="pneuma-result-summary">'
     + '<span class="' + (data.hit ? "pneuma-hit" : "pneuma-miss") + '">'
     + (data.hit ? "Hits" : "Misses") + '</span>'
     + (data.smart?.used ? ' <small class="pneuma-smart-history">Second chance (first roll: '+Number(data.smart.firstTotal)+')</small>' : '')
@@ -194,7 +198,7 @@ function canRetrySmart(data: Exchange): boolean {
 }
 
 async function applySmartRetry(message: ChatMessage, data: Exchange, user: User, bonus = 0): Promise<void> {
-  const attacker = await tokenActor(data.attacker);
+  const attacker = await tokenActor(data.operatorTokenUuid ?? data.attacker);
   if (!user.isGM && (!attacker.testUserPermission(user,"OWNER") || message.blind ||
     (message.whisper.length && !message.whisper.includes(user.id) && message.author?.id !== user.id)))
     throw Error("Only the attacker or GM can reroll this attack.");
@@ -211,7 +215,8 @@ async function applySmartRetry(message: ChatMessage, data: Exchange, user: User,
       if (!Number.isInteger(cost) || cost < 0 || cost > available) throw Error("Insufficient LUCK.");
       const roll = await rollSmartShot(shot,cost);
       roll.rollTitle = data.title;
-      roll.entityData = {actor:attacker.id!,token:data.attacker.split(".").pop()!,item:data.weaponId!,tokens:[data.defender.split(".").pop()!]};
+      const source=data.operatorTokenUuid ? await tokenActor(data.attacker) : attacker;
+      roll.entityData = {actor:source.id!,token:data.attacker.split(".").pop()!,item:data.weaponId!,tokens:[data.defender.split(".").pop()!]};
       result = {total:roll.resultTotal,html:await nativeCard(roll),dice:diceJSON(roll)};
       if (cost) await attacker.update({"system.stats.luck.value":available-cost,["flags."+MODULE+"."+receiptKey]:result} as Parameters<Actor["update"]>[0]);
     }
@@ -442,10 +447,15 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
   if ([attacker, target].some(token => ["container", "blackIce", "demon"].includes(String(token.actor?.type)))) return;
   requireCombatSocket();
   if (!authority()) throw new Error("This function does not work without an active GM logged in.");
-  const combat = combatForAttack(attacker, target);
+  const device=await getDeviceAttack(attacker.document);
+  const combat = device?.combat ?? combatForAttack(attacker, target);
   const combatId = combat?.id ?? null;
   const combatEpoch = combat ? flag<string>(combat, "evasionEpoch") ?? "" : "";
   const actor = attacker.actor!;
+  const operator = device?.actor ?? actor;
+  if (device) checkDeviceSight(attacker,target);
+  const position=(token:Token)=>[token.document.x,token.document.y,token.document.elevation].join("/");
+  const firingPosition=device && position(attacker), targetPosition=device && position(target);
   const item = thrown?.item ?? actor.items.get(itemId) as RollItem;
   if (!item || typeof item.createRoll !== "function") throw new Error("Native weapon roll is unavailable.");
   let ranged = !!foundry.utils.getProperty(item, "system.isRanged");
@@ -455,7 +465,7 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
   if (!thrown && !await prepareBowAttack(actor,item)) return;
   currentCombat({combatId,combatEpoch} as Exchange);
   // Native createRoll displays its own out-of-bullets warning but does not abort.
-  let roll = item.createRoll(mode, actor);
+  let roll = item.createRoll(mode, operator);
   if (ranged && item.hasAmmo && !item.hasAmmo(roll)) return;
   const rule = ranged && !thrown ? smartRule(actor,item) : undefined;
   let dv: number | undefined;
@@ -466,7 +476,7 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
     dv = tableResultDV((await getTable(tableName))?.getResultsForRoll(distance)[0]);
     if (dv === undefined) throw new Error("No ranged DV is available for this weapon and distance.");
   }
-  const choice = await attackDialog(roll, actor, item, event, !!thrown?.improvised, rule !== "improved" && attackCrossesSmoke(attacker.center,target.center));
+  const choice = await attackDialog(roll, operator, item, event, !!thrown?.improvised, rule !== "improved" && attackCrossesSmoke(attacker.center,target.center));
   if (!choice.confirmed) return;
   if (ranged && !thrown && smartRule(actor,item) !== rule) throw Error("Ammunition changed. Start the attack again.");
   if (rule === "improved") roll.removeMod("heavilyObscured-coreBook");
@@ -476,18 +486,28 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
     return;
   }
   currentCombat({ combatId, combatEpoch } as Exchange);
-  checkedLuck(Number(foundry.utils.getProperty(actor, "system.stats.luck.value")), 0, roll.luck);
-  await consumeHazardAttack(actor, roll);
+  checkedLuck(Number(foundry.utils.getProperty(operator, "system.stats.luck.value")), 0, roll.luck);
+  if (device) {
+    if (canvas!.tokens?.get(attacker.id)!==attacker || canvas!.tokens.get(target.id)!==target ||
+        position(attacker)!==firingPosition || position(target)!==targetPosition || (!thrown && actor.items.get(itemId)!==item))
+      throw Error("The device, weapon, or target changed. Aim again.");
+    checkDeviceSight(attacker,target);
+    await device.commit();
+    markControlledHazardAttack(roll);
+  }
+  else await consumeHazardAttack(actor, roll, attacker.document);
   roll = await confirmAreaRoll(item,roll);
-  await spendBonusLuck(actor, roll.luck);
+  await spendBonusLuck(operator, roll.luck);
   await rollHidden(roll);
   roll.entityData = { actor: actor.id!, token: attacker.id, item: itemId, tokens: [target.id] };
-  if (mode === "aimed") await actor.update({ "flags.cyberpunk-red-core.aimedLocation": roll.location } as Parameters<Actor["update"]>[0]);
+  if (mode === "aimed") await operator.update({ "flags.cyberpunk-red-core.aimedLocation": roll.location } as Parameters<Actor["update"]>[0]);
   const title = attackTitle(item,game.settings!.get(MODULE, "hideAttackWeapon") && !actor.hasPlayerOwner,roll.skillName);
   roll.rollTitle = title;
   const data: Exchange = { ...encounterRef(combat,attacker.document.parent?.id,[attacker.document.uuid,target.document.uuid]), ...(!thrown&&isMicrowaver(item)?{disableSource:"microwaver" as const}:{}), weaponType: type, ...(thrown ? { thrownSource: thrown.source, improvised: thrown.improvised, improvisedDice: choice.improvisedDice } : {}), criticalMethod: type === "grenadeLauncher" ? "Grenade" : type === "rocketLauncher" ? "Rocket" : undefined, weaponId: itemId, attackMode: mode, location: roll.location, unaware: choice.unaware, combatId, combatEpoch, attacker: attacker.document.uuid, defender: target.document.uuid, defenderActor: target.actor!.uuid,
     attackerName: attacker.name ?? "", defenderName: target.name ?? "", ranged, category, title, dv,
     total: roll.resultTotal, html: await nativeCard(roll), dice: diceJSON(roll), roller: game.user!.id!,
+    ...(device?.operatorTokenUuid ? {operatorTokenUuid:device.operatorTokenUuid} : {}),
+    ...(device ? {operatorName:device.operatorName ?? operator.name} : {}),
     rollMode: game.settings!.get("core", "rollMode") ?? "roll", state: "waiting" };
   if (rule) data.smart = smartShot(rule,roll,mode);
   skipUnavailableEvasion(data, target.actor!, combat);
@@ -594,7 +614,7 @@ export function registerCombatResolution(): void {
     if (sender) sender.textContent = data.attackerName + " → " + data.defenderName;
     if (data.state === "resolved") {
       const result = html.querySelector(".pneuma-resolution-result-body");
-      const attacker = data.smart && (fromUuidSync(data.attacker as TokenDocument["uuid"]) as TokenDocument|null)?.actor;
+      const attacker = data.smart && (fromUuidSync((data.operatorTokenUuid ?? data.attacker) as TokenDocument["uuid"]) as TokenDocument|null)?.actor;
       if (result && canRetrySmart(data) && attacker && (attacker.isOwner || game.user!.isGM) && !result.querySelector('[data-chat-action="smartRetry"]')) {
         const button = document.createElement("button");
         button.type = "button"; button.dataset.chatAction = "smartRetry"; button.dataset.chatIcon = "fa-dice-d10"; button.textContent = "Smart Ammo Reroll";

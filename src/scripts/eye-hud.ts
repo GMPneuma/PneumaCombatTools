@@ -276,7 +276,8 @@ function dockHUD(panel: HTMLElement) {
     if (minimized) {
       const navigation = host.querySelector('[data-hud-action="maps"]') ? document.getElementById("scene-navigation") : null;
       const weather = document.getElementById("pneuma-crewtools-calendar-week");
-      const panels = [navigation, weather].filter((node): node is HTMLElement => !!node);
+      const netrunner = document.getElementById("pnt-net-action-hud");
+      const panels = [navigation, weather, netrunner].filter((node): node is HTMLElement => !!node);
       for (const node of observedPopups) if (!panels.includes(node)) dockResizeObserver.unobserve(node);
       for (const node of panels) if (!observedPopups.includes(node)) dockResizeObserver.observe(node);
       observedPopups = panels;
@@ -288,8 +289,9 @@ function dockHUD(panel: HTMLElement) {
       positionAttachments(host, {left, top:messageTop});
       return;
     }
-    for (const [name, value] of Object.entries({"max-width":Math.max(0, window.innerWidth - left - 8) + "px",
-      "max-height":Math.max(0, window.innerHeight - top - 8) + "px",left:left + "px",top:top + "px"})) {
+    const zoom=panel.currentCSSZoom || 1;
+    for (const [name, value] of Object.entries({"max-width":Math.max(0, window.innerWidth - left - 8)/zoom + "px",
+      "max-height":Math.max(0, window.innerHeight - top - 8)/zoom + "px",left:left/zoom + "px",top:top/zoom + "px"})) {
       if (panel.style.getPropertyValue(name) !== value) panel.style.setProperty(name, value);
     }
     positionAttachments();
@@ -747,6 +749,7 @@ export function registerEyeHUD() {
   new MutationObserver(scheduleDock).observe(document.body, {attributeFilter:["data-pneuma-weather-open","data-pneuma-weather-ready"]});
   document.addEventListener("pneumaCrewMapOpened", closeCrewBiomonitor);
   document.addEventListener("pneumaCrewWeatherOpened", closeCrewBiomonitor);
+  document.addEventListener("pneumaCrewNetrunnerOpened", () => { closeCrewBiomonitor(); scheduleDock(); });
   registerHUDMessages(schedule, showFlashNotice);
   const module = game.modules!.get(MODULE) as unknown as {api?: Record<string, unknown>};
   module.api = {...module.api, getNeuralIntrusionActor: neuralIntrusionActor, hasMonitorExposure, hasNeuralIntrusion:(actor:Actor)=>forceOutEntries(actor).length>0};

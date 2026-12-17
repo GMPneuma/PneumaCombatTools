@@ -1,7 +1,7 @@
 import {eligibleSmartShot, rollSmartShot, smartChoice, smartRule, smartShot} from "../smart-ammo.js";
 import {areaEvasionOffer, areaRound, recordAreaEvasion} from "./evasion.js";
 import type {EvasionOffer} from "../evasion-rules.js";
-import {consumeHazardAttack} from "../hazard-attacks.js";
+import {consumeHazardAttack, markControlledHazardAttack} from "../hazard-attacks.js";
 import {findNativeItem} from "../native-lookup.js";
 import {attackTitle,attackHeading} from "../attack-title.js";
 import {inlineRoll} from "../inline-roll.js";
@@ -43,6 +43,7 @@ import {evasionWork, defenderKey} from "../combat-resolution.js";
 import type { Exchange } from "../combat-resolution.js";
 import { grappleWeaponBlocked } from "../grapple/state.js";
 import { checkedLuck } from "../evasion-rules.js";
+import { deviceOperatorLine, getDeviceAttack } from "../device-attack.js";
 
 interface TargetRow {
   gmOnly?:boolean;
@@ -162,6 +163,7 @@ export function areaContent(data:AreaAttack,privateView=false):string {
     <div class="pneuma-damage-applications">${(r.damage?.applications??[]).join("")}</div></div><div class="pneuma-aoe-target-effects">
     ${r.instant?instantContent(r.instant,r.uuid,true):data.ammoType==="incendiary"?instantContent({...newInstant("incendiary",r.actor,r.name),state:"pending"},r.uuid,true):""}</div><div class="pneuma-aoe-target-gm"></div></div>`).join("");
   return `<section class="rollcard pneuma-aoe-card" data-state="${data.phase==="scatter"?"scatter":waiting?"waiting":"resolved"}"><div class="rollcard-top"><div class="cpr-block">${attackHeading(data.exchange.title)}</div></div>
+    ${deviceOperatorLine(data.exchange.operatorName)}
     ${privateView?"<p><strong>GM only · Hidden targets</strong></p>":""}
     ${resolutionSection("attack",attack)}
     ${resolutionSection("result",data.phase==="scatter"?scatterControls(): `<div role="list" class="pneuma-aoe-targets">${rows||"<p>No visible targets in the area.</p>"}</div>`)}
@@ -464,8 +466,10 @@ export async function startAreaAttack(source:Token,target:Token,itemId:string,mo
   const profile=kind==="explosive"?ammoProfile(ammoType,variety):undefined;
   starting.add(actor.uuid);
   try {
+    const attack=await getDeviceAttack(source.document);
+    const operator=attack?.actor ?? actor;
     const scene=canvas!.scene!.id!,s=areaSettings();
-    const combat=tokenEncounter(scene,[source.document.uuid]);
+    const combat=attack?.combat ?? tokenEncounter(scene,[source.document.uuid]);
     const encounter=encounterRef(combat,scene,[source.document.uuid]);
     const sourcePosition={x:source.x,y:source.y};
     let aimPoint:Point=target.center;
@@ -482,7 +486,7 @@ export async function startAreaAttack(source:Token,target:Token,itemId:string,mo
         dvTable:"DV Grenade Launcher",installedItems:{list:[original.id]},hasInstalled:true};
       thrownSource=snapshot;item=thrownRollItem(snapshot,actor);
     }
-    let roll=item.createRoll(kind==="suppression"?"suppressive":"attack",actor);
+    let roll=item.createRoll(kind==="suppression"?"suppressive":"attack",operator);
     const ammoOK=()=>String(original.type)==="ammo"?Number(foundry.utils.getProperty(original,"system.amount"))>0:molotov||!item.hasAmmo||item.hasAmmo(roll);
     if(!ammoOK())throw Error(kind==="suppression"?"Not enough ammunition for Suppressive Fire.":"No ammunition available.");
     let dv:number|undefined=kind==="shell"?13:undefined;
@@ -492,30 +496,34 @@ export async function startAreaAttack(source:Token,target:Token,itemId:string,mo
       dv=tableResultDV((await getTable(String(foundry.utils.getProperty(item,"system.dvTable"))))?.getResultsForRoll(distance)[0]);
       if(dv===undefined)throw Error("No native ranged DV table is available for this distance.");
     }
-    if(!await smokeAttackDialog(roll,actor,item,{ctrlKey:false,metaKey:false,type:"pneuma-area",shiftKey:skipDialog},rule!=="improved" && attackCrossesSmoke(source.center,kind==="explosive"?area.origin:target.center)))return;
+    if(!await smokeAttackDialog(roll,operator,item,{ctrlKey:false,metaKey:false,type:"pneuma-area",shiftKey:skipDialog},rule!=="improved" && attackCrossesSmoke(source.center,kind==="explosive"?area.origin:target.center)))return;
     if(canvas!.scene?.id!==scene||source.x!==sourcePosition.x||source.y!==sourcePosition.y||!owns(actor)||actor.items.get(itemId)!==original||areaKind(original,mode)!==kind||!ammoOK())throw Error("The weapon, scene, ownership or ammunition changed.");
     if(String(original.type)!=="ammo"&&grappleWeaponBlocked(actor,original))throw Error("Grappled characters cannot use weapons requiring two hands.");
-    checkedLuck(Number(foundry.utils.getProperty(actor,"system.stats.luck.value")),0,roll.luck);
+    checkedLuck(Number(foundry.utils.getProperty(operator,"system.stats.luck.value")),0,roll.luck);
     if (smartRule(actor,original)!==rule) throw Error("Ammunition changed during targeting. Start the attack again.");
     if (rule==="improved") roll.removeMod("heavilyObscured-coreBook");
     const currentAmmo=rule==="improved"?"improvedSmart":isMolotov(original)?"incendiary":String(String(original.type)==="ammo"?foundry.utils.getProperty(original,"system.type")??"":original._getLoadedAmmoProp?.("type")??"");
     if(currentAmmo!==ammoType)throw Error("Ammunition changed during targeting. Start the attack again.");
     const blastFormula=kind==="explosive"?item.createRoll("damage",actor,{damageType:"attack"}).formula:undefined;
     validate();
-    await consumeHazardAttack(actor,roll);
-    roll=await confirmAreaRoll(item,roll);await spendBonusLuck(actor,roll.luck);
+    if (attack) {
+      await attack.commit();
+      markControlledHazardAttack(roll);
+    }
+    else await consumeHazardAttack(actor,roll,source.document);
+    roll=await confirmAreaRoll(item,roll);await spendBonusLuck(operator,roll.luck);
     if(String(original.type)==="ammo")await original.update({"system.amount":Number(foundry.utils.getProperty(original,"system.amount"))-1} as Parameters<Item["update"]>[0]);
     await rollHidden(roll);roll.entityData={actor:actor.id!,token:source.id!,item:itemId,tokens:[]};
     let firstAttackHTML="",firstAttackDice:string[]=[];
     const shot = rule && smartShot(rule,roll,kind==="suppression"?"suppressive":"attack");
     if (shot && eligibleSmartShot(shot,roll.resultTotal,dv)) {
-      const luck = await smartChoice(shot,actor);
+      const luck = await smartChoice(shot,operator);
       if (luck !== null) {
         try {
-          if (luck > Number(foundry.utils.getProperty(actor,"system.stats.luck.value"))) throw Error("Insufficient LUCK.");
+          if (luck > Number(foundry.utils.getProperty(operator,"system.stats.luck.value"))) throw Error("Insufficient LUCK.");
           const retry = await rollSmartShot(shot,luck);
           const originalHTML = await nativeCard(roll), originalDice = diceJSON(roll);
-          await spendBonusLuck(actor,luck);
+          await spendBonusLuck(operator,luck);
           firstAttackHTML=originalHTML;firstAttackDice=originalDice;
           retry.entityData=roll.entityData;roll=retry;
         } catch (error) {
@@ -529,7 +537,8 @@ export async function startAreaAttack(source:Token,target:Token,itemId:string,mo
       ranged:true,category:"Ranged",title,total:roll.resultTotal,html:(firstAttackHTML?"<div class=\"pneuma-smart-first\">"+firstAttackHTML+"</div>":"")+await nativeCard(roll),dice:[...firstAttackDice,...diceJSON(roll)],dv,roller:game.user!.id!,
       state:"resolved",hit:true,weaponId:itemId,attackMode:"attack",weaponType:String(foundry.utils.getProperty(original,"system.weaponType")),
       criticalMethod:kind==="explosive"?(String(original.type)!=="ammo"&&foundry.utils.getProperty(original,"system.weaponType")==="rocketLauncher"?"Rocket":"Grenade"): "Ranged",
-      location:"body",...(kind==="shell"?{damageFormula:"3d6"}:{}),rollMode:game.settings!.get("core","rollMode")??"roll",...(thrownSource?{thrownSource}: {})};
+      location:"body",...(kind==="shell"?{damageFormula:"3d6"}:{}),rollMode:game.settings!.get("core","rollMode")??"roll",...(thrownSource?{thrownSource}: {}),
+      ...(attack?{operatorName:attack.operatorName ?? operator.name}:{})};
 
     const data:AreaAttack={scene,kind,area,...(profile?{ammoType}:{}),intended:area.origin,settings:s,exchange,rows:[],attackDiceRevealed:false,
       phase:kind==="explosive"&&roll.resultTotal<=dv!?"scatter":"responses",

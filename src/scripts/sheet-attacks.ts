@@ -3,7 +3,7 @@ import { attackFromHUD, attackEntries, thrownEntries, type AttackMode, type Menu
 import { areaKind } from "./aoe/weapon.js";
 import { registerNativeWrapper } from "./native-wrappers.js";
 import { primaryGM } from "./shared.js";
-import {installHazardAttackGuard} from "./hazard-attacks.js";
+import {hazardUnderManualControl, hazardUnderNetControl, installHazardAttackGuard, reserveControlledHazardAttack} from "./hazard-attacks.js";
 
 const MODULE = "pneuma-combattools";
 declare global { interface SettingConfig { "pneuma-combattools.routeSheetAttacks": boolean; } }
@@ -67,8 +67,10 @@ export function installSheetAttackRouting(sheetClass: NativeSheetClass, utils: N
 
 export function registerSheetAttacks(): void {
   const module = game.modules?.get(MODULE) as unknown as {api?: Record<string, unknown>} | undefined;
-  if (module) module.api = {...module.api, sceneAttack: {version: 2, async execute(attacker: Token, target: Token, itemId: string, options: {mode?: AttackMode; skipDialog?: boolean} = {}) {
+  if (module) module.api = {...module.api, reserveControlledHazardAttack, sceneAttack: {version: 2, async execute(attacker: Token, target: Token, itemId: string, options: {mode?: AttackMode; skipDialog?: boolean} = {}) {
     if (!game.user?.isGM) throw Error("Only a GM can initiate a scene-device attack.");
+    if (hazardUnderNetControl(attacker.document)) throw Error("This hazard is under NET control.");
+    if (hazardUnderManualControl(attacker.document)) throw Error("This hazard is being operated by a character.");
     if (!attacker.actor?.items.has(itemId) || !target.actor || attacker === target) throw Error("Choose an existing device weapon and target.");
     const mode = options.mode ?? "attack";
     if (!["attack", "aimed", "autofire", "suppressive"].includes(mode)) throw Error("Unsupported scene attack mode.");
