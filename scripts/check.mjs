@@ -15,7 +15,7 @@ export function checkFeedAdvance(current, next) {
   const [, currentMinor, currentPatch] = current.split(".").map(BigInt);
   const [, nextMinor, nextPatch] = next.split(".").map(BigInt);
   assert.ok(nextMinor > currentMinor || (nextMinor === currentMinor && nextPatch > currentPatch),
-    "Prerelease version must advance the v13 feed.");
+    "Release version must advance the v13 feed.");
 }
 
 export async function check(base = root) {

@@ -15,7 +15,9 @@ See the [complete inventory](IMPLEMENTED_FEATURES.md), [posting-ready feature li
 
 ## Install
 
-Use the v13 feed in Foundry's Install Module dialog after the prerelease is published:
+For Foundry v12, use the [1.0.6 manifest](https://github.com/GMPneuma/PneumaCombatTools/releases/download/v1.0.6/module.json).
+
+For Foundry v13, paste the following URL into the Install Module dialog.
 
 ```text
 https://raw.githubusercontent.com/GMPneuma/PneumaCombatTools/foundry-v13-feed/module.json

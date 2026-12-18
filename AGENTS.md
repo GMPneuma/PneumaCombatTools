@@ -50,5 +50,7 @@ Keep BACKLOG.md as the master feature roadmap. Preserve original user-requested 
 
 ## Version branches and releases
 
-Maintain Foundry v12 on main and develop v13 on foundry-v13, using the separate D:/Git/PneumaCombatTools-v12 and D:/Git/PneumaCombatTools-v13 folders. Preserve the existing releases/latest/download/module.json feed for v12. Use numeric 2.x versions for all v13 builds. Use 1.x for v12 maintenance patches on main. V13 releases must use a separate persistent manifest URL in both the update feed and packaged module, and be prereleases with make_latest=false until explicitly approved for launch. Publish matching assets before updating a manifest. This branch split alone does not establish v13 compatibility; only change compatibility after migration and validation. Selectively port v12 fixes into foundry-v13. Never merge the v13 migration into main while main maintains v12.
+Maintain Foundry v12 on main and develop v13 on foundry-v13, using the separate D:/Git/PneumaCombatTools-v12 and D:/Git/PneumaCombatTools-v13 folders. Use numeric 2.x versions for all v13 builds. Use 1.x for v12 maintenance patches on main. V13 releases must use a separate persistent manifest URL in both the update feed and packaged module. Publish matching assets before updating a manifest. This branch split alone does not establish v13 compatibility; only change compatibility after migration and validation. Selectively port v12 fixes into foundry-v13. Never merge the v13 migration into main while main maintains v12.
+
+Publish every new v13 build as a stable GitHub release and explicitly mark it Latest (`--latest` or `make_latest=true`). Verify the Latest manifest, ZIP and v13 update feed after publication. Use version-specific manifest URLs for v12 installs.
 
