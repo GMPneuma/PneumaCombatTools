@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.8 - 2026-12-18
+
+- Automatically roll initiative for players and NPCs when **Reroll Initiative every round** is enabled. Roll Black ICE and Demons after regular combatants.
+- Use default initiative modifiers without a confirmation or Luck prompt. Preserve the acting combatant if the turn advances during rerolls.
+
 ## 2.0.7 - 2026-12-18
 
 - Add **0d6 (effects only)** to Cyberpunk Rolls → Damage. Apply up to three effects without rolling damage or changing HP, armor or shields.

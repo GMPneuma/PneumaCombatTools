@@ -3,6 +3,7 @@ import {opposedCards} from "./card-structure.js";
 import {registerExpiryIndex} from "./expiry-index.js";
 import {registerDeathSaves} from "./death-saves.js";
 import type {NativeSettingScope} from "./user-scope.js";
+import {cprModuleURL} from "./cpr-module-url.js";
 import {registerRoundInitiative} from "./round-initiative.js";
 import {registerLegacyCleanup} from "./legacy-cleanup.js";
 import {tokenHUD, bindHUDControls, updateTokenHUDHealthVisibility, type CombatHUD, type NativeTokenHUD, type HUDContext} from "./hud-v13.js";
@@ -106,6 +107,14 @@ const selectedAttacker = () => {
 
 Hooks.once("init", () => {
   if (game.system!.id !== "cyberpunk-red-core") return;
+  // RED has already applied passive and default-on bonuses when it asks for
+  // situational modifiers. Override only the inherited initiative dialog.
+  // Both modules can be enabled together or used independently.
+  void import(cprModuleURL("modules/rolls/cpr-rolls.js")).then(({CPRInitiative})=>{
+    const proto=CPRInitiative?.prototype;
+    if (proto && !Object.hasOwn(proto,"handleRollDialog"))
+      Object.defineProperty(proto,"handleRollDialog",{configurable:true,writable:true,value:async()=>true});
+  }).catch(error=>console.error("Automatic initiative unavailable",error));
   const module = game.modules?.get(MODULE_ID) as {api?:Record<string,unknown>} | undefined;
   if (module) module.api = {...module.api,empDisabled,interfaceHud:true,opposedCards,registerExpiryIndex,
     hudRailRows,hudScale:()=>game.settings!.get(MODULE_ID,"hudScale")};

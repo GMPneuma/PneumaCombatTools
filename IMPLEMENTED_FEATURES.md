@@ -13,7 +13,7 @@
 
 - With v13 Visual Tools enabled, its Bottom Dock Bar hosts the combat bar and shares the portrait size setting, including a 60 px option to match native macro buttons. Turning off Show combat bar leaves players and macros in the dock. Standalone Combat Tools retains its Bottom-Docked position.
 
-- **Reroll Initiative every round** is an optional world setting under Movement & Initiative. From round 2, NPCs reroll automatically and connected owners receive a roll prompt. The highest eligible reroll takes the opening turn. Once turns advance, a delayed player roll preserves the acting combatant. Combat bar portraits show an amber warning until initiative is rolled. Unrolled combatants can use the tracker.
+- **Reroll Initiative every round** is an optional world setting under Movement & Initiative. From round 2 the active GM automatically rolls players and NPCs, followed by Black ICE and Demons. The highest eligible roll opens the round. Later rolls preserve the acting combatant once turns advance. RED initiative rolls use automatic and default-on modifiers without prompting or spending Luck. Other checks retain their dialogs.
 
 - The Damage Editor uses four equal-size armor buttons in a two-column grid, with Bonus and Effects together below.
 
