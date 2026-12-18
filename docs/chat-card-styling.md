@@ -322,6 +322,8 @@ The order is attack/defense resolution, damage roll with effect selection, then 
 
 The damage-application action for the controlled token is labeled **Selected Token**, retaining `data-pneuma-damage-target="selected"` and the existing selection/ownership checks.
 
+Manual **0d6 (effects only)** cards retain `.pneuma-manual-card[data-manual-kind="damage"]`, the native `.rollcard` and `.cpr-block` classes, and the existing roll visibility. The roll section shows the effects-only label and `.pneuma-damage-effects-slot` without dice, armor or injury controls. The roller or GM chooses effects. The **Apply effects** section uses `.pneuma-apply-damage[data-pneuma-damage-target="selected"]:disabled` until an effect is chosen. Applying uses the usual selected-token ownership check, locks the picker and records the target. Follow-up controls appear in the effects section.
+
 Normal/manual selection uses .pneuma-damage-effects-slot inside the damage-roll body. AoE uses .pneuma-aoe-effects-picker in the same position. Both use renderDamageStatusPicker: three editable slots, or .pneuma-damage-status-locked glyphs after resolution starts. Repeated rendering replaces slots. All slots are disabled while a picker/save is active. The server and client share the first-resolution lock; per-target resistance and application remain available after selection locks.
 
 Ignite maps to On Fire (Mild); EMP/Microwaver picker aliases map to EMP. Existing source-specific resistance, duration and disabling rules remain. Legacy identifiers are accepted without duplicate selections. Native ammunition effects preselect their canonical entries.

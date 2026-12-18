@@ -1399,6 +1399,7 @@ button.pneuma-chat-button[data-chat-role="gm"] {
 
 /* Three-second sparkle burst around the native chat roll-menu icon every 15 seconds. */
 #chat-controls .pneuma-chat-roll-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+#chat-notifications #chat-controls .pneuma-chat-roll-actions { flex-direction: column; }
 [data-pneuma-manual-rolls] { position: relative; overflow: visible; }
 [data-pneuma-manual-rolls] > .pneuma-roll-sparkles {
   position: absolute; left: 50%; top: 50%; width: 52px; height: 44px;

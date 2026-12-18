@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.7 - 2026-12-18
+
+- Add **0d6 (effects only)** to Cyberpunk Rolls → Damage. Apply up to three effects without rolling damage or changing HP, armor or shields.
+- Place Group Check below the dice button in compact chat. Keep both buttons side by side in the Chat tab and popout.
+
 ## 2.0.6 - 2026-12-16
 
 - Route attacks from NET-controlled devices through the runner’s attack stats and the device’s weapons and line of sight. Spend the NET Action when the player confirms the attack.

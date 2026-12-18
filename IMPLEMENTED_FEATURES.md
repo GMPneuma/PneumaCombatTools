@@ -895,7 +895,9 @@ The Biomonitor HUD, Crew shortcut and token-hover display share pre-rendered ani
 
 Public area attacks list visible targets. Hidden tokens caught by the initial footprint, scatter, or a GM’s manual addition appear on a linked GM whisper. Both cards use the same attack, damage roll, and map markers. A GM-only roll keeps all targets on its original card. A player’s self roll lists visible targets for that player.
 
-The chat toolbar places Cyberpunk Rolls and a GM-only Group Check launcher before native privacy controls. The roll icon retains its layout when the menu opens.
+The chat toolbar places Cyberpunk Rolls and a GM-only Group Check launcher before native privacy controls. Group Check sits below the dice button in the compact chat column beside the sidebar. The buttons stay side by side in the Chat tab and popout. The roll icon retains its layout when the menu opens.
+
+Cyberpunk Rolls → Damage includes **0d6 (effects only)**. Choose up to three effects on the card and apply them to the selected token. This skips damage dice, HP changes, armor, shields and critical injuries. The normal default remains 3d6.
 
 Death Save Automation defaults on. At the start of a player-owned character’s turn at 0 HP, the active GM posts one Death Save card and prompts the connected owner, falling back to the GM. It uses native RED death-save rolls with a natural-10 failure and strict roll-under BODY. Each save increases the running penalty by one; a failure applies Dead. A GM can edit a signed additional penalty on the card. DeathSave Homebrew configures rounds of delay, default zero. Reaching 0 HP applies Needs Stabilization even when the optional damage marker is disabled. Stabilization restores 1 HP and resets the running penalty while native injury base penalties persist.
 
