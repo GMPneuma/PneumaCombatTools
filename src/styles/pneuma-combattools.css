@@ -347,6 +347,11 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 #token-hud .pneuma-close-combat-icon { width: 1em; height: 1em; vertical-align: -0.125em; }
 
 /* Compact Biomonitor HUD. */
+#scene-navigation.pneuma-biomonitor-navigation-shifted {
+  translate: max(var(--pneuma-biomonitor-navigation-offset, 0px), var(--pnt-navigation-offset, 0px)) 0;
+  max-width: min(var(--pneuma-biomonitor-navigation-width, 100vw), var(--pnt-navigation-width, 100vw));
+  min-width: 0;
+}
 #pneuma-eye-hud { position:fixed; z-index:70; max-height:calc(100vh - 16px); overflow:auto; box-sizing:border-box; color:#b8efeb; background:linear-gradient(135deg,rgba(5,22,28,.80),rgba(5,12,21,.72)); border:1px solid #487a82; border-left:3px solid #64f1df; border-radius:2px 12px 2px 2px; box-shadow:0 8px 28px #0008,inset 0 0 20px #2ba8ba12; font:12px/1.45 monospace; text-shadow:none; width:min(600px,calc(100vw - 16px)); }
 #pneuma-eye-hud .pneuma-eye-header { display:flex; align-items:center; gap:8px; cursor:default; touch-action:auto; padding:0 8px; border-bottom:0; min-height:24px; justify-content:flex-end; }
 #pneuma-eye-hud .pneuma-eye-body { max-height:55vh; overflow:auto; padding:0 9px; }

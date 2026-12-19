@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.9 - 2026-12-19
+
+- Move Foundry's scene selector to the right of the standalone top-left Biomonitor. Coordinate with the NET Tools HUD so the selector clears both panels.
+
 ## 2.0.8 - 2026-12-18
 
 - Automatically roll initiative for players and NPCs when **Reroll Initiative every round** is enabled. Roll Black ICE and Demons after regular combatants.

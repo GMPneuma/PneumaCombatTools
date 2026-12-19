@@ -254,6 +254,43 @@ const sidebarResizeObserver = new ResizeObserver(scheduleDock);
 const dockResizeObserver = new ResizeObserver(scheduleDock);
 let observedCrew: HTMLElement | null = null;
 let observedPopups: HTMLElement[] = [];
+let shiftedNavigation: HTMLElement | null = null;
+
+function nativeSceneNavigation() {
+  return document.querySelector('#pneuma-crewtools-calendar [data-hud-action="maps"]') ? null : document.getElementById("scene-navigation");
+}
+
+function positionSceneNavigation(panel?: HTMLElement) {
+  const navigation = panel?.checkVisibility() ? nativeSceneNavigation() : null;
+  const offsetProperty = "--pneuma-biomonitor-navigation-offset";
+  const widthProperty = "--pneuma-biomonitor-navigation-width";
+  if (navigation !== shiftedNavigation) {
+    shiftedNavigation?.classList.remove("pneuma-biomonitor-navigation-shifted");
+    shiftedNavigation?.style.removeProperty(offsetProperty);
+    shiftedNavigation?.style.removeProperty(widthProperty);
+    shiftedNavigation = navigation;
+  }
+  if (!navigation || !panel) return;
+  const zoom = navigation.currentCSSZoom || 1;
+  const currentOffset = Math.max(parseFloat(navigation.style.getPropertyValue(offsetProperty)) || 0,
+    parseFloat(navigation.style.getPropertyValue("--pnt-navigation-offset")) || 0);
+  const nativeLeft = navigation.getBoundingClientRect().left - currentOffset * zoom;
+  const offset = Math.max(0, Math.ceil((panel.getBoundingClientRect().right + 8 - nativeLeft) / zoom));
+  const width = Math.max(0, Math.floor((sceneNavigationRight() - nativeLeft - 8) / zoom) - offset);
+  for (const [property, length] of [[offsetProperty, offset], [widthProperty, width]] as const) {
+    const value = length + "px";
+    if (navigation.style.getPropertyValue(property) !== value) navigation.style.setProperty(property, value);
+  }
+  if (!navigation.classList.contains("pneuma-biomonitor-navigation-shifted"))
+    navigation.classList.add("pneuma-biomonitor-navigation-shifted");
+}
+
+function sceneNavigationRight() {
+  const sidebar = document.getElementById("sidebar");
+  const bounds = sidebar?.checkVisibility() && sidebar.getBoundingClientRect();
+  return bounds && bounds.width ? Math.min(window.innerWidth, bounds.left) : window.innerWidth;
+}
+
 function controlsRight(): number {
   const controls = document.querySelector<HTMLElement>("#scene-controls, #controls");
   const buttons = Array.from(controls?.querySelectorAll("button, .scene-control, .control-tool") ?? [])
@@ -268,6 +305,7 @@ function dockHUD(panel: HTMLElement) {
     if (host) dockResizeObserver.observe(host);
   }
   if (host) {
+    positionSceneNavigation();
     const minimized = panel.classList.contains("is-integrated-mini");
     if (minimized && !attachments?.querySelector(".pneuma-eye-notification")) return;
     const shared = crewShortcuts?.getPopupPosition?.();
@@ -298,21 +336,26 @@ function dockHUD(panel: HTMLElement) {
     return;
   }
   panel.style.removeProperty("max-height");
-  if (biomonLeftDock()) {
-    const navigation = document.getElementById("navigation")?.getBoundingClientRect();
-    const crew = crewShortcuts?.getBounds?.();
-    const x = Math.max(8, crew ? crew.right + 8 : 0, (controlsRight() || 100) + 8);
-    const y = Math.max(8, crew ? crew.bottom + 8 : navigation && navigation.height ? navigation.bottom + 8 : 80);
-    panel.style.maxWidth = Math.max(0, window.innerWidth - x - 8) + "px";
-    position(panel, x, y);
-    return;
-  }
   const sidebar = document.getElementById("sidebar");
   if (sidebar !== observedSidebar) {
     sidebarResizeObserver.disconnect();
     observedSidebar = sidebar;
     if (sidebar) sidebarResizeObserver.observe(sidebar);
   }
+  if (biomonLeftDock()) {
+    const navigation = document.getElementById("navigation")?.getBoundingClientRect();
+    const crew = crewShortcuts?.getBounds?.();
+    const x = Math.max(8, crew ? crew.right + 8 : 0, (controlsRight() || 100) + 8);
+    const y = Math.max(8, crew ? crew.bottom + 8 : navigation && navigation.height ? navigation.bottom + 8 : 80);
+    const needsSpace = nativeSceneNavigation()?.checkVisibility();
+    const available = Math.max(0, sceneNavigationRight() - x - 16);
+    const width = needsSpace ? available - Math.min(180, available / 3) : window.innerWidth - x - 8;
+    panel.style.maxWidth = Math.max(0, width) + "px";
+    position(panel, x, y);
+    positionSceneNavigation(panel);
+    return;
+  }
+  positionSceneNavigation();
   const bounds = sidebar?.getBoundingClientRect();
   const edge = bounds && bounds.width > 0 ? Math.min(window.innerWidth, bounds.left) : window.innerWidth;
   panel.style.maxWidth = Math.max(0, edge - 16) + "px";
@@ -561,6 +604,8 @@ function render() {
     updateCrewButton(actorInFocus(), false, "Open Biomonitor");
     clearEffectArrivals(); effectActor = undefined; previousEffects.clear();
     sidebarResizeObserver.disconnect(); observedSidebar = null;
+    positionSceneNavigation();
+    if (root) dockResizeObserver.unobserve(root);
     attachments?.remove(); attachments = undefined;
     root?.remove(); root = undefined; hudBody = undefined; medicalSignature = messageSignature = "";
     if (lampTimer) clearTimeout(lampTimer);
@@ -729,7 +774,10 @@ function render() {
   }
   panel.classList.toggle("is-integrated-mini", minimized && integratedHUD());
   updateCrewButton(actor, messages.length > 0, messages[0]?.text ?? "Biomonitor", shared);
-  if (panel.parentElement !== document.body) document.body.append(panel);
+  if (panel.parentElement !== document.body) {
+    document.body.append(panel);
+    dockResizeObserver.observe(panel);
+  }
   extras.classList.toggle("is-minimized", minimized);
   extras.classList.toggle("is-integrated", leftAlignedMessages());
   if (!extras.isConnected) document.body.append(extras);

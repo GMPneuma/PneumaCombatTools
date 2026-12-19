@@ -458,9 +458,27 @@ try{
    await page.evaluate(()=>game.settings.set('pneuma-combattools','crewHUDIntegration',false));
    await page.waitForSelector('#pneuma-biomon-shortcut',{state:'detached'});
  }
+ await page.evaluate(()=>{
+   const nav=document.createElement("nav");
+   nav.id="scene-navigation";
+   nav.style.cssText="position:fixed;left:120px;top:16px;width:340px";
+   nav.innerHTML='<button id="scene-navigation-expand">Expand scenes</button>';
+   nav.firstElementChild.onclick=()=>{nav.dataset.open="true";};
+   document.body.append(nav);
+   hooks.renderSceneNavigation.forEach(fn=>fn());
+ });
+ await page.waitForFunction(()=>{
+   const nav=document.getElementById("scene-navigation").getBoundingClientRect();
+   const monitor=document.getElementById("pneuma-eye-hud").getBoundingClientRect();
+   return nav.left>=monitor.right+8 && nav.right<=document.getElementById("sidebar").getBoundingClientRect().left-8;
+ });
+ await page.getByRole("button",{name:"Expand scenes"}).click();
+ assert.equal(await page.locator("#scene-navigation").getAttribute("data-open"),"true");
  await page.screenshot({path:process.env.TEMP+'/pneuma-standalone-top-left.png'});
  await page.evaluate(()=>game.settings.set('pneuma-combattools','eyeHUDDock','right'));
  await page.waitForFunction(()=>document.querySelector('#pneuma-eye-hud').getBoundingClientRect().x>8);
+ await page.waitForFunction(()=>document.getElementById("scene-navigation").getBoundingClientRect().left===120);
+ await page.evaluate(()=>document.getElementById("scene-navigation").remove());
 
  await page.evaluate(()=>{
   game.settings.set('pneuma-combattools','eyeHUD',true);

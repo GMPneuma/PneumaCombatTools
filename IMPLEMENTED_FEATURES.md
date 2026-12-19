@@ -277,6 +277,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 - Left/right HUD docking; top-right combat bar temporarily forces HUD left without overwriting the preference.
 - Optional Crew Tools integration widens the Crew HUD to show a clickable EKG with the token name beneath the trace. Activate the trace to open or minimize the full Biomonitor below the Crew HUD and to the right of Foundry’s scene controls. Minimized notices anchor directly to the Crew HUD. The standalone Biomonitor retains its own dock setting.
 - Opening the Crew HUD map list minimizes the integrated Biomonitor. Expanding the integrated Biomonitor closes the Crew HUD map list on that client.
+- The standalone top-left Biomonitor makes room for Foundry's scene selector on its right. With NET Tools active, the selector clears both panels.
 - Minimized EKG/name and notifications, hidden HP reveal on hover/focus, per-client animations and optional GM animation enforcement; reduced motion respected.
 - Six-second queued message arrival with fast reveal; separate four-second flash messages.
 - Hover EKG gated by Medtech, target Biomonitor or GM Always show EKG option; no numeric HP.
