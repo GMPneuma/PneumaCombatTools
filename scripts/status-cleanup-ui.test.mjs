@@ -1,46 +1,132 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE);
-const browser=await chromium.launch({channel:'msedge',headless:true});
-try{
- const page=await browser.newPage({viewport:{width:850,height:850}});
- page.on('pageerror',error=>{throw error;});
- await page.setContent('<style>body{font:14px Arial;background:#333;padding:20px}.window{width:720px;background:#eee;padding:12px;box-sizing:border-box}.form-group{display:flex;flex-wrap:wrap;margin:9px 0}.form-group label{flex:1}.notes{flex:0 0 100%;margin:4px 0;color:#444;font-size:12px}.flexrow{display:flex;gap:8px}button{padding:6px;flex:1}input{vertical-align:middle}li{margin-bottom:4px}</style><div class="window"><h2>Clean Status Effects</h2><div id="content"></div></div>');
- await page.addScriptTag({path:'node_modules/.pnpm/handlebars@4.7.9/node_modules/handlebars/dist/handlebars.js'});
- const template=await readFile('src/templates/status-cleanup.hbs','utf8');
- await page.evaluate(template=>{
-  Handlebars.registerHelper('checked',value=>value?'checked':'');
-  window.render=Handlebars.compile(template);
-  window.baseRows=[
-   {id:'expired',actor:'Solo <one>',name:'Prone',reason:'References an ended or missing combat',operation:'Clear status effect',selected:true},
-   {id:'injury',actor:'Solo <one>',name:'Broken Arm',reason:'Permanent critical injury',operation:'Remove injury item and linked status',selected:false,injury:true,blocked:true},
-   {id:'blocked',actor:'Netrunner',name:'Sleep',reason:'Blocked: actor is in a started encounter',operation:'Clear status effect',blocked:true}
-  ];
-  window.game={user:{isGM:true}};
-  window.cleanupRows=(_scope,include)=>baseRows.map(r=>({...r,actor:{name:r.actor},blocked:r.injury?!include:r.blocked}));
-  window.applyCleanup=async(_scope,ids)=>ids.map(id=>'Cleared '+id);
-  const wrap=root=>({find:selector=>({on:(name,fn)=>root.querySelectorAll(selector).forEach(el=>el.addEventListener(name,fn))})});
-  window.FormApplication=class{
-   activateListeners(){}
-   render(){const root=document.getElementById('content');root.innerHTML=render(this.getData());this.activateListeners(wrap(root));root.querySelector('form').addEventListener('submit',event=>{event.preventDefault();this._updateObject(event,{effects:[...root.querySelectorAll('[name=effects]:checked:not(:disabled)')].map(e=>e.value)});});return this;}
-  };
- },template);
- const source=await readFile('dist/scripts/status-cleanup.js','utf8');
- const form=source.slice(source.indexOf('export class StatusCleanup'),source.indexOf('const notices'));
- await page.addScriptTag({type:'module',content:form+'\nwindow.form=new StatusCleanup();form.render();'});
- assert.equal(await page.locator('[value=expired]').isChecked(),true);
- assert.equal(await page.locator('[value=injury]').isDisabled(),true);
- assert.equal(await page.locator('[value=blocked]').isDisabled(),true);
- assert.match(await page.locator('#content').innerText(),/Solo <one>/);
- assert.equal(await page.locator('one').count(),0);
- await page.getByLabel('Include permanent critical injuries').check();
- assert.equal(await page.locator('[value=injury]').isEnabled(),true);
- assert.equal(await page.locator('[value=injury]').isChecked(),false);
- await page.locator('[value=injury]').check();
- await page.getByRole('button',{name:'Clear Selected'}).click();
- assert.match(await page.locator('#content').innerText(),/Cleared injury/);
- assert.equal(await page.locator('[value=blocked]').isDisabled(),true);
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await page.screenshot({path:process.env.TEMP+'/pneuma-status-cleanup.png',fullPage:true});
- console.log('Cleanup window: actual template/class, protected defaults, injury opt-in, submission/results and escaped names passed.');
-}finally{await browser.close();}
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright';
+
+const browser = await chromium.launch({headless:true});
+try {
+  const page = await browser.newPage({viewport:{width:550,height:590}});
+  await page.route('http://fixture.test/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/') return route.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'});
+    if (!path.startsWith('/scripts/')) return route.abort();
+    return readFile('dist'+path).then(body => route.fulfill({contentType:'text/javascript',body}));
+  });
+  await page.goto('http://fixture.test/');
+  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
+  await page.addStyleTag({content:'body{font:14px Arial;margin:8px}form{display:flex;flex-direction:column;height:530px;max-width:520px}button{padding:6px}'});
+  await page.addScriptTag({path:fileURLToPath(import.meta.resolve('handlebars/dist/handlebars.js'))});
+  await page.evaluate(async template => {
+    const form = document.createElement('form');
+    form.className = 'application pneuma-combat-form';
+    document.querySelector('main').append(form);
+    Handlebars.registerHelper('checked', value => value ? 'checked' : '');
+    const render = Handlebars.compile(template);
+    const collection = rows => Object.assign(rows,{get:id=>rows.find(row=>row.id===id)});
+    const getProperty = (object,path) => path.split('.').reduce((value,key)=>value?.[key],object);
+    globalThis.foundry = {
+      applications:{api:{
+        ApplicationV2:class {
+          async render() {
+            form.innerHTML = '<div class="window-content">'+render(await this._prepareContext())+'</div>';
+            this.bindForm(form.firstElementChild);
+          }
+        },
+        HandlebarsApplicationMixin:Base=>Base,
+      }},
+      utils:{getProperty},
+    };
+    globalThis.Hooks = {on(){},once(){}};
+    const actor = {id:'solo',uuid:'Actor.solo',name:'Solo <one>',items:[],effects:collection([])};
+    const injury = {id:'injury',uuid:'Actor.solo.Item.injury',name:'Broken Arm',type:'criticalInjury'};
+    const effect = {id:'prone',uuid:'Actor.solo.ActiveEffect.prone',name:'Prone',parent:actor,statuses:new Set(['prone']),
+      flags:{'pneuma-combattools':{endWithCombat:'ended'}}};
+    actor.items.push(injury);
+    actor.effects.push(effect);
+    const templates = collection(Array.from({length:16},(_,i)=>({id:'blast'+i,uuid:'Scene.warehouse.MeasuredTemplate.blast'+i,
+      hidden:true,t:'circle',x:i*100,y:150,flags:{'pneuma-combattools':{areaCombat:null}}})));
+    templates.push({id:'native',uuid:'Scene.warehouse.MeasuredTemplate.native',t:'circle',x:1600,y:150});
+    const region = {id:'stairs',uuid:'Scene.warehouse.Region.stairs',name:'Stairs'};
+    const scene = {id:'warehouse',name:'Warehouse',templates,tokens:[],regions:collection([region]),
+      async deleteEmbeddedDocuments(type,ids) {
+        if (type !== 'MeasuredTemplate') throw Error('Unexpected scene document type');
+        return ids.map(id => this.templates.splice(this.templates.findIndex(row=>row.id===id),1)[0]);
+      }};
+    const net = {id:'net',name:'Architecture',templates:[],tokens:[],regions:[{id:'root',uuid:'Scene.net.Region.root',name:'Root Floor'}],
+      flags:{'pneuma-nettools':{sourceArchitecture:'Item.arch'}}};
+    globalThis.game = {user:{isGM:true},actors:[actor],scenes:[scene,net],combats:new Map(),time:{worldTime:10}};
+    const {StatusCleanup} = await import('/scripts/status-cleanup.js');
+    const {CombatForm} = await import('/scripts/combat-form.js');
+    form.id = StatusCleanup.DEFAULT_OPTIONS.id;
+    const app = new StatusCleanup();
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      void CombatForm.DEFAULT_OPTIONS.form.handler.call(app,event,form,{object:{effects:new FormData(form).getAll('effects')}});
+    });
+    await app.render();
+    window.openEncounterCleanup = async () => {
+      templates[0].flags['pneuma-combattools'].areaCombat = 'ended';
+      await new StatusCleanup({combat:'ended',actors:[actor.uuid],label:'Ended encounter'}).render();
+    };
+  },await readFile('dist/templates/status-cleanup.hbs','utf8'));
+
+  const submit = page.getByRole('button',{name:'Remove selected'});
+  const injury = page.getByRole('checkbox',{name:/Broken Arm/});
+  const prone = page.getByRole('checkbox',{name:/Prone/});
+  const lastTemplate = page.locator('[value="Scene.warehouse.MeasuredTemplate.blast15"]');
+  const effectsTab = page.getByRole('tab',{name:/^Effects/});
+  const scenesTab = page.getByRole('tab',{name:/^Scenes/});
+  const allForSolo = page.getByRole('checkbox',{name:'Select all for Solo <one>'});
+  const allForWarehouse = page.getByRole('checkbox',{name:'Select all for Warehouse'});
+  assert.equal(await effectsTab.getAttribute('aria-selected'),'true');
+  assert.equal(await page.getByRole('heading',{name:'Solo <one>'}).count(),1);
+  assert.equal(await page.getByRole('heading',{name:'Warehouse'}).count(),0);
+  assert.equal(await injury.isDisabled(),true);
+  assert.equal(await prone.isChecked(),true);
+  assert.equal(await allForSolo.isChecked(),true);
+  assert.equal(await page.getByRole('status').innerText(),'1 selected');
+  await effectsTab.focus();
+  await effectsTab.press('ArrowRight');
+  assert.equal(await scenesTab.getAttribute('aria-selected'),'true');
+  assert.equal(await page.getByRole('heading',{name:'Warehouse'}).count(),1);
+  assert.equal(await page.getByText('Stairs').count(),0);
+  assert.equal(await page.locator('[value="Scene.warehouse.MeasuredTemplate.native"]').count(),0);
+  await allForWarehouse.check();
+  assert.equal(await lastTemplate.isChecked(),true);
+  assert.equal(await page.getByRole('status').innerText(),'17 selected');
+  assert.equal(await page.evaluate(()=>new FormData(document.querySelector('form')).getAll('effects').length),17);
+  await lastTemplate.uncheck();
+  assert.equal(await allForWarehouse.evaluate(input=>input.indeterminate),true);
+  await page.getByRole('button',{name:'Deselect all'}).click();
+  assert.equal(await submit.isDisabled(),true);
+  await lastTemplate.check();
+  await effectsTab.click();
+  await page.getByLabel('Allow removal of permanent critical injuries').check();
+  assert.equal(await injury.isEnabled(),true);
+  assert.equal(await injury.isChecked(),false);
+  assert.equal(await prone.isChecked(),false);
+  await allForSolo.check();
+  assert.equal(await injury.isChecked(),true);
+  assert.equal(await prone.isChecked(),true);
+  await allForSolo.uncheck();
+  assert.equal(await injury.isChecked(),false);
+  assert.equal(await prone.isChecked(),false);
+  await scenesTab.click();
+  await page.getByRole('button',{name:'Refresh list'}).click();
+  assert.equal(await scenesTab.getAttribute('aria-selected'),'true');
+  assert.equal(await lastTemplate.isChecked(),true);
+  await lastTemplate.scrollIntoViewIfNeeded();
+  assert.ok((await submit.boundingBox()).y < 590);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await submit.click();
+  await page.getByText('Warehouse: cleared Combat Tools attack template (hidden)').waitFor();
+  assert.equal(await lastTemplate.count(),0);
+  assert.equal(await page.getByRole('status').innerText(),'0 selected');
+  await page.evaluate(()=>window.openEncounterCleanup());
+  assert.equal(await effectsTab.getAttribute('aria-selected'),'true');
+  await scenesTab.click();
+  assert.equal(await page.getByRole('checkbox',{name:/Attack template/i}).count(),1);
+  console.log('Artifact Cleanup browser fixture passed');
+} finally {
+  await browser.close();
+}

@@ -52,6 +52,63 @@ test('cleanup rescans, honors scope and blocks actors in any started encounter',
  assert.match((await applyCleanup({},[effect.uuid])).join(' '),/Already cleared/);
  game.user=f.owner;await assert.rejects(applyCleanup({},[]),/Only a GM/);
 });
+
+test('Artifact Cleanup only reviews and deletes Combat Tools scene templates',async()=>{
+ setup();
+ const scene={id:'warehouse',name:'Warehouse',tokens:[],templates:new Collection(),regions:new Collection()};
+ const template=(id,flags={})=>({id,uuid:`Scene.warehouse.MeasuredTemplate.${id}`,t:'cone',x:100,y:200,flags:{'pneuma-combattools':flags}});
+ const outside={...template('outside',{areaCombat:null}),hidden:true};
+ const old=template('old',{areaMessage:'old-card'});
+ const active=template('active',{areaCombat:'active-combat'});
+ const smoke=template('smoke',{smoke:{expires:60}});
+ const native=template('native');
+ const external={...template('external'),flags:{'other-module':{areaMessage:'old-card'}}};
+ const orphan=template('orphan',{areaMessage:'missing-card'});
+ const region={id:'stairs',uuid:'Scene.warehouse.Region.stairs',name:'Stairs'};
+ for(const row of [outside,old,active,smoke,native,external,orphan])scene.templates.set(row.id,row);
+ scene.regions.set(region.id,region);
+ const deleted=[];
+ scene.deleteEmbeddedDocuments=async(type,[id])=>{
+  assert.equal(type,'MeasuredTemplate');
+  const documents=scene.templates;
+  const document=documents.get(id);
+  documents.delete(id);
+  deleted.push([type,id]);
+  return [document];
+ };
+ game.scenes.push(scene);
+ game.messages=new Map([['old-card',{flags:{'pneuma-combattools':{aoe:{scene:scene.id,exchange:{combatId:'ended'}}}}}]]);
+ game.combats.set('active-combat',{id:'active-combat',started:true,combatants:[]});
+ const netTemplate={...template('net-blast',{areaCombat:null}),uuid:'Scene.net.MeasuredTemplate.net-blast'};
+ const netScene={id:'net',name:'Architecture',flags:{'pneuma-nettools':{sourceArchitecture:'Item.arch'}},tokens:[],
+  templates:[netTemplate],deleteEmbeddedDocuments:()=>assert.fail('NetSpace deletion')};
+ const avatar=new Actor();
+ avatar.isToken=true;
+ avatar.token={parent:netScene};
+ const [avatarEffect]=await avatar.createEmbeddedDocuments('ActiveEffect',[{name:'Prone'}]);
+ netScene.tokens.push({actor:avatar});
+ game.scenes.push(netScene);
+ const rows=cleanupRows();
+ assert.deepEqual(rows.filter(row=>row.selected).map(row=>row.id),[old.uuid,smoke.uuid]);
+ assert.equal(rows.find(row=>row.id===active.uuid).blocked,true);
+ assert.match(rows.find(row=>row.id===outside.uuid).name,/hidden/);
+ assert.equal(rows.find(row=>row.id===orphan.uuid).selected,false);
+ const excluded=[region.uuid,native.uuid,external.uuid,netTemplate.uuid,avatarEffect.uuid];
+ assert.ok(rows.every(row=>!excluded.includes(row.id)));
+ assert.deepEqual(cleanupRows({combat:'ended',actors:[]}).map(row=>row.id),[old.uuid]);
+ const scopedResults=await applyCleanup({combat:'ended',actors:[]},[outside.uuid,region.uuid]);
+ assert.ok(scopedResults.every(result=>result.startsWith('Already cleared')));
+ const selected=[old.uuid,smoke.uuid,outside.uuid,orphan.uuid,active.uuid];
+ const results=await applyCleanup({},selected);
+ assert.deepEqual(deleted,[['MeasuredTemplate','old'],['MeasuredTemplate','smoke'],['MeasuredTemplate','outside'],['MeasuredTemplate','orphan']]);
+ assert.deepEqual([...scene.templates.keys()],['active','native','external']);
+ assert.match(results.at(-1),/skipped/);
+ assert.ok((await applyCleanup({},excluded)).every(result=>result.startsWith('Already cleared')));
+ assert.equal(scene.templates.has(native.id),true);
+ assert.equal(scene.templates.has(external.id),true);
+ assert.equal(scene.regions.has(region.id),true);
+});
+
 test('persistent medical and addiction effects survive expiry, combat cleanup and GM cleanup selection',async()=>{
  const f=setup();const saved=await f.actor.createEmbeddedDocuments('ActiveEffect',[
   {name:'Needs Stabilization',statuses:['pneuma-needs-stabilization']},

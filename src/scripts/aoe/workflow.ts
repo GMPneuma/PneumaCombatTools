@@ -7,7 +7,7 @@ import {attackTitle,attackHeading} from "../attack-title.js";
 import {inlineRoll} from "../inline-roll.js";
 import { primaryGM as gm, escapeHTML as esc } from "../shared.js";
 import { PendingCardRefresh } from "../pending-card-refresh.js";
-import {tokenEncounter,encounterRef,resolveEncounter,type EncounterRef} from "../encounter.js";
+import {tokenEncounter,encounterRef,encounterEpoch,resolveEncounter,type EncounterRef} from "../encounter.js";
 import {suppressionExpiry} from "../suppression.js";
 import {attackCrossesSmoke} from "./smoke-obscuration.js";
 import {damageCardOptions} from "../half-armor.js";
@@ -18,7 +18,7 @@ import {ammoProfile,instantId} from "../instant-catalog.js";
 import {inherentDamageStatuses,renderDamageStatusPicker} from "../damage-status.js";
 import {newInstant,instantContent,instantDone,handleInstant,bindInstantControls,arrangeAreaEffectControls,type InstantState,type InstantRequest} from "../instant-effects.js";
 import {createSmoke,registerSmoke} from "./smoke.js";
-import {clearGrenadeMarkers} from "./marker-cleanup.js";
+import {clearAreaMarkers} from "./marker-cleanup.js";
 import {scatterImpact} from "./scatter.js";
 import {registerFootprintControl} from "./footprint-control.js";
 import {isAccessPoint} from "./access-points.js";
@@ -623,12 +623,17 @@ async function moveOutside(message:ChatMessage,data:AreaAttack,row:TargetRow) {
 
 async function syncTemplate(message:ChatMessage,data:AreaAttack) {
   const scene=game.scenes!.get(data.scene) as Scene|undefined;if(!scene)return;
+  const areaCombat = data.exchange.combatId ?? null;
+  if (areaCombat) {
+    const combat = game.combats?.get(areaCombat);
+    if (!combat?.started || encounterEpoch(combat) !== (data.exchange.combatEpoch ?? "")) return;
+  }
   const values={...templateData(data.area,scene),fillColor:data.phase==="scatter"?"#737980":ammoProfile(data.ammoType)?.color??"#d44a40",borderColor:data.phase==="scatter"?"#737980":ammoProfile(data.ammoType)?.color??"#ffffff",hidden:!!data.areaHidden,user:message.author?.id??game.user!.id,
-    flags:{[MODULE]:{areaMessage:message.id,areaShape:data.area,...(data.kind==="explosive"?{grenadeCombat:data.exchange.combatId??null}:{})}}};
+    flags:{[MODULE]:{areaMessage:message.id,areaShape:data.area,areaCombat,...(data.kind==="explosive"?{grenadeCombat:areaCombat}:{})}}};
   if(data.kind==="explosive") {
     const size=Number(scene.grid.size);
     const aim:Area={shape:"square",origin:data.intended,direction:0,length:size,width:size};
-    const marker={...templateData(aim,scene),fillColor:"#ffbf47",borderColor:"#ffbf47",hidden:!!data.areaHidden,user:values.user,flags:{[MODULE]:{areaMessage:message.id,areaShape:aim,originalAim:true,grenadeCombat:data.exchange.combatId??null}}};
+    const marker={...templateData(aim,scene),fillColor:"#ffbf47",borderColor:"#ffbf47",hidden:!!data.areaHidden,user:values.user,flags:{[MODULE]:{areaMessage:message.id,areaShape:aim,originalAim:true,areaCombat,grenadeCombat:areaCombat}}};
     const existing=data.aimTemplateId?scene.templates.get(data.aimTemplateId):undefined;
     if(existing)await existing.update(marker as never);
     else {const created=await scene.createEmbeddedDocuments("MeasuredTemplate",[marker as never]);data.aimTemplateId=created?.[0]?.id??undefined;}
@@ -680,7 +685,7 @@ export function registerAreaAttacks() {
   });
   const finishMarkers=(combat:Combat)=>{
     // Run after any pending creation/update so cleanup cannot leave a late-created marker.
-    const next=evasionWork(()=>clearGrenadeMarkers(combat));void next.catch(errors);
+    const next=evasionWork(()=>clearAreaMarkers(combat));void next.catch(errors);
   };
   Hooks.on("updateCombat",(combat:Combat,changes:{round?:number|null})=>{if(changes.round!==undefined&&!combat.started)finishMarkers(combat);});
   Hooks.on("deleteCombat",finishMarkers);

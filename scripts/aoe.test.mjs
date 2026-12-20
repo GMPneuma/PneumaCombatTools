@@ -395,8 +395,19 @@ test('homebrew area defense settings and player ownership prevent NPC automation
  }
 });
 
-function encounterFixture(){const f=fixture();const combat={id:'c',scene:f.scene,active:true,started:true,flags:{},combatants:[f.source,f.target,f.third,f.outside].map(t=>({token:t.document,actor:t.actor}))};game.combats=collection([combat]);game.combat={id:'preview',started:true,round:99};return {...f,combat};}
+function encounterFixture(kind){const f=fixture(kind);const combat={id:'c',scene:f.scene,active:true,started:true,flags:{},combatants:[f.source,f.target,f.third,f.outside].map(t=>({token:t.document,actor:t.actor}))};game.combats=collection([combat]);game.combat={id:'preview',started:true,round:99};return {...f,combat};}
 test('AoE captures active scene encounter and follows it across tracker changes',async()=>{const f=encounterFixture();await startAreaAttack(f.source,f.target,'w','attack');assert.equal(f.data().exchange.combatId,'c');f.combat.active=false;game.combat={id:'elsewhere'};await f.request('decline');assert.equal(f.data().rows.find(r=>r.uuid===f.target.document.uuid).state,'hit');});
+test('shotgun, flamethrower and suppression templates record their originating encounter',async()=>{
+ for (const [kind, name, mode] of [['shell','Shotgun','attack'],['shell','Flamethrower','attack'],['suppression','Assault Rifle','suppressive']]) {
+  const f = encounterFixture(kind);
+  f.weapon.name = name;
+  await startAreaAttack(f.source,f.target,'w',mode);
+  await f.request('show',{user:'gm',hidden:true});
+  assert.equal(f.scene.templates.length,1);
+  assert.equal(f.scene.templates[0].hidden,true);
+  assert.equal(f.scene.templates[0].flags[M].areaCombat,f.combat.id);
+ }
+});
 test('ambiguous area encounters stop before ammunition or attack rolls',async()=>{const f=encounterFixture();game.combats.push({...f.combat,id:'second'});await assert.rejects(startAreaAttack(f.source,f.target,'w','attack'),/Multiple active/);assert.equal(f.weapon.system.magazine.value,20);assert.equal(f.messages.length,0);});
 test('area attack includes noncombat targets and resolves damage without tracker membership',async()=>{
  const f=encounterFixture();f.combat.combatants=f.combat.combatants.filter(c=>c.token.uuid!==f.target.document.uuid);

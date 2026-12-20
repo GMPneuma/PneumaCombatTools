@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.10 - 2026-12-20
+
+- Remove leftover shotgun, flamethrower, and Suppressive Fire templates when combat ends, including hidden templates.
+- Rename the GM cleanup window to **Artifact Cleanup** and add **Effects** and **Scenes** tabs, with group selection by character or scene.
+- Review Combat Tools attack and smoke templates created during or outside combat. Protect templates linked to active combat and exclude NetSpace scenes and artifacts created by other sources.
+
 ## 2.0.9 - 2026-12-19
 
 - Move Foundry's scene selector to the right of the standalone top-left Biomonitor. Coordinate with the NET Tools HUD so the selector clears both panels.

@@ -1,19 +1,75 @@
-<div class="pneuma-form-content">
-  <div class="pneuma-form-body">
-  <p><strong>{{label}}</strong></p>
-  <p>Actors in any started encounter are blocked. Linked tokens share their actor's effects. Permanent critical injuries are preserved unless included below.</p>
-  <div class="form-group"><label for="pneuma-cleanup-injuries">Include permanent critical injuries</label><input id="pneuma-cleanup-injuries" type="checkbox" name="includeInjuries" {{checked includeInjuries}}></div>
-  <p class="notes">Removing a critical injury removes its injury item and mechanics. Untracked effects require manual selection. Dead, addictions and active grapples remain protected.</p>
-  <div style="max-height:380px;overflow:auto">
+{{#*inline "cleanupGroups"}}
+  {{#each groups}}
+  <section class="pneuma-cleanup-group" data-cleanup-group aria-label="{{name}}">
+    <header class="pneuma-cleanup-group-header">
+      <h3>{{name}}</h3>
+      {{#if rows.[1]}}
+      <label><input type="checkbox" data-cleanup-select-all aria-label="Select all for {{name}}"> Select all</label>
+      {{/if}}
+    </header>
     {{#each rows}}
-    <div class="form-group">
-      <label><input type="checkbox" name="effects" value="{{id}}" {{checked selected}} {{#if blocked}}disabled{{/if}}> <strong>{{actor}}</strong> — {{name}}</label>
-      <p class="notes">{{reason}}. {{operation}}.</p>
-    </div>
+    <label class="pneuma-cleanup-row">
+      <input type="checkbox" name="effects" value="{{id}}" {{checked selected}} {{#if blocked}}disabled{{/if}}>
+      <span>
+        <strong>{{name}}</strong>
+        {{#if reason}}<span class="pneuma-cleanup-detail">{{reason}}</span>{{/if}}
+        {{#if operation}}<span class="pneuma-cleanup-detail">{{operation}}</span>{{/if}}
+      </span>
+    </label>
     {{/each}}
-    {{#if empty}}<p>No status effects found in this scope.</p>{{/if}}
+  </section>
+  {{/each}}
+{{/inline}}
+
+<div class="pneuma-form-content">
+  {{#if showSceneAreas}}
+  <div class="pneuma-cleanup-tabs" role="tablist" aria-label="Artifact Cleanup">
+    <button type="button" id="pneuma-cleanup-effects-tab" role="tab" data-cleanup-tab="effects" aria-controls="pneuma-cleanup-effects" aria-selected="{{#if scenesActive}}false{{else}}true{{/if}}" tabindex="{{#if scenesActive}}-1{{else}}0{{/if}}">Effects<span data-cleanup-tab-count></span></button>
+    <button type="button" id="pneuma-cleanup-scenes-tab" role="tab" data-cleanup-tab="scenes" aria-controls="pneuma-cleanup-scenes" aria-selected="{{#if scenesActive}}true{{else}}false{{/if}}" tabindex="{{#if scenesActive}}0{{else}}-1{{/if}}">Scenes<span data-cleanup-tab-count></span></button>
   </div>
-  {{#if results}}<h3>Cleanup results</h3><ul>{{#each results}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
-    </div>
-  <footer class="sheet-footer flexrow"><button type="button" data-cleanup-refresh><i class="fas fa-sync"></i> Refresh</button><button type="submit"><i class="fas fa-broom"></i> Clear Selected</button></footer>
+  {{/if}}
+  <div class="pneuma-form-body">
+    {{#if label}}<p><strong>{{label}}</strong></p>{{/if}}
+    <p class="pneuma-cleanup-instructions">Check what you want to remove. Expired effects and leftovers from past combats are already checked.</p>
+    {{#if showSceneAreas}}<p class="notes">Remove selected applies to both tabs.</p>{{/if}}
+
+    {{#if results}}
+    <section class="pneuma-cleanup-section" aria-label="Cleanup results">
+      <h2>Cleanup results</h2>
+      <ul>{{#each results}}<li>{{this}}</li>{{/each}}</ul>
+    </section>
+    {{/if}}
+
+    <section class="pneuma-cleanup-section" {{#if showSceneAreas}}id="pneuma-cleanup-effects" role="tabpanel" aria-labelledby="pneuma-cleanup-effects-tab" tabindex="0" {{#if scenesActive}}hidden{{/if}}{{else}}aria-label="Character effects"{{/if}}>
+      <h2>Character effects</h2>
+      {{#if showInjuryOption}}
+      <label class="pneuma-cleanup-injuries">
+        <input type="checkbox" name="includeInjuries" {{checked includeInjuries}}>
+        Allow removal of permanent critical injuries
+      </label>
+      {{/if}}
+      {{#if characters}}
+        {{> cleanupGroups groups=characters}}
+      {{else}}
+        <p>No character effects to review.</p>
+      {{/if}}
+    </section>
+
+    {{#if showSceneAreas}}
+    <section class="pneuma-cleanup-section" id="pneuma-cleanup-scenes" role="tabpanel" aria-labelledby="pneuma-cleanup-scenes-tab" tabindex="0" {{#unless scenesActive}}hidden{{/unless}}>
+      <h2>Combat Tools templates</h2>
+      {{#if scenes}}
+        {{> cleanupGroups groups=scenes}}
+      {{else}}
+        <p>No Combat Tools templates to review.</p>
+      {{/if}}
+    </section>
+    {{/if}}
+  </div>
+  <footer class="sheet-footer pneuma-cleanup-footer">
+    <span data-cleanup-count role="status"></span>
+    <button type="button" data-cleanup-deselect>Deselect all</button>
+    <button type="button" data-cleanup-refresh><i class="fas fa-sync" aria-hidden="true"></i> Refresh list</button>
+    <button type="submit" disabled><i class="fas fa-broom" aria-hidden="true"></i> Remove selected</button>
+  </footer>
 </div>
