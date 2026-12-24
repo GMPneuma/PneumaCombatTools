@@ -295,12 +295,22 @@ function row(entry: BarEntry): HTMLElement {
   const portrait = button("", title, "token");
   portrait.className = "pneuma-bar-token";
   portrait.disabled = !entry.token && !entry.combatant?.actor && !entry.actor;
-  const img = document.createElement("img");
-  img.src = entry.img;
-  img.alt = "";
-  img.draggable = false;
-  img.width = img.height = 40;
-  portrait.append(img);
+  function portraitMedia(src: string, fallback?: string): HTMLImageElement | HTMLVideoElement {
+    const media = /\.(webm|mp4|m4v|ogv)(?:[?#]|$)/i.test(src) ? document.createElement("video") : document.createElement("img");
+    if (media instanceof HTMLVideoElement) {
+      media.muted = true;
+      media.playsInline = true;
+      media.preload = "metadata";
+    } else media.alt = "";
+    media.draggable = false;
+    media.width = media.height = 40;
+    if (src !== "icons/svg/mystery-man.svg") {
+      media.addEventListener("error", () => media.replaceWith(portraitMedia(fallback || "icons/svg/mystery-man.svg")), {once:true});
+    }
+    media.src = src;
+    return media;
+  }
+  portrait.append(portraitMedia(entry.img, entry.fallbackImg));
   if (awaitingInitiative(entry)) {
     const warning = document.createElement("span");
     warning.className = "pneuma-bar-initiative-warning fa-solid fa-triangle-exclamation";
@@ -496,7 +506,7 @@ function render(): void {
   if (host && root.parentElement !== host) host.append(root);
   position();
   const key = JSON.stringify([size, orientation, dock, !!host, minimized, game.settings!.get(MODULE, "combatBarNameOnly"), combat?.id, combat?.started, combat?.round, combat?.turn, game.user?.isGM, mode, endTurn, turnPending, modePending, beginScene, encounterPending,
-    entries.map(entry => [entry.id, entry.name, entry.img, entry.active, entry.hidden, entry.defeated, awaitingInitiative(entry), !!entry.token])]);
+    entries.map(entry => [entry.id, entry.name, entry.img, entry.fallbackImg, entry.active, entry.hidden, entry.defeated, awaitingInitiative(entry), !!entry.token])]);
   if (key === renderKey) {const byId=new Map(entries.map(entry=>[entry.id,entry]));root.querySelectorAll<HTMLElement>("li[data-entry-id]").forEach(element=>{const entry=byId.get(element.dataset.entryId!);if(entry)updateHealth(element,entry);});return;}
   renderKey = key;
   cancelHold();
@@ -622,7 +632,7 @@ export function registerCombatBar(): void {
   registerBarTurns();
   Hooks.on("pvtBottomDockChanged", refresh);
   game.settings!.register<boolean, typeof MODULE, "combatBar">(MODULE, "combatBar", {
-    name: "Show combat bar", hint: "Square actor portraits at the selected dock, with token selection, ping and pan. Movement rules still apply when this display is hidden.",
+    name: "Show combat bar", hint: "Square portraits at the selected dock, with token selection, ping and pan. Movement rules still apply when this display is hidden.",
     scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true, onChange: refresh,
   });
   game.settings!.register<string, typeof MODULE, "combatBarDock">(MODULE, "combatBarDock", {
@@ -638,8 +648,17 @@ export function registerCombatBar(): void {
     name: "Use full screen width", hint: "Bottom-Docked only: extend beneath the sidebar and shorten it to leave room for the dock.",
     scope: "user" as NativeSettingScope, config: true, type: Boolean, default: false, onChange: refresh,
   });
+  game.settings!.register<"actor" | "token", typeof MODULE, "combatBarArtwork">(MODULE, "combatBarArtwork", {
+    name: "Combat Bar artwork", hint: "Choose which artwork to show. If unavailable, the other artwork is used.",
+    scope: "user" as NativeSettingScope, config: false, type: String, default: "actor",
+    choices: { actor: "Actor", token: "Token" }, onChange: refresh,
+  });
+  game.settings!.register<boolean, typeof MODULE, "combatBarUnlinkedTokenArt">(MODULE, "combatBarUnlinkedTokenArt", {
+    name: "For unlinked tokens, show token artwork.",
+    scope: "user" as NativeSettingScope, config: false, type: Boolean, default: false, onChange: refresh,
+  });
   game.settings!.register<string, typeof MODULE, "combatBarSize">(MODULE, "combatBarSize", {
-    name: "Combat bar portrait size", hint: "Square actor portrait size for your user. Bottom-Docked also sizes the Players button and native macro slots.",
+    name: "Combat bar portrait size", hint: "Square portrait size for your user. Bottom-Docked also sizes the Players button and native macro slots.",
     scope: "user" as NativeSettingScope, config: true, type: String, default: "40",
     choices: PORTRAIT_SIZES, onChange: refresh,
   });

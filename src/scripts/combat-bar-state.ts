@@ -9,6 +9,8 @@ declare global {
   interface SettingConfig {
     "pneuma-combattools.combatBar": boolean;
     "pneuma-combattools.combatBarNameOnly": boolean;
+    "pneuma-combattools.combatBarArtwork": "actor" | "token";
+    "pneuma-combattools.combatBarUnlinkedTokenArt": boolean;
     "pneuma-combattools.combatBarSize": string;
     "pneuma-combattools.combatBarFullWidth": boolean;
     "pneuma-combattools.combatBarResizeMacros": boolean;
@@ -74,6 +76,7 @@ export interface BarEntry {
   id: string;
   name: string;
   img: string;
+  fallbackImg?: string;
   token?: Token;
   combatant?: Combatant;
   actor?: Actor;
@@ -85,9 +88,21 @@ export interface BarEntry {
 export function barEntries(combat = barCombat()): BarEntry[] {
   const user = game.user;
   if (!user || !canvas?.ready) return [];
+  const useToken = game.settings!.get(MODULE, "combatBarArtwork") === "token";
+  const unlinked = !useToken && game.settings!.get(MODULE, "combatBarUnlinkedTokenArt");
+  function artwork(actor: Actor | null | undefined, token?: TokenDocument | null) {
+    const placeholder = "icons/svg/mystery-man.svg";
+    const actorArt = actor?.img === placeholder ? undefined : actor?.img;
+    const tokenArt = token?.texture?.src === placeholder ? undefined : token?.texture?.src;
+    const preferToken = useToken || (unlinked && token?.actorLink === false);
+    const primary = preferToken ? tokenArt : actorArt;
+    const alternate = preferToken ? actorArt : tokenArt;
+    const img = primary || alternate || placeholder;
+    return { img, fallbackImg: alternate && alternate !== img ? alternate : undefined };
+  }
   if (combat) return combat.turns.filter(combatant => combatant.visible && String((combatant.actor ?? combatant.token?.actor)?.type) !== "container").map(combatant => ({
     id: combatant.id!, name: combatant.name ?? combatant.actor?.name ?? "Combatant",
-    img: combatant.actor?.img || "icons/svg/mystery-man.svg",
+    ...artwork(combatant.actor, combatant.token),
     token: combatant.sceneId === canvas!.scene?.id ? combatant.token?.object ?? undefined : undefined,
     combatant, active: combatant.id === combat.combatant?.id,
     hidden: combatant.hidden || !!combatant.token?.hidden, defeated: combatant.isDefeated,
@@ -99,11 +114,13 @@ export function barEntries(combat = barCombat()): BarEntry[] {
     const actor = player.character;
     if (actor && String(actor.type) !== "container" && (user.isGM || actor.testUserPermission(user, "OBSERVER"))) actors.set(actor.id!, actor);
   }
-  return [...actors.values()].map(actor => ({
-    id: `actor:${actor.id}`, name: actor.name!, img: actor.img || "icons/svg/mystery-man.svg", actor,
-    token: canvas!.tokens?.placeables.find(token => token.actor?.id === actor.id && !token.isPreview && (user.isGM || !token.document.hidden && token.isVisible)),
-    active: false, hidden: false, defeated: false,
-  }));
+  return [...actors.values()].map(actor => {
+    const token = canvas!.tokens?.placeables.find(token => token.actor?.id === actor.id && !token.isPreview && (user.isGM || !token.document.hidden && token.isVisible));
+    return {
+      id: `actor:${actor.id}`, name: actor.name!, ...artwork(actor, token?.document), actor, token,
+      active: false, hidden: false, defeated: false,
+    };
+  });
 }
 
 export function canEndTurn(combat: Combat | undefined): boolean {

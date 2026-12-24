@@ -194,7 +194,7 @@ export class StatusManager extends CombatForm {
     });
   }
   private async saveCustomRows():Promise<void>{
-    if(!game.user?.isGM)return;
+    if(!game.user?.isGM)throw Error("Only the GM can configure status effects.");
     const rows=Array.from(this.element.querySelectorAll<HTMLElement>(".pneuma-custom-status-row")).map(row=>({
       id:row.dataset.statusId!,name:row.querySelector<HTMLInputElement>(".status-name")!.value,
       img:row.querySelector<HTMLInputElement>(".status-img")!.value,effectUuid:row.dataset.effectUuid||undefined,
@@ -207,5 +207,13 @@ export class StatusManager extends CombatForm {
     await game.settings!.set(MODULE,"customStatuses",valid);
     if(separate!==game.settings!.get(MODULE,"separateCustomStatuses"))await game.settings!.set(MODULE,"separateCustomStatuses",separate);
   }
-  protected override async saveForm(){await this.saveCustomRows();void this.render();}
+  protected override async saveForm(){
+    try {
+      await this.saveCustomRows();
+      ui.notifications?.info("Status settings saved.");
+      void this.render();
+    } catch (error) {
+      ui.notifications?.error(error instanceof Error ? error.message : String(error));
+    }
+  }
 }

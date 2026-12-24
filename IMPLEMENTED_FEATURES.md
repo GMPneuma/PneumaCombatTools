@@ -1,5 +1,7 @@
 # Combat Tools feature inventory
 
+- Settings Save buttons submit through Foundry even if another listener cancels the click. Hidden invalid fields trigger an error, and Status Effects reports the save result.
+
 - NET requests and replies alone skip movement, Combat Bar, turn marker, EKG, HUD and manual roll refreshes. Other changes in the same user update still take effect.
 
 - A weapon attack made from a NET Tools Control Node's linked Meatspace token uses the controlling runner's attack stat, skill, and Luck. The device supplies the position, line of sight, weapon, and ammunition. Confirming the shot spends the runner's NET Action and records the node's activation.
@@ -263,6 +265,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 - Each portrait has one outline, highlighted for the current turn, selected tokens, and keyboard focus. The health strip sits flush inside that outline.
 
 - Combat bar at bottom left or top right, horizontal or vertical; 32–96 px portraits, scrolling, active-turn following, minimize and name-only tooltips.
+- Choose **Actor** (default) or **Token** under **Combat Bar artwork**. With Actor selected, enable **For unlinked tokens, show token artwork.** to use placed artwork for unlinked tokens only. Each user saves this preference independently. If the preferred artwork is unavailable, the other source is used.
 - Container actors never appear in the Combat Bar, either in encounter order or the outside-combat assigned-character list, for players or GMs.
 - Fixed movement controls at the selected dock; turn controls at the opposite end, side-by-side left/right arrows, native initiative actions and owner End Turn.
 - Native combatant visibility, right-click controls, sheet opening, pan/ping and GM pull-ping behavior.

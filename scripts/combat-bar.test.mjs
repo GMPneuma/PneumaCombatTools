@@ -44,6 +44,35 @@ test('combat rows use actor portraits and exactly the native tracker visibility'
  game.user=f.player;f.participant.hidden=false;f.participant.visible=false;assert.deepEqual(barEntries(),[]);
 });
 
+test('artwork preference and unlinked override use the placed token without changing names',()=>{
+ const f=fixture(),doc=f.token.document;
+ doc.texture={src:'placed.webp'};doc.actorLink=false;
+ assert.equal(barEntries()[0].img,'actor-art.webp');
+ f.settings.combatBarArtwork='actor';f.settings.combatBarUnlinkedTokenArt=true;
+ assert.equal(barEntries()[0].img,'placed.webp');
+ doc.actorLink=true;
+ assert.equal(barEntries()[0].img,'actor-art.webp');
+ f.settings.combatBarArtwork='token';
+ assert.equal(barEntries()[0].img,'placed.webp');
+ assert.equal(barEntries()[0].name,'Combat Name');
+ assert.equal(barEntries()[0].fallbackImg,'actor-art.webp');
+ doc.texture.src=null;
+ assert.equal(barEntries()[0].img,'actor-art.webp');
+ f.settings.combatBarArtwork='actor';f.actor.img='icons/svg/mystery-man.svg';
+ doc.texture.src='alternate.webp';
+ assert.equal(barEntries()[0].img,'alternate.webp');
+});
+
+test('outside combat only matching visible scene tokens supply player artwork',()=>{
+ const f=fixture();f.combat.started=false;
+ f.settings.combatBarArtwork='token';f.token.document.texture={src:'placed.webp'};
+ assert.equal(barEntries()[0].img,'placed.webp');
+ f.token.document.hidden=true;
+ assert.equal(barEntries()[0].img,'actor-art.webp');
+ canvas.tokens.placeables=[];
+ assert.equal(barEntries()[0].img,'actor-art.webp');
+});
+
 test('containers never appear for players or GMs, inside or outside combat',()=>{
  const f=fixture();f.actor.type='container';f.token.document.actor=f.actor;
  for(const user of [f.player,f.gm]){

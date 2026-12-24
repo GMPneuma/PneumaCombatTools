@@ -15,7 +15,7 @@ try {
  await page.setContent('<main><div class="form-group"><label>Close Combat Armor Rules</label><button data-key="pneuma-combattools.closeArmorMenu"></button></div><div class="form-group"><label>DeathSave Homebrew</label><button data-key="pneuma-combattools.homebrewMenu"></button></div></main>');
  await page.addStyleTag({content:await readFile('dist/styles/homebrew-badge.css','utf8')});
  await page.evaluate(async()=>{
-   window.foundry={applications:{api:{ApplicationV2:class {},HandlebarsApplicationMixin:Base=>Base}},utils:{getRoute:path=>path}};
+   window.foundry={applications:{api:{ApplicationV2:class {_attachPartListeners(){}},HandlebarsApplicationMixin:Base=>Base}},utils:{getRoute:path=>path}};
    const {groupModuleSettings}=await import('/scripts/settings-layout.js');
    for(let render=0;render<2;render++) groupModuleSettings(document.querySelector('main'));
  });
@@ -25,7 +25,7 @@ try {
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
  await page.addScriptTag({path:fileURLToPath(import.meta.resolve('handlebars/dist/handlebars.js'))});
  await page.evaluate(async({quick,custom})=>{
-   window.foundry={applications:{api:{ApplicationV2:class {},HandlebarsApplicationMixin:Base=>Base}},data:{fields:{ObjectField:class {}}}};
+   window.foundry={applications:{api:{ApplicationV2:class {_attachPartListeners(){}},HandlebarsApplicationMixin:Base=>Base}},data:{fields:{ObjectField:class {}}}};
    const menus=new Map();
    window.saved={};
    window.game={user:{isGM:true},settings:{register(){},registerMenu:(_m,key,menu)=>menus.set(key,menu),
@@ -43,6 +43,8 @@ try {
    form.style.cssText='display:flex;flex-direction:column;height:220px;width:480px';
    document.querySelector('#pneuma-quickhack-settings').replaceWith(form);
    form.innerHTML='<div class="window-content">'+Handlebars.compile(quick)(await app._prepareContext())+'</div>';
+   app._attachPartListeners('content',form.firstElementChild,{});
+   form.addEventListener('click',event=>{if(event.target.closest('button[type=submit]'))event.preventDefault();});
    form.addEventListener('submit',async event=>{
      event.preventDefault();
      const values=Object.fromEntries(new FormData(form));
@@ -196,5 +198,26 @@ try {
  await mode.selectOption('custom');
  assert.equal(await npc.isEnabled(),true);
  assert.equal(await npc.isChecked(),true);
+ await page.setContent(`<div class="pneuma-bar-settings-body"><select name="pneuma-combattools.combatBarArtwork">
+   <option value="actor">Actor</option><option value="token">Token</option></select>
+   <div class="form-group"><input type="checkbox" name="pneuma-combattools.combatBarUnlinkedTokenArt"></div></div>`);
+ await page.evaluate(async()=>{
+   const {CombatBarSettings}=await import('/scripts/combat-bar-settings.js');
+   game.settings.settings=new Map([
+    ['pneuma-combattools.combatBarArtwork',{scope:'user',type:String,choices:{actor:'Actor',token:'Token'}}],
+    ['pneuma-combattools.combatBarUnlinkedTokenArt',{scope:'user',type:Boolean}]
+   ]);
+   game.settings.get=(_m,key)=>saved[key];
+   game.settings.set=async(_m,key,value)=>{saved[key]=value;};
+   new CombatBarSettings().bindForm(document.body);
+ });
+ const source=page.getByRole('combobox'),unlinked=page.locator('input[type=checkbox]');
+ await unlinked.check();
+ await source.selectOption('token');
+ assert.equal(await unlinked.isVisible(),false);
+ assert.deepEqual(await page.evaluate(()=>[saved.combatBarArtwork,saved.combatBarUnlinkedTokenArt]),['token',true]);
+ await source.selectOption('actor');
+ assert.equal(await unlinked.isVisible(),true);
+ assert.equal(await unlinked.isChecked(),true);
  console.log('Settings subform browser checks passed.');
 } finally {await browser.close();}

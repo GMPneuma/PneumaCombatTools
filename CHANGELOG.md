@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.12 - 2026-12-24
+
+- Choose actor or token artwork on the Combat Bar. In actor mode, optionally use token art for unlinked tokens.
+- Fix settings saves when a click handler cancels submission. Report hidden validation errors and confirm Status Effects saves.
+
 ## 2.0.11 - 2026-12-24
 
 - Automatic NPC evasion now supports Homebrew. Free and penalized rolls respect round limits. The GM chooses when LUCK, area movement costs or Cover Up are involved. Players keep control of their actors.

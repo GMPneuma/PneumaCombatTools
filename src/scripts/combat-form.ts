@@ -22,7 +22,23 @@ export abstract class CombatForm extends HandlebarsApplicationMixin(ApplicationV
 
   protected override _attachPartListeners(partId: string, content: HTMLElement, options: object): void {
     super._attachPartListeners(partId, content, options);
-    if (partId === "content") this.bindForm(content);
+    if (partId !== "content") return;
+    this.bindForm(content);
+    // Custom Quickhacks reads its own draft. Cleanup actions are not settings saves.
+    const save = content.querySelector<HTMLButtonElement>('.pneuma-combat-save-footer button[type="submit"]');
+    if (save?.closest(".pneuma-quickhack-manager")) return;
+    save?.addEventListener("click", event => {
+      event.preventDefault();
+      if (this.#submission) return;
+      if (!save.form) return ui.notifications?.error("The settings form is unavailable. Reopen this window.");
+      const invalid = save.form.querySelector<HTMLInputElement>("input:invalid, select:invalid, textarea:invalid");
+      if (invalid && !invalid.getClientRects().length) {
+        const tab = invalid.closest<HTMLElement>(".tab")?.dataset.tab;
+        if (tab) content.querySelector<HTMLButtonElement>(`button[data-tab="${tab}"]`)?.click();
+        ui.notifications?.error((invalid.getAttribute("aria-label") || invalid.name || "Setting") + ": " + invalid.validationMessage);
+      }
+      save.form.requestSubmit(save);
+    });
   }
 
   protected bindForm(_root: HTMLElement): void {}

@@ -23,6 +23,8 @@ Module Settings groups: Attack & Damage Cards; Combat Rules; Movement & Initiati
 | `combatBarDefaultMovement` | Combat bar: movement for new combats | world | default | [combat-bar-state.ts:89](../src/scripts/combat-bar-state.ts) |
 | `combatBar` | Show combat bar | user | true | [combat-bar.ts:363](../src/scripts/combat-bar.ts) |
 | `combatBarDock` | Combat bar position | user | bottom-left | [combat-bar.ts:367](../src/scripts/combat-bar.ts) |
+| `combatBarArtwork` | Combat Bar artwork | user | actor | [combat-bar.ts:651](../src/scripts/combat-bar.ts) |
+| `combatBarUnlinkedTokenArt` | For unlinked tokens, show token artwork. | user | false | [combat-bar.ts:656](../src/scripts/combat-bar.ts) |
 | `combatBarSize` | Combat bar portrait size | user | 40 | [combat-bar.ts:372](../src/scripts/combat-bar.ts) |
 | `combatBarOrientation` | Combat bar layout | user | vertical | [combat-bar.ts:377](../src/scripts/combat-bar.ts) |
 | `combatBarNameOnly` | Show name only | user | false | [combat-bar.ts:385](../src/scripts/combat-bar.ts) |

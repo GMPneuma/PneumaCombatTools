@@ -6,6 +6,8 @@ The bar follows the active, started encounter for the canvas scene. Portrait con
 
 Use the gear or Module Settings → Combat Bar Configure for bottom-left/top-right placement, horizontal/vertical layout, portrait size and tooltip preferences. Display settings are personal. A top-right bar temporarily moves Biomonitor left without overwriting its saved side.
 
+Choose **Actor** (default) or **Token** under **Combat Bar artwork**. With Actor selected, enable **For unlinked tokens, show token artwork.** to use placed artwork for unlinked tokens only. Each user saves this preference independently. If the preferred artwork is unavailable, the other source is used.
+
 Outside combat, players see their assigned character; GMs see the assigned characters of online players. Characters appear even without tokens on the current scene. Shared assignments appear once. Double-click opens the character sheet; token selection, ping and pan require a matching scene token. The bar can be minimized. Encounter-only controls remain unavailable.
 
 ## Shared movement modes

@@ -85,6 +85,28 @@ try {
  const flyouts=(await readFile(output+'/scripts/combat-bar-flyout.js','utf8')).replace(/^import .*;\s*/gm,'');
  await page.addScriptTag({type:'module',content:(await readFile(output+'/scripts/update-path.js','utf8'))+'\n'+state+'\n'+flyouts+'\n'+biomonitor+'\nconst registerBarTurns=()=>{};const bindRosterEKGPreview=()=>{};const clearRosterEKGPreview=()=>{};const requestEndTurn=async combat=>{calls.gmRequests=(calls.gmRequests??0)+1;return combat.nextTurn();};\n'+source+'\nregisterCombatBar();emit("canvasReady");'});
  const bar=page.locator('#pneuma-combat-bar');await bar.waitFor();
+ const images=()=>bar.locator('.pneuma-bar-token img').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('src')));
+ const originalArt=await images();
+ await page.evaluate(()=>{
+  tokens[0].document.actorLink=false;tokens[1].document.actorLink=true;
+  tokens[0].document.texture.src=tokens[1].actor.img;
+  tokens[1].document.texture.src=tokens[0].actor.img;
+  game.settings.set('','combatBarUnlinkedTokenArt',true);
+ });
+ assert.deepEqual(await images(),[originalArt[1],originalArt[1],originalArt[2]]);
+ await page.evaluate(()=>{
+  tokens[0].document.actorLink=true;
+  emit('updateToken',tokens[0].document,{actorLink:true});
+ });
+ assert.deepEqual(await images(),originalArt);
+ await page.evaluate(()=>game.settings.set('','combatBarArtwork','token'));
+ assert.deepEqual(await images(),[originalArt[1],originalArt[0],originalArt[2]]);
+ await page.evaluate(()=>{
+  game.settings.set('','combatBarArtwork','actor');
+  game.settings.set('','combatBarUnlinkedTokenArt',false);
+ });
+ assert.deepEqual(await images(),originalArt);
+ console.log('Combat Bar artwork checks passed for Actor, Token, relinking and the unlinked override.');
  await page.evaluate(()=>{
   window.meatspaceScene=canvas.scene;
   canvas.scene={id:'net',uuid:'Scene.net'};

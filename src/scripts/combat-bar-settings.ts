@@ -23,6 +23,13 @@ export class CombatBarSettings extends CombatForm {
   protected override bindForm(root: HTMLElement) {
     super.bindForm(root);
     combatBarPositionControls(root);positionNotice(root);
+    const artwork = root.querySelector<HTMLSelectElement>('select[name="pneuma-combattools.combatBarArtwork"]');
+    const unlinked = root.querySelector('[name="pneuma-combattools.combatBarUnlinkedTokenArt"]')?.closest<HTMLElement>(".form-group");
+    if (artwork && unlinked) {
+      const sync = () => { unlinked.hidden = artwork.value !== "actor"; };
+      artwork.addEventListener("change", sync);
+      sync();
+    }
     root.querySelectorAll<HTMLInputElement|HTMLSelectElement>("input[name], select[name]").forEach(input => {
       input.addEventListener("change",()=>{
         const value=input instanceof HTMLInputElement && input.type==="checkbox"?input.checked:input.value;
@@ -45,6 +52,6 @@ export function openCombatBarSettings():void {
 }
 
 export function registerCombatBarSettings():void{
- for(const key of ["combatBarDock","combatBarFullWidth","combatBarResizeMacros","combatBarSize","combatBarOrientation","combatBarNameOnly"]){const setting=game.settings!.settings.get(MODULE+"."+key as keyof SettingConfig);if(setting)setting.config=false;}
- game.settings!.registerMenu(MODULE,"combatBarSettings",{name:"Combat Bar",label:"Configure",hint:"Position, portrait size and tooltip instructions.",icon:"fas fa-users",type:CombatBarSettings,restricted:false});
+ for(const key of COMBAT_BAR_SETTING_KEYS){if(key==="combatBarDefaultMovement")continue;const setting=game.settings!.settings.get(MODULE+"."+key as keyof SettingConfig);if(setting)setting.config=false;}
+ game.settings!.registerMenu(MODULE,"combatBarSettings",{name:"Combat Bar",label:"Configure",hint:"Position, portrait artwork, size and tooltip instructions.",icon:"fas fa-users",type:CombatBarSettings,restricted:false});
 }

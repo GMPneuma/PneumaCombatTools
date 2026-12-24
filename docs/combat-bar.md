@@ -12,7 +12,9 @@ The bottom-left vertical bar is bounded by canvas-tool clearance; the horizontal
 
 ## Portrait and turn actions
 
-Portraits use actor artwork and native combatant visibility. Selection, permitted sheet opening, native context actions, pan/ping and GM pull-pings retain permission checks. The round control offers GM native Roll All, Roll NPC and Reset Initiative actions. End Turn is available to the GM or active participant's owner, coordinated through the GM. Native right-click combatant controls include Roll Initiative.
+Choose **Actor** (default) or **Token** under **Combat Bar artwork**. With Actor selected, enable **For unlinked tokens, show token artwork.** to use placed artwork for unlinked tokens only. Each user saves this preference independently. If the preferred artwork is unavailable, the other source is used.
+
+Portraits follow native combatant visibility. Selection, permitted sheet opening, native context actions, pan/ping and GM pull-pings retain permission checks. The round control offers GM native Roll All, Roll NPC and Reset Initiative actions. End Turn is available to the GM or active participant's owner, coordinated through the GM. Native right-click combatant controls include Roll Initiative.
 
 The bar follows the active started encounter for the canvas scene. On a NET scene configured by Pneuma's NETTools, the bar follows the encounter supplied by the run on its linked meatspace scene. The existing End Turn control advances that encounter. Start encounters from the meatspace scene. Outside combat it shows eligible scene tokens: player-owned visible tokens for players and connected players' owned tokens for the GM.
 
