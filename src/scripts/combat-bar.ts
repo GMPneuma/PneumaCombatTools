@@ -1,5 +1,5 @@
 import type {NativeSettingScope} from "./user-scope.js";
-import {tokenPositionOnly,updateTouchesPath} from "./update-path.js";
+import {netCommandOnly,tokenPositionOnly,updateTouchesPath} from "./update-path.js";
 import {openCombatBarSettings} from "./combat-bar-settings.js";
 import {barCombat, barEntries, canEndTurn, netCombatContext, movementMode, MOVEMENT_MODES, registerBarMovement, validMode, type BarEntry} from "./combat-bar-state.js";
 import {requestEndTurn,registerBarTurns} from "./combat-bar-turn.js";
@@ -293,8 +293,7 @@ function row(entry: BarEntry): HTMLElement {
   const title = game.settings!.get(MODULE, "combatBarNameOnly") ? entry.name
     : `${entry.name} — click to select; hold to ping; Shift-click to pan; double-click for sheet${game.user?.isGM ? "; Shift-hold to pan players" : ""}`;
   const portrait = button("", title, "token");
-  portrait.classList.add("pneuma-bar-token");
-  portrait.classList.toggle("active", entry.active);
+  portrait.className = "pneuma-bar-token";
   portrait.disabled = !entry.token && !entry.combatant?.actor && !entry.actor;
   const img = document.createElement("img");
   img.src = entry.img;
@@ -664,8 +663,9 @@ export function registerCombatBar(): void {
     });
   });
   for (const hook of ["ready", "canvasReady", "renderPlayers", "renderSceneNavigation", "renderSceneControls", "collapseSidebar", "renderSidebar", "renderCombatTracker", "createToken", "deleteToken",
-    "updateUser", "userConnected", "createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant"] as const)
+    "userConnected", "createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant"] as const)
     Hooks.on(hook, refresh);
+  Hooks.on("updateUser", (_user, changes) => { if (!netCommandOnly(changes)) refresh(); });
   Hooks.on("updateScene", (scene: Scene, changes: Record<string, unknown>) => {
     if (scene.id === canvas?.scene?.id && updateTouchesPath(changes, "flags.pneuma-nettools")) refresh();
   });

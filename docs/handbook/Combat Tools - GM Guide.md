@@ -19,7 +19,7 @@ Tracked QuickHack, EMP disablement and homebrew evasion require the proper start
 
 ## Run attacks and area effects
 
-Let owners answer defense and resistance requests. Resolve NPC choices or enable eligible RAW NPC evasion automation. The attack's visible result waits for the required response; damage and effects still need their own application steps.
+Let owners answer defense and resistance requests. Resolve NPC choices or enable automatic NPC evasion under RAW or Homebrew. The attack's visible result waits for the required response; damage and effects still need their own application steps.
 
 For area attacks, check recipients and geometry before proceeding. A missed explosive attack waits for the GM to place the actual landing point. Cover, terrain damage, destruction and immunity remain GM rulings; use the provided target overrides when needed. Damage on a miss requires the explicit GM allowance on supported cards.
 

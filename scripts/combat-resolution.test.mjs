@@ -108,6 +108,36 @@ function message(id,combatId="combat") {
 const request=(id,action,extra={})=>serialized({id:Math.random()+"",user:"owner",message:id,action,...extra});
 const defense=()=>({total:18,html:"defense",dice:[],bonus:1,fee:2,penalty:0});
 
+test("automatic NPC homebrew defense uses round allowances and penalties but leaves LUCK to the GM",async()=>{
+  const {automateEvasion,skipUnavailableEvasion}=await import("../dist/scripts/combat-resolution.js");
+  setup();game.user=game.users.get("gm");actor.hasPlayerOwner=false;
+  globalThis.Roll={fromJSON:JSON.parse};globalThis.renderTemplate=async()=>"<div>Evasion</div>";
+  const getSetting=game.settings.get;
+  game.settings.get=(m,k)=>k==="npcAutoEvasion"?true:getSetting(m,k);
+  config.reflex.free=true;config.rule="cumulative2";
+  const rolls=[];
+  actor.items.push({type:"skill",name:"Evasion",createRoll(){return {
+    luck:3,penalty:0,addMod([mod]){this.penalty=mod.value;},
+    async roll(){rolls.push([this.penalty,this.luck]);this.resultTotal=20+this.penalty;},
+    wasCritical:()=>false,toJSON(){return {total:this.resultTotal};},render:async()=>"<div>dice</div>"
+  };}});
+  for(const [id,rule,penalty] of [["free","cumulative2",0],["second","cumulative2",-2],["third","cumulative2",-4],["flat","flat",-4]]){
+    config.rule=rule;
+    const msg=message(id);await automateEvasion(msg);
+    const result=msg.flags["pneuma-combattools"].exchange;
+    assert.equal(result.state,"resolved");assert.equal(result.defense.total,20+penalty);
+    assert.equal(result.defense.penalty,penalty);
+  }
+  config.rule="luckAfterFree";
+  const paid=message("paid");await automateEvasion(paid);
+  assert.equal(paid.flags["pneuma-combattools"].exchange.state,"waiting");
+  assert.equal(actor.system.stats.luck.value,5);
+  config.rule="noAdditional";
+  const capped=message("capped");skipUnavailableEvasion(capped.flags["pneuma-combattools"].exchange,actor,game.combat);
+  await automateEvasion(capped);assert.equal(capped.flags["pneuma-combattools"].exchange.state,"resolved");
+  assert.deepEqual(rolls,[[0,0],[-2,0],[-4,0],[-4,0]]);
+});
+
 test("Smart Ammunition snapshots separate miss windows, modes and roll modifiers",async()=>{
   const {smartShot,eligibleSmartShot}=await import("../dist/scripts/smart-ammo.js");
   const roll={total:-3,resultTotal:11,mods:[{value:-4},{value:2}],additionalMods:[-1,3],luck:2};

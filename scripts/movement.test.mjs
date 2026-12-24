@@ -54,6 +54,27 @@ test('reset clears native history only after the token update succeeds',async()=
  await resetMovement(f.token);
  assert.equal(f.doc.x,0);assert.deepEqual(f.doc.movementHistory,[]);
 });
+test('Reset after a corner displaces to the exact start and retains movement if the destination is rejected',async()=>{
+ const f=fixture();
+ f.commit({x:200});f.commit({y:200});f.commit({elevation:9});
+ f.doc.movementHistory=[{x:200,y:0,cost:4},{x:200,y:200,cost:4}];
+ const update=f.doc.update;
+ let blocked=true;
+ f.doc.update=async(changes,options)=>{
+   assert.deepEqual(options.movement.t.waypoints,[{x:0,y:0,elevation:5,action:'displace',snapped:false}]);
+   if(blocked){const {x,y,elevation,...metadata}=changes;return update(metadata,options);}
+   return update(changes,options);
+ };
+ await resetMovement(f.token);
+ assert.deepEqual(f.doc._source,{x:200,y:200,elevation:9});
+ assert.equal(currentMovement(f.doc).onFoot,8);
+ assert.equal(f.doc.movementHistory.length,2);
+ blocked=false;
+ await resetMovement(f.token);
+ assert.deepEqual(f.doc._source,{x:0,y:0,elevation:5});
+ assert.equal(currentMovement(f.doc).onFoot,0);
+ assert.deepEqual(f.doc.movementHistory,[]);
+});
 test('the overhead counter follows native cost and suppresses the token waypoint tags',()=>{
  const f=fixture();
  globalThis.requestAnimationFrame=()=>0;

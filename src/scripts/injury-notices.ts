@@ -71,7 +71,8 @@ export function registerInjuryNotices(){
   registerNativeWrapper(CONFIG.Actor.documentClass.prototype,"applyActiveEffects",function(wrapped,...args){const result=wrapped(...args);applyInjuryMoveFloor(this as Actor);return result;},"WRAPPER");
   for(const actor of allActors()){
    known.set(actor.uuid,snapshot(actor));
-   if(needsMoveFloor(actor))actor.prepareData();
+   // Rebuild from source so RED does not apply additive effects to already-prepared stats.
+   if(needsMoveFloor(actor))actor.reset();
   }
  });
  for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)Hooks.on(hook,(doc:Item|ActiveEffect)=>{

@@ -2,7 +2,7 @@ import type {NativeSettingScope} from "./user-scope.js";
 import {playNotificationSound} from "./notification-sounds.js";
 import {displayedEncounter} from "./encounter.js";
 import {postHUDMessage} from "./hud-messages.js";
-import {updateTouchesPath} from "./update-path.js";
+import {netCommandOnly,updateTouchesPath} from "./update-path.js";
 const M="pneuma-combattools";
 declare global {interface SettingConfig {
   "pneuma-combattools.nextTurnMarker":boolean;
@@ -76,7 +76,8 @@ export function registerTurnAlerts():void {
     if(["round","turn","active","scene","settings"].some(path=>updateTouchesPath(changes,path)))refresh();
   });
   Hooks.on("deleteCombat",(combat:Combat)=>{seen.delete(combat.id!);refresh();});
-  for(const hook of ["canvasReady","createCombatant","updateCombatant","deleteCombatant","updateUser"] as const)Hooks.on(hook,refresh);
+  for(const hook of ["canvasReady","createCombatant","updateCombatant","deleteCombatant"] as const)Hooks.on(hook,refresh);
+  Hooks.on("updateUser",(_user,changes)=>{if(!netCommandOnly(changes))refresh();});
   Hooks.on("updateSetting",(setting:{key?:string})=>{if(setting.key?.startsWith(M+".turnMarker")||setting.key===M+".nextTurnMarker")refresh();});
   Hooks.on("updateActor",(actor:Actor)=>{if(actor.uuid===watchedToken?.actor?.uuid)refresh();});
   Hooks.on("updateToken",(token:TokenDocument)=>{if(token===watchedToken?.document)refresh();});

@@ -6,7 +6,7 @@ Current implementation: Combat Tools 0.8.1; source-reviewed 2026-09-23.
 
 Target HUD attacks use native CPR rolls and equipment. Combat Tools captures the result once, stores an exchange on the ChatMessage, and withholds its result/dice presentation until the defense choice. This is the implemented sequence; it is not a claim that the native attack is rolled after Evasion.
 
-Eligible defenders choose **Evade** or **Don't Evade**. GM unaware-defender handling removes inappropriate defense choices. Native Evasion supplies its roll and modifiers. Homebrew costs/free allowances belong to the originating started Combat. RAW-only NPC automation is optional. After resolution, the same card reveals the rolls and result; damage remains a separate step.
+Eligible defenders choose **Evade** or **Don't Evade**. GM unaware-defender handling removes inappropriate defense choices. Native Evasion supplies its roll and modifiers. Homebrew costs/free allowances belong to the originating started Combat. Optional NPC automation rolls free and penalized evasions under RAW and Homebrew. The GM decides whether to pay LUCK. After resolution, the same card reveals the rolls and result; damage remains a separate step.
 
 ## Damage controls
 

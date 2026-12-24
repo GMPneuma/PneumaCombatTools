@@ -32,7 +32,7 @@ import {publicAreaState as flag, fullAreaState, privateAreaRecord, detailFor, gm
 import {movePrivateAttachments} from "./private-attachments.js";
 import { requireCombatSocket } from "../socket-health.js";
 import {GMRequests} from "../gm-request.js";
-import { evasionDialog, smokeAttackDialog, diceJSON, showSavedDice, messageDiceAudience, nativeCard, rollHidden, spendBonusLuck, type RollItem, type DiceAudience } from "../native-combat.js";
+import { applyEvasionModifier, evasionDialog, smokeAttackDialog, diceJSON, showSavedDice, messageDiceAudience, nativeCard, rollHidden, spendBonusLuck, type RollItem, type DiceAudience } from "../native-combat.js";
 import { thrownRollItem, improvisedSource } from "../thrown-weapons.js";
 import { getTable } from "../dv-hover.js";
 import { tableResultDV } from "../dv-data.js";
@@ -596,7 +596,11 @@ async function respondArea(message:ChatMessage,data:AreaAttack,row:TargetRow,key
     let roll=item.createRoll("skill",actor);
     const choice=data.kind==="suppression"?undefined:fullAreaState(message)?.rows.find(r=>r.uuid===row.uuid)?.claim?.offer;
     if(data.kind!=="suppression"&&!choice)throw Error("AoE evasion reservation is unavailable.");
-    if(automatic){if(!automaticArea(actor,data))throw Error("Automatic area evasion requires RAW rules.");roll.luck=0;}
+    if(automatic){
+      if(!automaticArea(actor,data)||!choice||choice.cost)return;
+      applyEvasionModifier(roll,choice.penalty);
+      roll.luck=0;
+    }
     else if(choice ? !await evasionDialog(roll,actor,item,choice.penalty,choice.cost,skipDialog) : !await roll.handleRollDialog({ctrlKey:skipDialog,metaKey:false,type:"pneuma-area"},actor,item))return;
     checkedLuck(Number(foundry.utils.getProperty(actor,"system.stats.luck.value")),choice?.cost??0,roll.luck);
     if(data.kind!=="suppression"){const blocked=evasionBlocked(actor);if(blocked)throw Error(blocked);}
@@ -648,7 +652,7 @@ async function syncTemplate(message:ChatMessage,data:AreaAttack) {
 
 function automaticArea(actor:Actor,data:AreaAttack) {
   const s=data.settings;
-  return automaticNPCEvasion(actor)&&data.kind!=="suppression"&&s.evade==="raw"&&!s.evadePenalty&&!s.evadeMove&&!s.evadeBorrow&&!s.evadeOnce&&!s.coverUp;
+  return automaticNPCEvasion(actor)&&data.kind!=="suppression"&&s.evade!=="none"&&!s.evadeMove&&!s.evadeBorrow&&!s.coverUp;
 }
 function syncAreaVisibility(template: MeasuredTemplate): void {
   if (!foundry.utils.getProperty(template.document, `flags.${MODULE}.areaShape`)) return;
@@ -667,7 +671,9 @@ export async function automateArea(message:ChatMessage) {
     for(const original of data.rows){
       const current=fullAreaState(message);const row=current?.rows.find(r=>r.uuid===original.uuid);
       if(!current||row?.state!=="waiting"||!row.eligible)continue;
-      const actor=await actorAt(row.uuid);if(!automaticArea(actor,current)||evasionBlocked(actor))continue;
+      const actor=await actorAt(row.uuid);if(!automaticArea(actor,current))continue;
+      const choice=areaEvasionOffer(actor,current.settings,resolveEncounter(current.exchange));
+      if(!choice.allowed||choice.cost)continue;
       await respond(message,current,row,true);
     }
   }finally{autoRows.delete(message.id!);}

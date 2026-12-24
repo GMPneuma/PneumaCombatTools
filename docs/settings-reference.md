@@ -11,7 +11,7 @@ Module Settings groups: Attack & Damage Cards; Combat Rules; Movement & Initiati
 - Crew HUD integration appears only when Crew Tools is active.
 - Show armor controls on normal damage cards defaults off; ad-hoc damage always shows them.
 - BL-020 (implemented locally, 2026-10-28): **Ablate Armor even if hit doesn't penetrate.** is a GM world setting under Attack & Damage Cards beside **MA does not ablate armor**, disabled by default and marked with the red homebrew beer mug. Positive damage stopped by armor applies the attack's normal ablation amount. Armor bypass, zero-ablation attacks and shield-only hits are excluded; Cover Up retains its existing double ablation without an extra application. Live Foundry verification remains pending.
-- Automatic NPC evasion requires RAW and excludes player-owned characters.
+- Automatic NPC evasion supports RAW and Homebrew for actors without player owners. The GM decides on LUCK costs, area MOVE costs, borrowing and Cover Up.
 - Homebrew Evasion, area profiles, EMP behavior, custom statuses and QuickHack audiences have dedicated subforms.
 - The combat-resolution master switch and Test status HUD are removed.
 - Neural Intrusion screen-effect preferences belong to Visual Tools, not this module.
@@ -29,7 +29,7 @@ Module Settings groups: Attack & Damage Cards; Combat Rules; Movement & Initiati
 | `criticalInjuries` | Critical injuries | GM menu | Configure damage types | [critical-settings.ts:39](../src/scripts/critical-settings.ts) |
 | `alwaysShowEKG` | Always show EKG | world | false | [ekg-hover.ts:46](../src/scripts/ekg-hover.ts) |
 | `empBehaviorMenu` | EMP Effect behavior | GM menu | Configure | [emp-settings.ts:44](../src/scripts/emp-settings.ts) |
-| `npcAutoEvasion` | Automatic NPC evasion (RAW only) | world | false | [evasion-settings.ts:115](../src/scripts/evasion-settings.ts) |
+| `npcAutoEvasion` | Automatic NPC evasion | world | false | [evasion-settings.ts:88](../src/scripts/evasion-settings.ts) |
 | `evasionEligibility` | Ranged Evasion | world | raw | [evasion-settings.ts:116](../src/scripts/evasion-settings.ts) |
 | `configureEvasion` | Configure homebrew | GM menu | Homebrew | [evasion-settings.ts:126](../src/scripts/evasion-settings.ts) |
 | `crewHUDIntegration` | Integrate with Pneuma’s Crew Tools HUD | user | true | [eye-hud.ts:663](../src/scripts/eye-hud.ts) |

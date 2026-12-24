@@ -19,7 +19,7 @@ import {refreshChatMessage,  bindCardAction, opposedButton, opposedSections, rol
 import { damageContent, handleDamage, renderDamage, type DamageState, type DamageRequest } from "./damage-flow.js";
 import { homebrew, automaticNPCEvasion } from "./evasion-settings.js";
 import { checkedLuck, evasionButtonLabel, evasionOffer, type EvasionOffer } from "./evasion-rules.js";
-import { attackDialog, registerAttackDialog, diceJSON, evasionDialog, showDiceAs, messageDiceAudience, nativeCard, registerEvasionDialog, rollHidden, spendBonusLuck,
+import { attackDialog, registerAttackDialog, diceJSON, applyEvasionModifier, evasionDialog, showDiceAs, messageDiceAudience, nativeCard, registerEvasionDialog, rollHidden, spendBonusLuck,
   type RollItem } from "./native-combat.js";
 import { distanceWithElevation, tableResultDV } from "./dv-data.js";
 import { getTable } from "./dv-hover.js";
@@ -426,7 +426,12 @@ async function respond(message: ChatMessage, evade: boolean, automatic = false, 
     const skill = findNativeItem(actor.items, "Evasion") as RollItem | undefined;
     if (!skill) throw new Error("The defender has no Evasion skill item.");
     const roll = skill.createRoll("skill", actor);
-    if(automatic){if(!automaticNPCEvasion(actor)||claim.offer.penalty||claim.offer.cost)throw Error("Automatic evasion requires RAW rules.");roll.luck=0;}
+    if(automatic){
+      // Another defense may have used the last free evasion before this claim.
+      if(!automaticNPCEvasion(actor)||claim.offer.cost)return;
+      applyEvasionModifier(roll,claim.offer.penalty);
+      roll.luck=0;
+    }
     else if (!await evasionDialog(roll, actor, skill, claim.offer.penalty, claim.offer.cost, skipDialog)) return;
     checkedLuck(Number(foundry.utils.getProperty(actor, "system.stats.luck.value")), claim.offer.cost, roll.luck);
     await rollHidden(roll);
@@ -541,6 +546,15 @@ export function decorateCombatMessage(root: HTMLElement, data: Exchange): void {
   root.dataset.pneumaDamageState = data.damage?.status ?? "none";
   root.dataset.pneumaOutcome = data.state === "resolved" ? (data.hit ? "hit" : "miss") : "none";
 }
+export async function automateEvasion(message: ChatMessage): Promise<void> {
+  const data = flag<Exchange>(message, "exchange");
+  if (authority()?.id !== game.user?.id || data?.state !== "waiting") return;
+  const actor = await tokenActor(data.defender);
+  if (!automaticNPCEvasion(actor)) return;
+  const choice = offer(actor, data.ranged, currentCombat(data));
+  if (choice.allowed && !choice.cost) await respond(message, true, true);
+}
+
 export function registerCombatResolution(): void {
   for (const [key, name, hint, value] of [
     ["smartAmmoHomebrew", "Simplified Smart Ammunition (homebrew)", "Standard Smart Ammunition may reroll any missed attack once with its original modifiers.", false],
@@ -551,12 +565,7 @@ export function registerCombatResolution(): void {
   registerAttackDialog();
   const refreshPending = () => pendingCards.refresh();
   const autoDefend = (message: ChatMessage) => {
-    const data=flag<Exchange>(message,"exchange");
-    if(authority()?.id!==game.user?.id||data?.state!=="waiting")return;
-    void tokenActor(data.defender).then(async actor=>{
-      if(!automaticNPCEvasion(actor))return;
-      if(offer(actor,data.ranged,currentCombat(data)).allowed)await respond(message,true,true);
-    }).catch(error=>ui.notifications!.error("NPC evasion: "+(error as Error).message));
+    void automateEvasion(message).catch(error=>ui.notifications!.error("NPC evasion: "+(error as Error).message));
   };
   Hooks.on("createChatMessage", (message:ChatMessage) => { pendingCards.remember(message); autoDefend(message); });
   Hooks.on("updateChatMessage", (message:ChatMessage, changes:object) => {

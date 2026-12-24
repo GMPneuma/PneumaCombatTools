@@ -1,3 +1,21 @@
+/** NET commands travel as User flags. Keep mixed and unknown updates observable. */
+export function netCommandOnly(changes?: object): boolean {
+  let found = false;
+  function visit(data: object, prefix = ""): boolean {
+    return Object.entries(data).every(([key, value]) => {
+      const path = prefix + key;
+      if (path === "_id") return true;
+      if (path === "flags.pneuma-nettools.request" || path === "flags.pneuma-nettools.reply") {
+        found = true;
+        return true;
+      }
+      return (path === "flags" || path === "flags.pneuma-nettools") &&
+        !!value && typeof value === "object" && visit(value, path + ".");
+    });
+  }
+  return !!changes && visit(changes) && found;
+}
+
 /** Foundry updates may mix nested objects, dotted keys and -= deletion keys. */
 export function updateTouchesPath(changes: object, path: string): boolean {
   const visit = (value: object, prefix = ""): boolean => Object.entries(value).some(([key, next]) => {

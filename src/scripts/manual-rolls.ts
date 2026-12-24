@@ -1,3 +1,4 @@
+import {netCommandOnly} from "./update-path.js";
 import type {NativeSettingScope} from "./user-scope.js";
 import {cprModuleURL} from "./cpr-module-url.js";
 import {combatDialog, promptCombatDialog, refreshCombatDialog} from "./combat-dialog.js";
@@ -595,7 +596,7 @@ async function characterRollPrompt(kind: "skill" | "roleAbility") {
   };
   for(const event of ["updateActor","createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"] as const)
     hooks.push([event,Hooks.on(event,refresh)]);
-  hooks.push(["updateUser",Hooks.on("updateUser",(user:User)=>{if(user.id===game.user?.id){refreshCombatDialog(dialog, content());}})]);
+  hooks.push(["updateUser",Hooks.on("updateUser",(user:User,changes)=>{if(user.id===game.user?.id&&!netCommandOnly(changes)){refreshCombatDialog(dialog, content());}})]);
   void dialog.render({force:true});
 }
 let closeRollFlyout: (()=>void) | undefined;

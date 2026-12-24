@@ -487,7 +487,7 @@ try {
    await page.evaluate(size=>game.settings.set('','combatBarSize',String(size)),size);
    const dimensions=await page.evaluate(()=>{
      const box=s=>document.querySelector(s).getBoundingClientRect();
-     return {player:box('#pneuma-bottom-dock > button').width,macro:box('#hotbar .macro').width,portrait:box('.pneuma-bar-token').width,right:box('#pneuma-bottom-dock').right,
+     return {player:box('#pneuma-bottom-dock > button').width,macro:box('#hotbar .macro').width,portrait:box('#pneuma-combat-bar .combatant').width,right:box('#pneuma-bottom-dock').right,
        controls:box('#pneuma-combat-bar footer').left,list:box('#pneuma-combat-bar ol').left,turns:box('#pneuma-combat-bar header').left,hotbar:box('#hotbar').left};
    });
    assert.equal(dimensions.player,size+2);assert.equal(dimensions.macro,size+2);assert.equal(dimensions.portrait,size+2);
@@ -496,7 +496,7 @@ try {
  }
  await page.evaluate(()=>game.settings.set('','combatBarResizeMacros',false));
  assert.equal(await page.locator('#hotbar .macro').first().evaluate(e=>e.getBoundingClientRect().width),50);
- assert.equal(await page.locator('.pneuma-bar-token').first().evaluate(e=>e.getBoundingClientRect().width),98);
+ assert.equal(await bar.locator('.combatant').first().evaluate(e=>e.getBoundingClientRect().width),98);
  await page.evaluate(()=>game.settings.set('','combatBarSize','64'));
  assert.equal(await page.locator('#hotbar .macro').first().evaluate(e=>e.getBoundingClientRect().width),50);
  await page.evaluate(()=>game.settings.set('','combatBarResizeMacros',true));

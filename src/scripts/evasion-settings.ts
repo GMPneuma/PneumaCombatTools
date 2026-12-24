@@ -79,11 +79,13 @@ class EvasionHomebrewForm extends CombatForm {
 
 /** Shared settings for Combat Tools ranged-evasion resolution. */
 export function automaticNPCEvasion(actor:Actor):boolean {
-  return !!game.settings!.get(MODULE,"npcAutoEvasion")&&game.settings!.get(MODULE,"evasionEligibility")==="raw"&&!actor.hasPlayerOwner;
+  if (!game.settings!.get(MODULE,"npcAutoEvasion") || actor.hasPlayerOwner) return false;
+  const mode=game.settings!.get(MODULE,"evasionEligibility");
+  return mode==="raw" || mode==="custom";
 }
 export function registerEvasionSettings() {
   game.settings!.register<boolean, typeof MODULE, "skipIneligibleEvasion">(MODULE,"skipIneligibleEvasion",{name:"Skip ineligible evasion",hint:"Resolve targets with no evasion or alternate area defense against the attack DV.",scope:"world",config:true,type:Boolean,default:true});
-  game.settings!.register<boolean, typeof MODULE, "npcAutoEvasion">(MODULE,"npcAutoEvasion",{name:"Automatic NPC evasion (RAW only)",hint:"Eligible NPCs roll without a GM dialog. Inactive with homebrew evasion; AoE also requires RAW eligibility, no evasion penalties, movement costs or Cover Up.",scope:"world",config:true,type:Boolean,default:false});
+  game.settings!.register<boolean, typeof MODULE, "npcAutoEvasion">(MODULE,"npcAutoEvasion",{name:"Automatic NPC evasion",hint:"Eligible NPCs automatically roll under RAW or Homebrew, including penalties. The GM decides when evasion costs LUCK or area rules use MOVE, borrowing or Cover Up. Player-owned actors always choose.",scope:"world",config:true,type:Boolean,default:false});
   game.settings!.register<"raw" | "none" | "custom", typeof MODULE, "evasionEligibility">(MODULE, "evasionEligibility", {
     scope: "world", config: true, name: "PNEUMA_COMBAT_TOOLS.EvasionEligibilityName",
     hint: "PNEUMA_COMBAT_TOOLS.EvasionEligibilityHint", type: String, default: "raw",
@@ -112,7 +114,7 @@ export function registerEvasionSettings() {
     const npc = root.querySelector<HTMLInputElement>('[name="pneuma-combattools.npcAutoEvasion"]');
     const sync = () => {
       button.disabled = select.value !== "custom" || !game.user!.isGM;
-      if (npc) npc.disabled = select.value !== "raw";
+      if (npc) npc.disabled = select.value === "none" || !game.user!.isGM;
     };
     select.addEventListener("change", sync);
     sync();

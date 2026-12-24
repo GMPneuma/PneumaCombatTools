@@ -220,16 +220,17 @@ Hooks.once("init", () => {
     }
 
     protected override _canHUD(user: User, event?: TokenPointer) {
+      if (!this.actor) return false;
       return super._canHUD(user, event) || (!!event && this.useCombatMenu(event));
     }
 
     protected override _onClickRight(event: TokenPointer) {
+      if (!this.actor) { this.combatClick = false; return false; }
       if (usesNetHud(this)) {
         this.combatClick = false;
         selection = undefined;
         return super._onClickRight(event);
       }
-      if (!this.actor) { this.combatClick = false; selection = undefined; void tokenHUD()?.close(); event.stopPropagation(); return; }
       this.combatClick = this.useCombatMenu(event);
       const pointer = event as TokenPointer & PIXI.FederatedPointerEvent;
       selection = { target: this, attacker: selectedAttacker(), combatOnly: this.combatClick && pointer.shiftKey, anchor: pointer.getLocalPosition(canvas!.stage!) };
@@ -238,7 +239,7 @@ Hooks.once("init", () => {
     }
 
     protected override _onUnclickRight(event: TokenPointer) {
-      if (!this.actor) { this.combatClick = false; selection = undefined; void tokenHUD()?.close(); event.stopPropagation(); return; }
+      if (!this.actor) { this.combatClick = false; return false; }
       if (!this.combatClick) return super._onUnclickRight(event);
       this.combatClick = false;
       event.stopPropagation();
@@ -263,7 +264,10 @@ Hooks.once("init", () => {
       return correctStatusChoices(super._getStatusEffectChoices(),this.object?.actor);
     }
     override async bind(object: Token) {
-      if (!object.actor) { selection = undefined; await this.close(); return; }
+      if (!object.actor) {
+        if (this.object === object) await this.close();
+        return;
+      }
       await super.bind(object);
     }
     protected override _configureRenderParts(options: Parameters<NativeTokenHUD["_configureRenderParts"]>[0]) {

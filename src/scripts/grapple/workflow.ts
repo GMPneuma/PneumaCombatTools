@@ -442,7 +442,7 @@ export function registerGrapple() {
   Hooks.on("deleteCombat",(combat: Combat) => finishCombat(combat,true));
   type Position = Pick<TokenDocument, "x" | "y" | "elevation">;
   type Follow = { id: string; position: Position };
-  type MoveOptions = { grappleMoves?: Record<string, { origin?: Follow; trail?: Follow }> };
+  type MoveOptions = { pneumaMovementReset?: boolean; grappleMoves?: Record<string, { origin?: Follow; trail?: Follow }> };
   const position = ({x,y,elevation}:Position):Position => ({x,y,elevation});
   const samePosition = (a:Position,b:Position) => a.x===b.x && a.y===b.y && a.elevation===b.elevation;
   // An operation can move multiple tokens. Preserve each grappler's path across the update hooks.
@@ -451,15 +451,28 @@ export function registerGrapple() {
   Hooks.on("updateToken",(token: TokenDocument,changes,options) => {
     if (gm()?.id !== game.user?.id || !["x","y","elevation"].some(key => key in changes)) return;
     const g = grappleFor(token);
-    const move = (options as MoveOptions).grappleMoves?.[token.uuid];
+    const {grappleMoves,pneumaMovementReset}=options as MoveOptions;
+    const move = grappleMoves?.[token.uuid];
     const previous = move?.trail ?? move?.origin;
     if (!g || g.source.token !== token.uuid || previous?.id !== g.id) return;
+    const arrival=position(token._source ?? token);
     void serialized(async () => {
       const current = grappleFor(token);
       if (current?.id !== g.id) return;
       const target = (token.parent as Scene).tokens.find(t => t.uuid === current.target.token);
       if (!target) return;
-      await target.update(previous.position);
+      if (!pneumaMovementReset) {
+        await target.update(previous.position);
+        return;
+      }
+      // Displacement has no intermediate trail. Keep the held token at its offset from the grappler.
+      const from=position(target._source ?? target);
+      const destination={
+        x:from.x+arrival.x-previous.position.x,
+        y:from.y+arrival.y-previous.position.y,
+        elevation:from.elevation+arrival.elevation-previous.position.elevation,
+      };
+      await target.update(destination,{movement:{[target.id!]:{waypoints:[{...destination,action:"displace",snapped:false}]}}} as never);
     }).catch(report);
   });
   function blockHeldMovement(token:TokenDocument, g:Grapple|undefined, isGM:boolean) {
@@ -471,6 +484,7 @@ export function registerGrapple() {
     const g = grappleFor(token);
     const options = operation as MoveOptions;
     if (blockHeldMovement(token,g,!!game.user?.isGM) === false) return false;
+    if (options.pneumaMovementReset) return;
     const waypoints = movement.passed?.waypoints;
     if (g?.source.token !== token.uuid || !waypoints?.length) return;
     // Expand the committed path so a long drag can end one grid step behind the grappler.

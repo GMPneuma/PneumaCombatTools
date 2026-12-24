@@ -78,9 +78,12 @@ export function registerEvasionDialog(): void {
     }
   });
 }
+export function applyEvasionModifier(roll: NativeRoll, penalty: number): void {
+  if (penalty) roll.addMod([{ id: "pneuma-ranged-evasion", source: "Additional ranged evasion", value: penalty }]);
+}
 export async function evasionDialog(roll: NativeRoll, actor: Actor, item: Item,
   penalty: number, fee: number, skipDialog = false): Promise<boolean> {
-  if (penalty) roll.addMod([{ id: "pneuma-ranged-evasion", source: "Additional ranged evasion", value: penalty }]);
+  applyEvasionModifier(roll, penalty);
   dialogNotes.set(roll, { penalty, fee });
   try {
     // Shift-click accepts the displayed cost; native validation and modifiers remain.

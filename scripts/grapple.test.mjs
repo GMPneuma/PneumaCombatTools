@@ -275,6 +275,27 @@ test('A multi-square drag puts the held token one step behind the committed path
  await new Promise(r=>setTimeout(r,0));
  assert.deepEqual([held.x,held.y,held.elevation],[previous.x,previous.y,previous.elevation]);
 });
+test('Movement Reset displaces the held token with its grappler',async()=>{
+ const f=setup();registerGrapple();await f.hold();
+ const [grappler,held]=f.tokens;
+ update(grappler,{x:300,y:300,elevation:4});
+ update(held,{x:400,y:300,elevation:4});
+ const start={x:0,y:0,elevation:0};
+ const expected={x:100,y:0,elevation:0};
+ const options={pneumaMovementReset:true};
+ let heldOptions;
+ held.update=async(changes,options)=>{heldOptions=options;update(held,changes);};
+ game.user=f.users.get('a');
+ const movement={origin:{x:300,y:300,elevation:4},passed:{waypoints:[{...start,action:'displace'}]}};
+ assert.equal(f.hooks.preMoveToken[0](grappler,movement,options),undefined);
+ assert.equal(f.hooks.preUpdateToken[0](grappler,start,options,'a'),undefined);
+ update(grappler,start);
+ game.user=f.users.get('gm');
+ for(const cb of f.hooks.updateToken)cb(grappler,start,options,'a');
+ await new Promise(r=>setTimeout(r,0));
+ assert.deepEqual({x:held.x,y:held.y,elevation:held.elevation},expected);
+ assert.deepEqual(heldOptions.movement.b.waypoints,[{...expected,action:'displace',snapped:false}]);
+});
 test('Cleanup on combat reset or grappler deletion restores held token scale',async()=>{
  for(const mode of ['reset','delete']){
   const f=setup();registerGrapple();f.tokens[1].texture={scaleX:1.2,scaleY:1.4};await f.hold();

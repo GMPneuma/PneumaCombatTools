@@ -1,3 +1,4 @@
+import {netCommandOnly} from "./update-path.js";
 import {ekgPolicy,hoverEKGSize,registerEKGSettings,type EKGLevel} from "./ekg-settings.js";
 import {createEKGTrace,vitalState} from "./biomonitor.js";
 import {hasBiomonitor} from "./eye-hud.js";
@@ -176,7 +177,7 @@ export function registerHoverEKG(): void {
     refresh();
   });
   Hooks.on("controlToken", refresh);
-  Hooks.on("updateUser", refresh);
+  Hooks.on("updateUser", (_user, changes) => { if (!netCommandOnly(changes)) refresh(); });
   const refreshActor = (uuid: string | undefined) => {
     if (uuid && (uuid === viewer()?.uuid || [...targets.keys()].some(token => token.actor?.uuid === uuid))) refresh();
   };

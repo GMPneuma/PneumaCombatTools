@@ -678,6 +678,12 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
   z-index: var(--z-index-app, 30);
   overflow: visible;
 }
+#pneuma-combat-bar:not([data-dock="bottom-docked"]),
+#pneuma-bottom-dock > #pneuma-combat-bar {
+  background: var(--pneuma-combat-bar-background, var(--pvt-ui-bg, var(--control-bg-color, var(--color-cool-5-75, rgb(0 0 0 / 75%)))));
+  border: 1px solid var(--pvt-ui-border, var(--control-border-color, var(--color-cool-4, #555)));
+  color: var(--pvt-ui-ink, var(--control-icon-color, var(--color-text-primary, #eee)));
+}
 #pneuma-combat-bar[hidden], #pneuma-combat-bar [hidden] { display: none; }
 /* Adopt the native control palette while keeping the compact bar geometry. */
 #pneuma-combat-bar button.ui-control {
@@ -729,20 +735,44 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 #pneuma-combat-bar header span { width: 100%; text-align: center; font-size: 10px; line-height: 14px; }
 #pneuma-combat-bar ol { list-style:none; padding:0; margin:0; overflow-x:hidden; overflow-y:auto; min-height:0; order:1; scrollbar-width:thin; }
 #pneuma-combat-bar ol::-webkit-scrollbar { display:block; width:5px; height:5px; }
-#pneuma-combat-bar .combatant { position: relative; width: calc(var(--portrait-size, 40px) + 4px); height: calc(var(--portrait-size, 40px) + 4px); box-sizing: border-box; margin: 1px auto; border: 1px solid transparent; }
-#pneuma-combat-bar .combatant.controlled:not(.active) .pneuma-bar-token {
-  --pct-bar-button-border: var(--control-active-border-color, var(--color-border-light-highlight, #ddd));
+#pneuma-combat-bar .combatant {
+  position: relative;
+  width: calc(var(--portrait-size, 40px) + 2px);
+  height: calc(var(--portrait-size, 40px) + 2px);
+  box-sizing: border-box;
+  margin: 1px auto;
+  overflow: hidden;
+  border: 1px solid var(--pvt-ui-border, var(--control-border-color, #555));
+  border-radius: 3px;
+}
+#pneuma-combat-bar .combatant:is(.active, .controlled, :has(.pneuma-bar-token:focus-visible)) {
+  border-color: var(--pvt-classic-accent, var(--pvt-canvas-accent-border, var(--pvt-ui-active, var(--control-active-border-color, #ff6400))));
 }
 #pneuma-combat-bar .combatant.is-hidden img { opacity: .5; }
 #pneuma-combat-bar .combatant > i { position: absolute; right: 1px; bottom: 1px; pointer-events: none; font-size: 10px; text-shadow: 0 0 3px #000; }
 #pneuma-combat-bar .combatant.defeated img { filter: grayscale(1); opacity: .5; }
-#pneuma-combat-bar .pneuma-bar-token { position: relative; display: flex; align-items: center; justify-content: center; width: calc(var(--portrait-size, 40px) + 2px); height: calc(var(--portrait-size, 40px) + 2px); overflow: hidden; }
+#pneuma-combat-bar .combatant > button.pneuma-bar-token {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+}
+#pvt-bottom-dock #pneuma-combat-bar .combatant > button.pneuma-bar-token:is(:hover, :focus-visible) {
+  background: none;
+  box-shadow: none;
+}
 #pneuma-combat-bar .pneuma-bar-initiative-warning {
   position: absolute; top: 2px; left: 2px; pointer-events: none;
   color: #ffcd55; background: #151719; border-radius: 3px; padding: 2px;
   font-size: clamp(11px, calc(var(--portrait-size, 40px) * .28), 20px); line-height: 1;
 }
-#pneuma-combat-bar .pneuma-bar-token img { display: block; width: var(--portrait-size, 40px); height: var(--portrait-size, 40px); max-width: var(--portrait-size, 40px); flex: 0 0 var(--portrait-size, 40px); object-fit: cover; object-position: center top; border-radius: 0; margin: 0; }
+#pneuma-combat-bar .pneuma-bar-token img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; border: 0; border-radius: 0; box-shadow: none; margin: 0; }
 #pneuma-combat-bar .pneuma-bar-end { position: absolute; left: calc(100% + 4px); width: 56px; height: 24px; font-size: 11px; line-height: 22px; white-space: nowrap; }
 #pneuma-combat-bar footer { display: grid; grid-template-columns: 23px 23px; gap: 2px; flex: none; align-self: flex-start; margin: 0; padding: 0; border: 0; background: transparent; order: 3; }
 #pneuma-combat-bar footer button { justify-self: center; width: 23px; height: 24px; font-size: 13px; }
@@ -1536,7 +1566,7 @@ button.pneuma-chat-button[data-chat-role="gm"] {
 .pneuma-hover-ekg .pneuma-eye-vitals { position:relative; }
 .pneuma-hover-hp { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:bold 16px monospace; color:inherit; text-shadow:0 1px 3px #000,0 0 5px #000; pointer-events:none; }
 .pneuma-hover-ekg[data-size="small"] .pneuma-hover-hp { font-size:11px; line-height:1; text-align:center; }
-#pneuma-combat-bar .pneuma-bar-health { position:absolute; bottom:1px; left:1px; right:1px; height:6px; background:#10191e; border-top:1px solid #05090c; clip-path:polygon(3px 0,100% 0,calc(100% - 3px) 100%,0 100%); --health-color:currentColor; pointer-events:none; }
+#pneuma-combat-bar .pneuma-bar-health { position:absolute; inset:auto 0 0; height:6px; background:#10191e; --health-color:currentColor; pointer-events:none; }
 #pneuma-combat-bar .pneuma-bar-health span { display:block; width:var(--health-fill); height:100%; background:repeating-linear-gradient(90deg,var(--health-color) 0 5px,transparent 5px 6px); }
 #pneuma-ekg-settings table { width:100%; table-layout:fixed; margin:12px 0; border-collapse:separate; border-spacing:0 3px; }
 #pneuma-ekg-settings table select { width:100%; font-size:12px; height:30px; }

@@ -1,6 +1,6 @@
 import type {NativeSettingScope} from "./user-scope.js";
 import {onCombatSettingsRender} from "./combat-form.js";
-import {tokenPositionOnly} from "./update-path.js";
+import {netCommandOnly,tokenPositionOnly} from "./update-path.js";
 import {playNotificationSound} from "./notification-sounds.js";
 import {displayedEncounter} from "./encounter.js";
 import {bindStatusActions, closeStatusActions} from "./neural-intrusion.js";
@@ -835,7 +835,7 @@ export function registerEyeHUD() {
   game.settings!.register<boolean, typeof MODULE, "eyeHUD">(MODULE, "eyeHUD", { name: "Show Biomonitor", hint: "Show your vitals, conditions, statuses and private notifications.", scope: "user" as NativeSettingScope, config: true, type: Boolean, default: true, onChange: schedule });
   Hooks.on("pneumaCombatBarDockChanged", schedule);
   for (const hook of ["controlToken", "canvasReady", "createToken", "deleteToken"] as const) Hooks.on(hook, schedule);
-  Hooks.on("updateUser", (user: User) => { if (user.id === game.user?.id) schedule(); });
+  Hooks.on("updateUser", (user: User, changes) => { if (user.id === game.user?.id && !netCommandOnly(changes)) schedule(); });
   Hooks.on("updateToken", (token: TokenDocument, changes: Record<string, unknown>) => {
     if (hoveredHUDToken?.document !== token && !canvas!.tokens?.controlled.some(controlled => controlled.document === token) && (game.user?.isGM || !(token.actor?.isOwner || token.actorId === game.user?.character?.id))) return;
     if (tokenPositionOnly(changes)) schedulePosition();

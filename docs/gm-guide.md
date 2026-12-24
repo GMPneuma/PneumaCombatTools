@@ -8,7 +8,7 @@ For the consolidated 2026-09-26 working-tree guide, see the [current GM handbook
 
 Enable libWrapper and Combat Tools in a Foundry v12 Cyberpunk RED Core world. Keep a GM connected for cross-owner writes and card coordination. Ordinary native sheet/macro attacks are not universally intercepted into defense cards. The combat-resolution master switch was removed; optional subsystems retain their own controls.
 
-Use [settings reference](settings-reference.md) to review related options together. In particular choose ranged evasion rules, area geometry/MOVE/Cover Up policies, critical-injury methods, EMP behavior, QuickHack availability and movement defaults. Normal damage armor controls default off; ad-hoc damage always exposes them. Automatic NPC evasion only operates with RAW evasion and excludes player-owned actors.
+Use [settings reference](settings-reference.md) to review related options together. In particular choose ranged evasion rules, area geometry/MOVE/Cover Up policies, critical-injury methods, EMP behavior, QuickHack availability and movement defaults. Normal damage armor controls default off; ad-hoc damage always exposes them. Automatic NPC evasion supports RAW and Homebrew. Player-owned actors retain control. GMs decide on LUCK costs and area defenses involving MOVE, borrowing or Cover Up.
 
 ## Run an encounter
 

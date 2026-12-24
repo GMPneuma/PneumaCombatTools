@@ -3,12 +3,15 @@ import {committedCost,rememberPassedCost,storedMovement,movementRound,isVehicleP
 import {grappleFor} from "./grapple/state.js";
 import {displayedEncounter} from "./encounter.js";
 import {netActionReadout,netCombatContext} from "./combat-bar-state.js";
-import {updateTouchesPath} from "./update-path.js";
+import {netCommandOnly,updateTouchesPath} from "./update-path.js";
 import {isProne} from "./prone.js";
 const MODULE="pneuma-combattools",flag=`flags.${MODULE}.movement`;
 // Prepared coordinates can follow token animation; source coordinates are the committed destination.
 function committedPosition(doc:TokenDocument){
   return {x:doc._source.x,y:doc._source.y,elevation:doc._source.elevation};
+}
+function atMovementStart(doc:TokenDocument,start:MoveRecord["start"],changes:Record<string,unknown>={}){
+  return (["x","y","elevation"] as const).every(key=>(changes[key]??doc._source[key])===start[key]);
 }
 declare global {interface SettingConfig {"pneuma-combattools.movementTracking":boolean}}
 export function movementTurn(doc:TokenDocument):{combat:Combat;turn:string}|undefined {
@@ -31,13 +34,18 @@ export async function resetMovement(token:Token) {
   if(!record||!token.isOwner||!active())return;
   const grapple=grappleFor(token.document);
   if(grapple?.target.token===token.document.uuid)return ui.notifications!.warn("A held token moves with its grappler.");
-  const position=committedPosition(token.document);
-  if(record.hidden&&position.x===record.start.x&&position.y===record.start.y&&position.elevation===record.start.elevation){
+  const atStart=atMovementStart(token.document,record.start);
+  if(record.hidden&&atStart){
     await token.document.clearMovementHistory();
     return;
   }
-  const updated=await token.document.update({x:record.start.x,y:record.start.y,elevation:record.start.elevation,[flag]:{...record,onFoot:record.resetAt,budgetExempt:record.resetExempt,hidden:true}} as never,{pneumaMovementReset:true,pneumaMoveDelta:record.resetAt-record.onFoot} as never);
-  if(updated)await token.document.clearMovementHistory();
+  const updated=await token.document.update({
+    ...record.start,[flag]:{...record,onFoot:record.resetAt,budgetExempt:record.resetExempt,hidden:true},
+  } as never,{
+    pneumaMovementReset:true,pneumaMoveDelta:record.resetAt-record.onFoot,
+    ...(!atStart ? {movement:{[token.document.id!]:{waypoints:[{...record.start,action:"displace",snapped:false}]}}} : {}),
+  } as never);
+  if(updated&&atMovementStart(token.document,record.start))await token.document.clearMovementHistory();
 }
 interface Display {
   container:PIXI.Container;
@@ -172,7 +180,12 @@ export function registerMovement(){
       ui.notifications!.warn("Prone: Get Up before moving.");
       return false;
     }
-    if(options.pneumaMovementReset||!("x" in changes||"y" in changes)||!doc.object)return;
+    if(options.pneumaMovementReset){
+      const record=currentMovement(doc);
+      if(!record||!atMovementStart(doc,record.start,changes))return false;
+      return;
+    }
+    if(!("x" in changes||"y" in changes)||!doc.object)return;
     const from=committedPosition(doc);
     const to={x:Number(changes.x??from.x),y:Number(changes.y??from.y)};
 
@@ -246,7 +259,7 @@ export function registerMovement(){
     for(const token of canvas!.tokens?.placeables??[])if(token.actor &&
       [effect.parent?.uuid,effect.parent?.parent?.uuid].includes(token.actor.uuid))enqueue(token);
   });
-  Hooks.on("updateUser",()=>refreshTurns(true));
+  Hooks.on("updateUser",(_user,changes)=>{if(!netCommandOnly(changes))refreshTurns(true);});
   Hooks.on("destroyToken",(token:Token)=>{queued.delete(token);clear(token);});
   Hooks.on("canvasTearDown",()=>{queued.clear();turns.clear();for(const token of displays.keys())clear(token);});
   Hooks.on("canvasReady",()=>refreshTurns(true));

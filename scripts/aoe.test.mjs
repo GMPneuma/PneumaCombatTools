@@ -386,9 +386,28 @@ test('automatic area defense skips all dialogs, rolls NPCs once and retains manu
  for(const token of canvas.tokens.placeables){token.actor.hasPlayerOwner=false;token.actor.items.push({id:'evade',type:'skill',name:'Evasion',createRoll(){return {render:async()=>'<div>dice</div>',toJSON:()=>({total:30}),luck:0,rollCard:'native',resultTotal:30,handleRollDialog(){throw Error('Unexpected GM dialog')},async roll(){rolls++},wasCritical(){return false}}},async confirmRoll(r){return r}});}
  await Promise.all([automateArea(message),automateArea(message)]);const data=message.flags[M].aoe;assert(rolls>0);assert(data.rows.every(r=>r.state==='miss'));assert(data.rows.every(r=>!r.moved));const n=rolls;await automateArea(message);assert.equal(rolls,n);
 });
-test('homebrew area defense settings and player ownership prevent NPC automation',async()=>{
+test('automatic area defense adds area and homebrew penalties, respects limits and leaves LUCK to the GM',async()=>{
  const {automateArea}=await import('../dist/scripts/aoe/workflow.js');
- for(const changed of [{evade:'everyone'},{evadePenalty:-1},{evadeMove:true},{evadeBorrow:true},{coverUp:true},{player:true}]){
+ for(const [rule,once,expected] of [['cumulative2',false,[-2,-4]],['luckAfterFree',false,[-2]],['flat',true,[-2]]]){
+  const f=trackedArea({evade:'homebrew',evadePenalty:-2,evadeOnce:once},rule);
+  f.rules.reflex.free=true;f.b.hasPlayerOwner=false;f.c.hasPlayerOwner=true;
+  const old=game.settings.get;game.settings.get=(m,k)=>k==='npcAutoEvasion'||k==='skipIneligibleEvasion'?true:old(m,k);
+  const rolls=[];
+  f.b.items.push({id:'evade',type:'skill',name:'Evasion',createRoll(){return {
+   render:async()=>'<div>dice</div>',toJSON:()=>({total:30}),luck:1,rollCard:'native',resultTotal:30,
+   addMod([mod]){this.penalty=mod.value;},async roll(){assert.equal(this.luck,0);rolls.push(this.penalty);},wasCritical(){return false}
+  };},async confirmRoll(r){return r}});
+  await startAreaAttack(f.source,f.target,'w','attack');
+  await automateArea(game.messages[0]);assert.equal(f.data().rows[0].state,'miss');
+  await f.request('reset',{user:'gm'});await automateArea(game.messages[0]);
+  assert.deepEqual(rolls,expected);assert.equal(f.b.system.stats.luck.value,5);
+  if(rule==='luckAfterFree')assert.equal(f.data().rows[0].state,'waiting');
+  assert.equal(get(f.combat,'flags.'+M+'.evasionUsage.Actor%2Eb.used'),expected.length);
+ }
+});
+test('disabled area defense, tactical decisions and player ownership prevent NPC automation',async()=>{
+ const {automateArea}=await import('../dist/scripts/aoe/workflow.js');
+ for(const changed of [{evade:'none'},{evadeMove:true},{evadeBorrow:true},{coverUp:true},{player:true}]){
   const f=fixture();game.settings.get=(_m,k)=>k==='areaSettings'?{...defaults,...changed}:k==='npcAutoEvasion'?true:k==='evasionEligibility'?'raw':k==='rollMode'?'roll':false;
   await startAreaAttack(f.source,f.target,'w','attack');for(const token of canvas.tokens.placeables)token.actor.hasPlayerOwner=!!changed.player;
   const message=game.messages[0];await automateArea(message);assert(message.flags[M].aoe.rows.every(r=>r.state==='waiting'));

@@ -1,6 +1,6 @@
 import type {NativeSettingScope} from "./user-scope.js";
 import {refreshNextTurnMarker} from "./turn-alerts.js";
-import {tokenPositionOnly} from "./update-path.js";
+import {netCommandOnly,tokenPositionOnly} from "./update-path.js";
 import {viewedTokenIndicator,viewerDefaultIndicator,type IndicatorProfile} from "./turn-marker-profile.js";
 import {displayedEncounter} from "./encounter.js";
 import {createMarkerArt,MARKER_STYLES,type MarkerStyle} from "./turn-marker-art.js";
@@ -86,7 +86,8 @@ export function registerTurnMarker(){
     scope:"user" as NativeSettingScope,config:true,type:Boolean,default:reduced,
     onChange:()=>{refreshTurnMarker();if(canvas?.ready)refreshNextTurnMarker();}
   });
-  for(const event of ["updateUser","createUser","deleteUser","updateActor","canvasReady","createCombat","updateCombat","deleteCombat","createCombatant","updateCombatant","deleteCombatant"] as const)Hooks.on(event,refreshTurnMarker);
+  for(const event of ["createUser","deleteUser","updateActor","canvasReady","createCombat","updateCombat","deleteCombat","createCombatant","updateCombatant","deleteCombatant"] as const)Hooks.on(event,refreshTurnMarker);
+  Hooks.on("updateUser",(_user,changes)=>{if(!netCommandOnly(changes))refreshTurnMarker();});
   Hooks.on("updateToken",(doc:TokenDocument,changes?:Record<string,unknown>)=>{
     if(doc.id!==targetId&&doc!==current?.token.document)return;
     if(changes&&tokenPositionOnly(changes))return;

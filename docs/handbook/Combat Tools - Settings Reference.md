@@ -9,7 +9,7 @@ Open **Configure Settings → Module Settings → Pneuma's Combat Tools**. Label
 | Setting or form | What it controls |
 | --- | --- |
 | Ranged Evasion + Homebrew | RAW/none/custom eligibility and configured extra-attempt rules. Default RAW. |
-| Automatic NPC evasion | Opt-in RAW-only automation; excludes player-owned actors and incompatible area policies. |
+| Automatic NPC evasion | Optional under RAW and Homebrew. Applies penalties and limits. Player-owned actors, LUCK costs, area MOVE costs, borrowing and Cover Up remain manual. |
 | Area Attacks & Suppressive Fire → Configure | Shapes/dimensions, area eligibility/penalties, MOVE costs/borrowing and Cover Up. Cover Up defaults off. |
 | Critical injuries → Configure damage types | Damage methods eligible for automatic injury handling. |
 | EMP Effect behavior → Configure | Chooser policy, pool eligibility, hardened/host behavior and frame consequences. |

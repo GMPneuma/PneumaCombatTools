@@ -23,7 +23,7 @@ Combat workflows for Cyberpunk RED in Foundry VTT v12. Requires Cyberpunk RED Co
 - GM combat-bar status flyouts and native hidden/defeated controls.
 
 - Ranged DV hover includes elevation and Autofire for capable weapons.
-- Unaware-defender option and optional RAW-only automatic NPC evasion.
+- Unaware-defender option and optional automatic NPC evasion under RAW and Homebrew.
 - Configurable ranged-evasion homebrew, including free allowances, penalties and LUCK costs.
 - Optional AoE MOVE costs and Cover Up homebrew.
 - GM target-list corrections and attack-area Show/Hide controls.

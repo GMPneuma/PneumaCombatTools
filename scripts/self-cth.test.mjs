@@ -42,11 +42,14 @@ test('Pneuma HomeBrew is a default-off world setting',()=>{
  fixture();globalThis.Hooks={on(){}};let settings;game.settings.register=(_module,key,value)=>{settings={key,...value};};registerSelfCTH();assert.equal(settings.key,'pneumaHomebrew');assert.equal(settings.name,'Speedware allows Rerolling Initiative');assert.equal(settings.scope,'world');assert.equal(settings.default,false);
 });
 
-test('NPC automation requires opt-in and RAW, never player-owned actors',async()=>{
+test('NPC automation requires opt-in under RAW and Homebrew, never player-owned actors',async()=>{
  globalThis.FormApplication=class{};const {automaticNPCEvasion}=await import('../dist/scripts/evasion-settings.js');let mode='raw',on=true;
  globalThis.game={settings:{get:(_m,key)=>key==='npcAutoEvasion'?on:mode}};
- assert(automaticNPCEvasion({hasPlayerOwner:false}));assert(!automaticNPCEvasion({hasPlayerOwner:true}));
- for(mode of ['custom','none'])assert(!automaticNPCEvasion({hasPlayerOwner:false}));mode='raw';on=false;assert(!automaticNPCEvasion({hasPlayerOwner:false}));
+ for(mode of ['raw','custom']){
+  on=true;assert(automaticNPCEvasion({hasPlayerOwner:false}));assert(!automaticNPCEvasion({hasPlayerOwner:true}));
+  on=false;assert(!automaticNPCEvasion({hasPlayerOwner:false}));
+ }
+ mode='none';on=true;assert(!automaticNPCEvasion({hasPlayerOwner:false}));
 });
 
 test('nonparticipant HUD remains usable but reroll fails clearly',async()=>{const f=fixture();f.combat.combatants=[];assert.equal(selfInitiativeControl(f.token).disabled,true);await assert.rejects(rerollSelfInitiative(f.token),/missing from the current combat/);});

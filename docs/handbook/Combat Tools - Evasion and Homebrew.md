@@ -26,7 +26,7 @@ Area attacks have separate eligibility, penalty and MOVE-cost settings. Optional
 
 ## NPC automation
 
-Automatic NPC evasion is off by default, applies only under RAW and excludes player-owned actors. Area automation also requires RAW eligibility without evasion penalties, movement costs or Cover Up. Changing those rules restores the decision workflow.
+Automatic NPC evasion is off by default. Under RAW and Homebrew, eligible NPCs automatically roll free and penalized attempts within the configured limits. Select **Follow Homebrew Evasion** for area attacks to share the ranged allowance and penalties. The GM decides on the attack card when LUCK, area MOVE costs, borrowing or Cover Up are involved. Players keep control of their actors.
 
 Related: [Combat Tools - Attacks and Damage](Combat%20Tools%20-%20Attacks%20and%20Damage.md), [Combat Tools - Area Attacks and Suppressive Fire](Combat%20Tools%20-%20Area%20Attacks%20and%20Suppressive%20Fire.md), [Combat Tools - Settings Reference](Combat%20Tools%20-%20Settings%20Reference.md).
 

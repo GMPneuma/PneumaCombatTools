@@ -3,6 +3,7 @@ import {test} from "node:test";
 import {registerInjuryNotices,applyInjuryMoveFloor,scheduleInjuryReminder,deliverInjuryReminders} from "../dist/scripts/injury-notices.js";
 import {listHUDMessages,dismissHUDMessage} from "../dist/scripts/hud-messages.js";
 import {crackedSkullDamage} from "../dist/scripts/damage-application.js";
+import {installMockLibWrapper} from "./lib-wrapper-fixture.mjs";
 const get=(o,p)=>p.split(".").reduce((v,k)=>v?.[k],o);
 function setup(names=[]){
  globalThis.foundry={utils:{getProperty:get,randomID:()=>"notice"}};
@@ -38,17 +39,40 @@ test("next-turn injury reminders are advisory, wait for target's turn and are de
  for(const n of listHUDMessages())dismissHUDMessage(n.source,n.id);
 });
 
-test('startup prepares each injured world or synthetic actor once',()=>{
+test('startup reapplies injury MOVE modifiers once from source on world and synthetic actors',()=>{
  const injured=setup(['Broken Leg']),synthetic=setup(['Collapsed Lung']),healthy=setup([]);
  synthetic.uuid='Scene.off.Token.n.Actor.synthetic';healthy.uuid='Actor.healthy';
- const prepared=[];
- for(const actor of [injured,synthetic,healthy])actor.prepareData=()=>prepared.push(actor.uuid);
+ const resets=[];
+ class NativeActor {
+  applyActiveEffects(){this.system.stats.move.value-=this.movePenalty;}
+  prepareData(){
+   this.applyActiveEffects();
+   const move=this.system.stats.move.value;
+   this.system.derivedStats={walk:{value:move*2},run:{value:move*4}};
+  }
+  reset(){
+   resets.push(this.uuid);
+   this.system=structuredClone(this._source.system);
+   this.prepareData();
+  }
+ }
+ for(const [actor,move,penalty] of [[injured,10,4],[synthetic,2,4],[healthy,8,0]]){
+  Object.setPrototypeOf(actor,NativeActor.prototype);
+  actor.movePenalty=penalty;
+  actor._source={system:{stats:{move:{value:move}}}};
+  actor.system=structuredClone(actor._source.system);
+  actor.prepareData();
+ }
  game.actors=[injured,healthy];game.scenes=[{tokens:[{actor:injured},{actor:injured},{actor:synthetic}]}];
- game.settings={register(){}};globalThis.CONFIG={Actor:{documentClass:class{applyActiveEffects(){}}}};
- globalThis.libWrapper={register(){}};
+ game.settings={register(){}};globalThis.CONFIG={Actor:{documentClass:NativeActor}};
+ installMockLibWrapper();
  const ready=[];globalThis.Hooks={on(){},once(name,fn){if(name==='ready')ready.push(fn);}};
  registerInjuryNotices();
  // The first ready listener initializes injuries. A separate listener imports Foundry's roll class.
  ready[0]();
- assert.deepEqual(prepared,[injured.uuid,synthetic.uuid]);
+ assert.deepEqual(resets,[injured.uuid,synthetic.uuid]);
+ assert.equal(injured.system.stats.move.value,6);
+ assert.deepEqual(injured.system.derivedStats,{walk:{value:12},run:{value:24}});
+ assert.equal(synthetic.system.stats.move.value,1);
+ assert.equal(healthy.system.stats.move.value,8);
 });

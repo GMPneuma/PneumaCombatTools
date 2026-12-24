@@ -1,5 +1,7 @@
 # Combat Tools feature inventory
 
+- NET requests and replies alone skip movement, Combat Bar, turn marker, EKG, HUD and manual roll refreshes. Other changes in the same user update still take effect.
+
 - A weapon attack made from a NET Tools Control Node's linked Meatspace token uses the controlling runner's attack stat, skill, and Luck. The device supplies the position, line of sight, weapon, and ammunition. Confirming the shot spends the runner's NET Action and records the node's activation.
 - A Hazard Actor controlled through a Scene Tools Electronics/Security Tech counter uses its own attack stats, skills, and Luck. Combat Tools checks the operator's turn and spends the hazard's attack allowance.
 
@@ -89,7 +91,7 @@ Status icon colors (2026-11-15, local/unreleased): In Jail is a prepopulated, ed
 
 Release status (2026-10-28): the CombatTools changes listed in CHANGELOG.md for 0.9.24 are released in v0.9.24. Earlier local/unreleased labels describe implementation history. Live Foundry verification remains pending; planned TODOs remain unimplemented.
 
-- Missing-actor HUD guards (local/unreleased): orphan tokens cannot enter self/standalone CombatTools HUD paths. Right-click/release and direct HUD binding clear stale controls for missing actors; data preparation and positioning also guard actor loss. Deleting an actor clears an affected HUD/selection, and cached attackers are rechecked before building controls. Build, nine self-CTH tests and the HUD browser fixture passed, including player/GM orphan clicks and healthy-token recovery. Live Foundry verification pending; separate player-role permissions report remains unaddressed.
+- Missing-actor HUD guards: tokens without actors decline single right-clicks before Foundry starts the HUD interaction. A rejected click or binding request leaves any open HUD for another token alone. Double-right-click still opens native token configuration. Deleting an actor clears an affected HUD or selection, and cached attackers are rechecked before building controls.
 
 - QuickHack window sight (local/unreleased): Jack-In and QuickHack use the native sight polygon with proximity thresholds and threshold attenuation before sampling the target. The source remains the attacking token; visibility, range and mid-dialog rechecks remain. Actual Foundry window verification remains pending.
 
@@ -216,7 +218,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 - Target-aware ranged, aimed, Autofire, melee, unarmed, martial-arts and thrown attacks reuse CPR rolls and equipment data.
 - Native attack results are calculated once and visually withheld until defense decisions resolve; existing dice are revealed without rerolling.
 - Evade / Don't Evade, unaware-defender handling, RAW eligibility, disabled ranged evasion, and configurable homebrew evasion.
-- Optional automatic NPC evasion only under RAW; player-owned actors retain decisions.
+- Optional automatic NPC evasion supports RAW and Homebrew, applies penalties and respects round limits. Player-owned actors retain control. The GM chooses when LUCK, area MOVE costs, borrowing or Cover Up are involved.
 - Shared damage roll/application UI, native damage roll options on normal click and direct rolls on Shift-click (damage application options remain Shift-click), named target and selected-target application, and persistent Applied to receipts.
 - Three Add Effects slots; collapsible Attack Effects, Body Crits, Head Crits, Drugs, Pharma and Misc. Addictions and wounded-state entries are excluded from this picker.
 - Interact With Armor and Half Armor SP (round up); optional on normal/native damage cards, always shown on ad-hoc damage cards. Armor bypass disables ablation for that application.
@@ -257,7 +259,8 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 
 - **Begin Encounter** is a crossed-swords GM control. It starts the current scene's encounter, creating one if needed, and leaves the selected sidebar tab in place.
 
-- Combat Bar action buttons use Foundry v13 control styling in the selected interface theme. Cyberpunk RED's Foundry theme option applies its control palette. Portrait tiles use the same theme for their backing, border, and current-turn highlight. Compact controls and portrait sizes retain the bar layout. The floating bar and bottom dock default to transparent surfaces. Themes can set `--pneuma-combat-bar-background` and `--pneuma-combat-dock-background`.
+- Combat Bar action buttons and portraits use the selected Canvas Controls palette. Outside the Visual Tools dock, the bar also uses that palette for its panel background, border, and text, with Foundry control colors as the fallback. Inside the Visual Tools dock, the bar shares the dock's surface. Themes can set `--pneuma-combat-bar-background` and `--pneuma-combat-dock-background`.
+- Each portrait has one outline, highlighted for the current turn, selected tokens, and keyboard focus. The health strip sits flush inside that outline.
 
 - Combat bar at bottom left or top right, horizontal or vertical; 32–96 px portraits, scrolling, active-turn following, minimize and name-only tooltips.
 - Container actors never appear in the Combat Bar, either in encounter order or the outside-combat assigned-character list, for players or GMs.
@@ -269,7 +272,7 @@ Current source: release 0.8.3, reviewed 2026-09-24. “Implemented” means pres
 - Players heading cycles Online / All / Minimized.
 - On square grids, a compact box centered above the token shows cumulative movement spent and the walk allowance in whole grid spaces. The counter text is green through the walk allowance, yellow through twice that allowance, and red when movement exceeds it. The row below uses smaller Reset and Run labels, with Run shown when the walk allowance is exceeded. The reserved Run slot keeps the layout steady. Fractional costs round down and allowances round up. Foundry measures the route, applies the scene's movement costs and draws the trail and grid highlights. The optional AoE evasion and injury workflows retain their movement accounting.
 - The Token HUD hides fields linked to Cyberpunk RED HP. Other configured attributes remain visible.
-- The current-turn token and tokens selected on the GM's client show the overhead MOVE readout and use a label-free token ruler. These tokens retain the scene-space start marker and owner Reset. Reset returns the token to its stored starting position, clears its native movement history, and hides the marker until movement resumes.
+- The current-turn token and tokens selected on the GM's client show the overhead MOVE readout and use a label-free token ruler. These tokens retain the scene-space start marker and owner Reset. Reset teleports the token to its stored starting position and elevation. On success, it clears the native movement history and hides the marker until movement resumes.
 - Broken Ribs and both Foreign Object injuries have separate movement-damage cards and optional turn-end reminders.
 - Native injury modifiers plus MOVE floor, Evasion restrictions and Combat Tools Cracked Skull headshot correction. Action/speech/limb restrictions are advisory; no general action economy.
 - Biomonitor vitals/EKG, medical guidance, active drugs/pharma, cyberware and situational states; private incoming-attack and API messages. Incoming Attack uses the shared session queue, created only when a new waiting attack arrives for an owned actor. Entries retain actor scope and a chat-card navigation link. Dismissal removes the queue entry; card updates and reconnecting never recreate it. Resolved/deleted cards retire remaining entries. No pending-card scan or separate attack alert store remains.
@@ -790,7 +793,7 @@ Normal-attack saved injury results now nest directly beneath the matching token 
 
 - **Grenade and rocket scatter**. Missed grenade and rocket cards wait for a GM to choose GM place new, True random (another on-scene square in the original footprint), or Near/far scatter. Near/far scatters one square for misses by 0–3 and two squares for larger misses. Gridless scenes or empty candidate sets use GM placement. This replaces the world placement setting.
 - **Skip ineligible evasion**. Enabled by default. Ordinary attacks use the undefended outcome. Area targets skip only when neither evasion nor Cover Up is available. Suppression retains its Concentration response.
-- **Custom quickhacks**. The separate Custom Quickhacks settings button opens a searchable list with Add on the left, selected quickhack details on the right, and Remove selected and Save Changes below. The optional Icon field accepts an image path or Foundry file selection and overrides Program artwork in the menu. RAW lists all saved custom quickhacks alongside the built-ins. Purchase and loaded modes use a case-insensitive Program name match, including renamed copies of built-in Programs. Loaded mode also requires installation in an equipped cyberdeck. Successful cards show the saved description for manual resolution.
+- **Custom quickhacks**. The separate Custom Quickhacks settings button opens a searchable list with Add on the left, selected quickhack details on the right, and Remove selected and Save Changes below. Save Changes includes filtered entries and closes the manager after confirming the world setting. Invalid entries are selected for correction. Failed saves leave edits open. The optional Icon field accepts an image path or Foundry file selection and overrides Program artwork in the menu. RAW lists all saved custom quickhacks alongside the built-ins. Purchase and loaded modes use a case-insensitive Program name match, including renamed copies of built-in Programs. Loaded mode also requires installation in an equipped cyberdeck. Successful cards show the saved description for manual resolution.
 - **Flat bonus damage**. After seeing an ordinary or shared damage roll, the roller or GM can set a flat bonus on the result before application. The card shows the original roll, bonus and adjusted damage.
 - **Reset damage roll**. The GM can reset a rolled result only before damage application starts for any recipient.
 - **Close-combat armor rules**. Defaults for Half Armor / Ablate Armor are Melee Yes/Yes, Brawling No/Yes and Martial Arts Yes/Yes. Existing worlds retain their Martial Arts no-ablation choice until edited.

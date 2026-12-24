@@ -86,5 +86,115 @@ try {
  }));assert.ok(aligned,'Controls remain on the label row');
  }
  await page.locator('.pneuma-combat-settings').evaluate(el=>el.style.width='620px');
+
+ await page.evaluate(async template=>{
+   customElements.define('file-picker',class extends HTMLElement {
+     static formAssociated=true;
+     #internals=this.attachInternals();
+     get name(){return this.getAttribute('name');}
+     connectedCallback(){
+       this.#internals.setFormValue(this.getAttribute('value') ?? '');
+       this.append(document.createElement('input'));
+       this.firstElementChild.value=this.getAttribute('value') ?? '';
+       this.firstElementChild.addEventListener('input',event=>this.#internals.setFormValue(event.target.value));
+     }
+   });
+   const {CustomQuickhackSettings}=await import('/scripts/quickhack/custom-settings.js');
+   let id=0;
+   foundry.utils={randomID:()=>String(++id)};
+   window.notices=[];window.writes=0;
+   window.ui={notifications:{info:text=>notices.push(text),error:text=>notices.push(text)}};
+   const get=game.settings.get;
+   game.settings.get=(module,key)=>key==='customQuickhacks' ? saved[key] : get(module,key);
+   game.settings.set=async(module,key,value)=>{
+     writes++;
+     if(window.cancelWrite)return;
+     if(window.rejectWrite)throw Error('World update rejected');
+     saved[key]=structuredClone(value);
+   };
+   window.renderCustomQuickhacks=async()=>{
+     document.querySelector('#pneuma-custom-quickhacks')?.remove();
+     const app=new CustomQuickhackSettings(),form=document.createElement('form');
+     form.id=CustomQuickhackSettings.DEFAULT_OPTIONS.id;
+     form.innerHTML=Handlebars.compile(template)(await app._prepareContext());
+     document.body.append(form);
+     app.element=form;
+     app.close=async()=>form.remove();
+     app.bindForm(form.firstElementChild);
+     // Exercise the real button without supplying a substitute form handler.
+     form.addEventListener('submit',event=>event.preventDefault());
+   };
+   await renderCustomQuickhacks();
+ },await readFile('dist/templates/custom-quickhacks.hbs','utf8'));
+ const manager=page.locator('#pneuma-custom-quickhacks');
+ await manager.getByRole('button',{name:'Add',exact:true}).click();
+ await manager.getByRole('textbox',{name:'Name',exact:true}).fill('Cold Boot');
+ await manager.getByRole('spinbutton',{name:'DV'}).fill('9');
+ await manager.getByRole('textbox',{name:'Description'}).fill('Restart the display.');
+ await manager.locator('file-picker input').fill('icons/cold-boot.webp');
+ await manager.getByRole('button',{name:'Save Changes'}).click();
+ await manager.waitFor({state:'detached'});
+ assert.equal(await page.evaluate(()=>writes),1);
+ assert.deepEqual(await page.evaluate(()=>saved.customQuickhacks),[
+   {id:'custom-1',name:'Cold Boot',dv:9,description:'Restart the display.',img:'icons/cold-boot.webp'},
+ ]);
+ await page.evaluate(()=>renderCustomQuickhacks());
+ assert.equal(await manager.getByRole('textbox',{name:'Name',exact:true}).inputValue(),'Cold Boot');
+ assert.equal(await manager.locator('file-picker').getAttribute('value'),'icons/cold-boot.webp');
+ const saveHacks=manager.getByRole('button',{name:'Save Changes'});
+ const name=manager.getByRole('textbox',{name:'Name',exact:true});
+ const dv=manager.getByRole('spinbutton',{name:'DV'});
+ await manager.getByRole('button',{name:'Add',exact:true}).click();
+ await name.fill('cold boot');
+ await dv.fill('8');
+ await manager.getByRole('searchbox').fill('Cold');
+ await manager.locator('[data-hack-list] button').first().click();
+ await saveHacks.click();
+ assert.match(await page.evaluate(()=>notices.at(-1)),/already exists/);
+ assert.equal(await name.inputValue(),'cold boot');
+ await name.fill('Screen Freeze');
+ await dv.fill('');
+ await manager.getByRole('searchbox').fill('Boot');
+ await saveHacks.click();
+ assert.match(await page.evaluate(()=>notices.at(-1)),/DV.*Screen Freeze/);
+ assert.equal(await page.evaluate(()=>writes),1);
+ await dv.fill('10');
+ await manager.getByRole('searchbox').fill('Boot');
+ await page.evaluate(()=>window.cancelWrite=true);
+ await saveHacks.click();
+ assert.match(await page.evaluate(()=>notices.at(-1)),/did not confirm/);
+ await page.evaluate(()=>{window.cancelWrite=false;window.rejectWrite=true;});
+ await saveHacks.click();
+ assert.match(await page.evaluate(()=>notices.at(-1)),/World update rejected/);
+ await page.evaluate(()=>window.rejectWrite=false);
+ await saveHacks.press('Enter');
+ await manager.waitFor({state:'detached'});
+ assert.deepEqual(await page.evaluate(()=>saved.customQuickhacks.map(h=>[h.name,h.dv,h.img??''])),[
+   ['Cold Boot',9,'icons/cold-boot.webp'],['Screen Freeze',10,'']
+ ]);
+ await page.evaluate(()=>renderCustomQuickhacks());
+ await manager.getByRole('button',{name:'Remove selected'}).click();
+ await manager.getByRole('button',{name:'Remove selected'}).click();
+ await manager.getByRole('button',{name:'Save Changes'}).click();
+ await manager.waitFor({state:'detached'});
+ assert.deepEqual(await page.evaluate(()=>saved.customQuickhacks),[]);
+ await page.setContent(`<div class="form-group"><div class="form-fields">
+   <select name="pneuma-combattools.evasionEligibility"><option value="raw">RAW</option><option value="custom">Homebrew</option><option value="none">None</option></select>
+   </div></div><div class="form-group"><button data-key="pneuma-combattools.configureEvasion">Configure</button></div>
+   <input type="checkbox" name="pneuma-combattools.npcAutoEvasion">`);
+ await page.evaluate(async()=>{
+   window.Hooks={on(name,fn){if(name==='renderSettingsConfig')fn({},document.body);}};
+   const {registerEvasionSettings}=await import('/scripts/evasion-settings.js');
+   registerEvasionSettings();
+ });
+ const npc=page.getByRole('checkbox'),mode=page.getByRole('combobox');
+ assert.equal(await npc.isEnabled(),true);
+ await mode.selectOption('custom');
+ await npc.check({timeout:2000});
+ await mode.selectOption('none');
+ assert.equal(await npc.isDisabled(),true);
+ await mode.selectOption('custom');
+ assert.equal(await npc.isEnabled(),true);
+ assert.equal(await npc.isChecked(),true);
  console.log('Settings subform browser checks passed.');
 } finally {await browser.close();}

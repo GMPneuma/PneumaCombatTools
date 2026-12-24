@@ -16,7 +16,7 @@ After free evasions, choose a flat penalty, a cumulative -1 or -2 per additional
 
 ## Automation and scope
 
-Automatic NPC evasion is opt-in, RAW-only and excludes player-owned actors. Homebrew always retains the decision flow. Current leg injuries/EMP consequences can prohibit Evasion. AoE eligibility, modifiers and movement costs have separate campaign settings.
+Automatic NPC evasion is off by default. It supports RAW and Homebrew for actors without player owners. Free and penalized attempts roll automatically within the configured limits. The GM decides on the attack card when evasion costs LUCK or area rules involve MOVE, borrowing or Cover Up. Leg injuries and EMP effects can still prevent evasion.
 
 Combat Tools calculates the native attack first and visually holds its result until defense resolves. These rules apply to its defense cards, not a universal interception of native sheet/macro attacks. General Action spending remains manual.
 

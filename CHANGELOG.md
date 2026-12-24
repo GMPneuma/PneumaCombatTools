@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.11 - 2026-12-24
+
+- Automatic NPC evasion now supports Homebrew. Free and penalized rolls respect round limits. The GM chooses when LUCK, area movement costs or Cover Up are involved. Players keep control of their actors.
+- Save custom quickhacks even when the list is filtered. Failed saves keep edits open.
+- Movement Reset returns a grappler and held token together and restores the starting elevation. Injury MOVE modifiers apply on startup.
+- Keep the token HUD usable when an actor is missing. Combat Bar controls use the Canvas Controls theme and clearer portrait outlines.
+- Skip unnecessary movement, HUD and Combat Bar refreshes during NET activity.
+
 ## 2.0.10 - 2026-12-20
 
 - Remove leftover shotgun, flamethrower, and Suppressive Fire templates when combat ends, including hidden templates.

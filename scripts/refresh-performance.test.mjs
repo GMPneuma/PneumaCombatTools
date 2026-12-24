@@ -1,5 +1,5 @@
 import {movementRound} from "../dist/scripts/movement-rules.js";
-import {tokenPositionOnly} from "../dist/scripts/update-path.js";
+import {netCommandOnly,tokenPositionOnly} from "../dist/scripts/update-path.js";
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import {test} from 'node:test';
 function fixture(file, extra={}) {
  const hooks={},frames=[];const ctx={console,Map,Set,requestAnimationFrame:fn=>frames.push(fn),Hooks:{on:(n,f)=>(hooks[n]??=[]).push(f),once(){}},...extra};vm.createContext(ctx);
  let code=readFileSync(file,'utf8').replace(/^import .*;\s*$/gm,'').replace(/^export /gm,'');
+ ctx.netCommandOnly=netCommandOnly;
  vm.runInContext(code,ctx);
  return {ctx,fire:(n,...args)=>{for(const fn of hooks[n]??[])fn(...args);},flush:()=>{while(frames.length)frames.shift()();},frames};
 }
@@ -61,6 +62,11 @@ test('movement batches repeated token refreshes and filters combat flags; reorde
  const f=fixture('dist/scripts/movement.js',{movementRound, netCombatContext:()=>undefined, displayedEncounter:()=>combat,game:{combat,settings:{register(){},get:()=>true}},canvas:{scene,tokens:{placeables:tokens}},CONST:{GRID_TYPES:{SQUARE:1}},rememberPassedCost(){},draws});
  vm.runInContext('draw = token => draws.push(token.id);registerMovement();',f.ctx);
  f.fire('canvasReady');f.flush();assert.deepEqual(draws,['a','b']);draws.length=0;
+ f.fire('updateUser',{}, {_id:'u',flags:{'pneuma-nettools':{request:'request'}}});
+ f.fire('updateUser',{}, {'flags.pneuma-nettools.reply':'reply'});
+ assert.equal(f.frames.length,0);
+ f.fire('updateUser',{}, {'flags.pneuma-nettools.reply':'reply',role:2});
+ f.flush();assert.deepEqual(draws,['a','b']);draws.length=0;
  f.fire('updateCombat',combat,{flags:{empRequests:{}}});f.flush();assert.deepEqual(draws,[]);
  f.fire('refreshToken',tokens[0]);f.fire('updateToken',{object:tokens[0]});f.fire('controlToken',tokens[0]);f.flush();assert.deepEqual(draws,['a']);draws.length=0;
  combat.turn=1;f.fire('updateCombat',combat,{turn:1});f.flush();assert.deepEqual(draws,['a','b']);draws.length=0;
@@ -76,6 +82,10 @@ test('combat bar ignores position/accounting refreshes while retaining visibilit
  });
  vm.runInContext('render=()=>{frame=0;count();};registerCombatBar();',f.ctx);
  const token={isVisible:true};f.fire('refreshToken',token);f.flush();renders=0;
+ f.fire('updateUser',{}, {'flags.pneuma-nettools':{reply:'reply'}});
+ assert.equal(f.frames.length,0);
+ f.fire('updateUser',{}, {flags:{'pneuma-nettools':{request:'request',other:1}}});
+ f.flush();assert.equal(renders,1);renders=0;
  for(let i=0;i<100;i++){
   f.fire('updateToken',{}, {x:i,flags:{'pneuma-combattools':{movement:{spent:i}}}});
   f.fire('refreshToken',token);
