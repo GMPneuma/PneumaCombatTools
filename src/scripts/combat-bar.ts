@@ -8,6 +8,17 @@ import {bindRosterEKGPreview, clearRosterEKGPreview} from "./ekg-hover.js";
 import {showBarStatuses,showBarControls,showBarInitiative,closeBarFlyout,invalidateBarStatuses,leaveBarFlyout,navigateBarEntry} from "./combat-bar-flyout.js";
 
 const MODULE = "pneuma-combattools";
+interface SceneTokenArt {
+  showDynamic?(image:HTMLImageElement, token:TokenDocument):boolean;
+}
+
+function showBarTokenArt(image:HTMLImageElement, token:TokenDocument):boolean {
+  const sceneTools = game.modules?.get("pneuma-scenetools") as {active:boolean; api?:{tokenArt?:SceneTokenArt}} | undefined;
+  if (!sceneTools?.active) return false;
+
+  return sceneTools.api?.tokenArt?.showDynamic?.(image,token) === true;
+}
+
 const PORTRAIT_SIZES = {
   32: "Small (32 px)",
   40: "Medium (40 px)",
@@ -307,6 +318,8 @@ function row(entry: BarEntry): HTMLElement {
     if (src !== "icons/svg/mystery-man.svg") {
       media.addEventListener("error", () => media.replaceWith(portraitMedia(fallback || "icons/svg/mystery-man.svg")), {once:true});
     }
+    const doc = entry.artworkToken;
+    if (doc && src === doc.texture.src && media instanceof HTMLImageElement && showBarTokenArt(media,doc)) return media;
     media.src = src;
     return media;
   }
@@ -506,7 +519,7 @@ function render(): void {
   if (host && root.parentElement !== host) host.append(root);
   position();
   const key = JSON.stringify([size, orientation, dock, !!host, minimized, game.settings!.get(MODULE, "combatBarNameOnly"), combat?.id, combat?.started, combat?.round, combat?.turn, game.user?.isGM, mode, endTurn, turnPending, modePending, beginScene, encounterPending,
-    entries.map(entry => [entry.id, entry.name, entry.img, entry.fallbackImg, entry.active, entry.hidden, entry.defeated, awaitingInitiative(entry), !!entry.token])]);
+    entries.map(entry => [entry.id, entry.name, entry.img, entry.fallbackImg, entry.artworkToken?.uuid, entry.active, entry.hidden, entry.defeated, awaitingInitiative(entry), !!entry.token])]);
   if (key === renderKey) {const byId=new Map(entries.map(entry=>[entry.id,entry]));root.querySelectorAll<HTMLElement>("li[data-entry-id]").forEach(element=>{const entry=byId.get(element.dataset.entryId!);if(entry)updateHealth(element,entry);});return;}
   renderKey = key;
   cancelHold();
@@ -695,7 +708,12 @@ export function registerCombatBar(): void {
     if (before !== token.isVisible) refresh();
   });
   Hooks.on("updateToken", (_token: TokenDocument, changes: Record<string, unknown>) => {
-    if (!tokenPositionOnly(changes)) refresh();
+    if (tokenPositionOnly(changes)) return;
+    // Editing a ring or crop changes the rendered portrait without changing texture.src.
+    if (displayedEntries.some(entry=>entry.artworkToken === _token) &&
+        ["flags.pneuma-scenetools.creator","flags.pneuma-scenetools.artEnabled","flags.pneuma-visualtools.creator",
+          "flags.pneuma-visualtools.artEnabled","ring.enabled"].some(path=>updateTouchesPath(changes,path))) renderKey = "";
+    refresh();
   });
   Hooks.on("canvasTearDown", () => {cancelAnimationFrame(frame); frame = 0; remove();});
   Hooks.on("renderHotbar", refresh);

@@ -63,6 +63,23 @@ test('artwork preference and unlinked override use the placed token without chan
  assert.equal(barEntries()[0].img,'alternate.webp');
 });
 
+test('shared image paths retain the document only when token art is selected',()=>{
+ const f=fixture(),doc=f.token.document;
+ doc.texture={src:f.actor.img};doc.actorLink=false;
+ f.settings.combatBarArtwork='actor';
+ assert.equal(barEntries()[0].artworkToken,undefined);
+ f.settings.combatBarUnlinkedTokenArt=true;
+ assert.equal(barEntries()[0].artworkToken,doc);
+ doc.actorLink=true;
+ assert.equal(barEntries()[0].artworkToken,undefined);
+ f.settings.combatBarArtwork='token';
+ assert.equal(barEntries()[0].artworkToken,doc);
+ f.combat.started=false;
+ assert.equal(barEntries()[0].artworkToken,doc);
+ doc.hidden=true;
+ assert.equal(barEntries()[0].artworkToken,undefined);
+});
+
 test('outside combat only matching visible scene tokens supply player artwork',()=>{
  const f=fixture();f.combat.started=false;
  f.settings.combatBarArtwork='token';f.token.document.texture={src:'placed.webp'};

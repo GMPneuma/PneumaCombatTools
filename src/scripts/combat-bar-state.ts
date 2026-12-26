@@ -77,6 +77,7 @@ export interface BarEntry {
   name: string;
   img: string;
   fallbackImg?: string;
+  artworkToken?: TokenDocument;
   token?: Token;
   combatant?: Combatant;
   actor?: Actor;
@@ -98,7 +99,10 @@ export function barEntries(combat = barCombat()): BarEntry[] {
     const primary = preferToken ? tokenArt : actorArt;
     const alternate = preferToken ? actorArt : tokenArt;
     const img = primary || alternate || placeholder;
-    return { img, fallbackImg: alternate && alternate !== img ? alternate : undefined };
+    const fallbackImg = alternate && alternate !== img ? alternate : undefined;
+    // A dynamic token often shares its source path with the actor portrait.
+    const artworkToken = token && tokenArt && (preferToken || tokenArt !== actorArt) ? token : undefined;
+    return {img, fallbackImg, artworkToken};
   }
   if (combat) return combat.turns.filter(combatant => combatant.visible && String((combatant.actor ?? combatant.token?.actor)?.type) !== "container").map(combatant => ({
     id: combatant.id!, name: combatant.name ?? combatant.actor?.name ?? "Combatant",

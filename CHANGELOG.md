@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.13 - 2026-12-26
+
+- The Combat Bar automatically displays dynamic Scene Tools token art, including ring and crop edits, whenever it shows token artwork.
+
 ## 2.0.12 - 2026-12-24
 
 - Choose actor or token artwork on the Combat Bar. In actor mode, optionally use token art for unlinked tokens.

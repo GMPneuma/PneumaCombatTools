@@ -106,6 +106,55 @@ try {
   game.settings.set('','combatBarUnlinkedTokenArt',false);
  });
  assert.deepEqual(await images(),originalArt);
+ // Actor and dynamic token can have identical paths. Check both with the real optional renderer.
+ if (process.env.PNEUMA_SCENE_TOOLS_DIST) {
+  const scripts=process.env.PNEUMA_SCENE_TOOLS_DIST+'/scripts/';
+  const renderer=await readFile(scripts+'token-render.js','utf8');
+  const dynamic=await readFile(scripts+'token-dynamic.js','utf8');
+  await page.evaluate(async ({renderer,dynamic})=>{
+   const url=code=>URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+   const {showDynamic}=await import(url(dynamic.replace('./token-render.js',url(renderer))));
+   game.modules=new Map([['pneuma-scenetools',{active:true,api:{tokenArt:{showDynamic}}}]]);
+   const doc=tokens[0].document;
+   doc.texture.src=tokens[0].actor.img;
+   doc.actorLink=false;
+   doc.flags={'pneuma-scenetools':{artEnabled:true,creator:{source:doc.texture.src,output:doc.texture.src,
+    baked:false,shape:'round',color:'#ff0000',resolution:256,zoom:100,x:0,y:0,angle:0,transparent:true}}};
+   emit('updateToken',doc,{texture:doc.texture,flags:doc.flags});
+  },{renderer,dynamic});
+  assert.equal((await images())[0],originalArt[0]);
+  await page.evaluate(()=>game.settings.set('','combatBarUnlinkedTokenArt',true));
+  const rendered=async before=>page.waitForFunction(old=>{
+   const src=document.querySelector('.pneuma-bar-token img')?.src;
+   return src?.startsWith('data:image/webp') && src!==old;
+  },before,{timeout:4000});
+  await rendered(null);
+  const first=(await images())[0];
+  await page.evaluate(()=>{
+   const doc=tokens[0].document;
+   doc.flags['pneuma-scenetools'].creator.color='#00ff00';
+   emit('updateToken',doc,{'flags.pneuma-scenetools.creator.color':'#00ff00'});
+  });
+  await rendered(first);
+  await page.evaluate(()=>game.settings.set('','combatBarUnlinkedTokenArt',false));
+  assert.equal((await images())[0],originalArt[0]);
+  await page.evaluate(()=>game.settings.set('','combatBarArtwork','token'));
+  await rendered(null);
+  await page.evaluate(()=>{
+   const doc=tokens[0].document;
+   doc.flags['pneuma-scenetools'].artEnabled=false;
+   emit('updateToken',doc,{flags:doc.flags});
+  });
+  assert.equal((await images())[0],originalArt[0]);
+  await page.evaluate(()=>{
+   game.modules.clear();
+   delete tokens[0].document.flags;
+   tokens[0].document.actorLink=true;
+   tokens[0].document.texture.src=tokens[1].actor.img;
+   game.settings.set('','combatBarArtwork','actor');
+  });
+  console.log('Scene Tools dynamic portrait, same-path edits, actor preference and unlinked override passed.');
+ }
  console.log('Combat Bar artwork checks passed for Actor, Token, relinking and the unlinked override.');
  await page.evaluate(()=>{
   window.meatspaceScene=canvas.scene;
