@@ -367,6 +367,14 @@ export function renderGrapple(message: ChatMessage, html: HTMLElement) {
   if (explanation) cardNode?.insertAdjacentHTML("afterend", explanation);
 
   if (history.lastAction) card.querySelector(".pneuma-grapple-rolls")?.remove();
+  else if (history.defense) {
+    // Older cards predate contest styling. Keep the original decorated dice nodes.
+    const won = winsGrab(history.attack.total, history.defense.total);
+    card.querySelectorAll(".pneuma-grapple-rolls > div").forEach((row, index) => {
+      row.classList.remove("pneuma-roll-winner", "pneuma-roll-loser");
+      row.classList.add(rollOutcomeClass(index === 0 ? won : !won));
+    });
+  }
   const controls = html.querySelector(".pneuma-grapple-controls");
   if (!controls) return;
   controls.replaceChildren();

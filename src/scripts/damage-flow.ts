@@ -80,6 +80,32 @@ export function damageValues(html: string): DamageValues {
     ablation: number("ablation"), ammo: get("ammo-variety"), ignorePercent: number("ignore-armor-percent", false),
     ignoreBelow: number("ignore-below-sp"), lethal: /true/i.test(get("damage-lethal")) };
 }
+// Current receipts already contain their target. Older applications
+// can recover it from the saved application id without re-parsing on every render.
+const legacyReceipts = new WeakMap<DamageState, Map<string, {uuid:string; html:string}>>();
+function applicationMarkup(damage: DamageState, defender?: string) {
+  return (damage.applications ?? []).map(html => {
+    if (html.includes("data-damage-target=") || !html.includes("data-damage-instance=")) return html;
+    const instance = /data-damage-instance=["']([^"']+)["']/.exec(html)?.[1];
+    const id = instance?.replace(/-\d+$/, "");
+    if (!id || id === instance) return html;
+    const selected = damage.selectedTargets?.find(target => target.id === id);
+    const uuid = selected ? selected.uuid : defender;
+    if (!uuid) return html;
+    let cache = legacyReceipts.get(damage);
+    if (!cache) legacyReceipts.set(damage, cache = new Map());
+    const saved = cache.get(html);
+    if (saved?.uuid === uuid) return saved.html;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const card = doc.querySelector<HTMLElement>(".pneuma-damage-applied[data-damage-instance]");
+    if (!card || card.dataset.damageInstance !== instance) return html;
+    card.dataset.damageTarget = uuid;
+    const updated = doc.body.innerHTML;
+    cache.set(html, {uuid, html: updated});
+    return updated;
+  }).join("");
+}
+
 export function damageContent(data: Exchange, mode: "full" | "roll" = "full"): string {
   const damage = data.damage;
   if (!damage) return "";
@@ -110,7 +136,7 @@ export function damageContent(data: Exchange, mode: "full" | "roll" = "full"): s
   const history = targets ? '<div class="pneuma-damage-targets"><strong>Applied to</strong><ol class="pneuma-damage-target-history" aria-label="Applied to selected tokens">'+targets+'</ol></div>' : "";
   const actions = mode === "full" && ready ? resolutionSection("damage-apply",
     '<div class="rollcard-bottom pneuma-damage-application"><div class="cpr-block pneuma-damage-application-box"></div></div>'
-      + history + '<div class="pneuma-damage-applications">' + (damage.applications ?? []).join("") + '</div>',"",damage.effectsOnly ? "Apply effects" : undefined) : "";
+      + history + '<div class="pneuma-damage-applications">' + applicationMarkup(damage, data.defender) + '</div>',"",damage.effectsOnly ? "Apply effects" : undefined) : "";
   return '<div class="pneuma-damage-result">' + resolutionSection("damage-roll", html + status + (ready ? (mode === "full" ? '<div class="pneuma-damage-effects-slot"></div>' : '<div class="pneuma-aoe-effects-picker"></div>') : ""))
     + actions + (mode === "full" ? resolutionSection("effects", '<div class="pneuma-damage-effect-results"></div>') : "") + (mode === "full" ? '<div class="pneuma-resolution-recovery-slot"></div>' : "") + "</div>";
 }

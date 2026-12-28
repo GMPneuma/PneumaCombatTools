@@ -61,7 +61,7 @@ try {
       async _ablateArmor(_location,amount){this.armor.system.bodyLocation.ablation+=amount;}
     }
     Actor.prototype._applyDamage=apply;
-    installNativeEffectIntegration(chat,{showDialog:async data=>data},Actor.prototype);
+    installNativeEffectIntegration(chat,{GetEventDatum(){},showDialog:async data=>data},Actor.prototype);
     const rows=[];
     for(const enabled of [false,true])for(const managed of [false,true])for(const bonus of [0,5]){
       game.settings.get=()=>enabled;

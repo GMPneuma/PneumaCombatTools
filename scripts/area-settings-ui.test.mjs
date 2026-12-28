@@ -8,19 +8,19 @@ const browser=await chromium.launch({channel:'msedge',headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1200,height:850}});
  const source=(await readFile('dist/scripts/aoe/settings.js','utf8')).replace(/^import .*;\s*/gm,'').replace(/export /g,'');
- await page.addScriptTag({content:`window.FormApplication=class{activateListeners(){}};window.saved={};window.game={user:{isGM:true},settings:{get:()=>saved,set:async(m,k,v)=>{window.saved=v;}}};${source};window.form=new AreaSettingsForm();`});
- const data=await page.evaluate(()=>form.getData());
+ await page.addScriptTag({content:`class CombatForm{bindForm(){}};window.saved={};window.game={user:{isGM:true},settings:{get:()=>saved,set:async(m,k,v)=>{window.saved=v;}}};${source};window.form=new AreaSettingsForm();`});
+ const data=await page.evaluate(()=>form._prepareContext());
  const html=Handlebars.compile(await readFile('src/templates/area-settings.hbs','utf8'))(data);
- await page.setContent(`<style>*{box-sizing:border-box}body{font:14px Arial;background:#282828;margin:16px;color:#222}.window-app{width:720px;height:650px;background:#eee;display:flex;flex-direction:column}.window-header{padding:8px;background:#333;color:white;font-weight:bold}.window-content{padding:10px;flex:1;min-height:0}input,select,button{font:inherit;height:30px;border:1px solid #999;border-radius:3px;background:transparent;color:inherit}input[type=checkbox]{width:20px;height:20px}h3{border-bottom:1px solid #933}p{line-height:1.4}form .notes,form .hint{flex:0 0 100%}.sheet-footer button{width:100%}</style><section class="window-app"><header class="window-header">Area Attacks &amp; Suppressive Fire</header><main class="window-content">${html}</main></section>`);
+ await page.setContent(`<style>*{box-sizing:border-box}body{font:14px Arial;background:#282828;margin:16px;color:#222}.window-app{width:720px;height:650px;background:#eee;display:flex;flex-direction:column}.window-header{padding:8px;background:#333;color:white;font-weight:bold}.window-content{padding:10px;flex:1;min-height:0}input,select,button{font:inherit;height:30px;border:1px solid #999;border-radius:3px;background:transparent;color:inherit}input[type=checkbox]{width:20px;height:20px}h3{border-bottom:1px solid #933}p{line-height:1.4}form .notes,form .hint{flex:0 0 100%}.sheet-footer button{width:100%}</style><section class="window-app"><header class="window-header">Area Attacks &amp; Suppressive Fire</header><form class="window-content">${html}</form></section>`);
  await page.addStyleTag({content:await readFile('src/styles/pneuma-combattools.css','utf8')});
- await page.evaluate(()=>form.activateListeners({0:document.querySelector('form')}));
+ await page.evaluate(()=>form.bindForm(document.querySelector('form')));
  assert.deepEqual(await page.locator('[name=evade] option').allTextContents(),['RAW','Follow Homebrew Evasion','Homebrew: Anyone','Homebrew: No one']);
  await page.selectOption('[name=evade]','homebrew');await page.check('[name=evadeOnce]');
  assert.match(await page.locator('[data-evasion-help]').textContent(),/free attempts/);
  assert.equal(await page.locator('[name=evadeBorrow]').isDisabled(),true);
  await page.check('[name=evadeMove]');assert.equal(await page.locator('[name=evadeBorrow]').isEnabled(),true);
  await page.click('[data-area-select=blast]');await page.fill('[name=blastSize]','12');await page.click('[data-area-select=shell]');await page.click('[data-area-select=blast]');assert.equal(await page.inputValue('[name=blastSize]'),'12');
- await page.evaluate(async()=>{const values=Object.fromEntries(new FormData(document.querySelector('form')));for(const input of document.querySelectorAll('input[type=checkbox]'))values[input.name]=input.checked;await form._updateObject(null,values);});
+ await page.evaluate(async()=>{const values=Object.fromEntries(new FormData(document.querySelector('form')));for(const input of document.querySelectorAll('input[type=checkbox]'))values[input.name]=input.checked;await form.saveForm(null,values);});
  assert.equal(await page.evaluate(()=>saved.evadeOnce),true);assert.equal(await page.evaluate(()=>saved.evade),'homebrew');
  await page.locator('.pneuma-area-help').evaluate(el=>el.open=true);
  for(const width of [720,900,1100]){

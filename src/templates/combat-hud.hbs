@@ -105,8 +105,9 @@
     {{#if offensiveQuickhacks}}
     <p class="notes">{{quickhackStatus}}</p>
     <p class="notes">{{quickhackNote}}</p>
+    {{#if netAction}}<p class="notes">{{#if netAction.reason}}{{netAction.reason}}{{else}}QuickHacks and breaches cost 1 NET Action each.{{/if}}</p>{{/if}}
     {{#if selfIce}}<p class="notes">Self-ICE · {{selfIce.cleared}}/{{selfIce.walls}} Passwalls cleared · DV{{selfIce.dv}}</p>{{/if}}
-    {{#if canBreach}}<button type="button" class="combat-weapon-name ui-control" data-quickhack-id="breach" title="Interface check; costs 1 Net Action (spend manually). Shift-click skips roll options."><i class="fas fa-shield-halved" aria-hidden="true"></i><span>Breach Passwall</span><small>1 Net Action</small></button>{{/if}}
+    {{#if canBreach}}<button type="button" class="combat-weapon-name ui-control" data-quickhack-id="breach" {{#if netAction.reason}}disabled{{/if}} title="Interface check. {{#if netAction}}Costs 1 NET Action.{{else}}Spend 1 NET Action manually.{{/if}} Shift-click skips roll options."><i class="fas fa-shield-halved" aria-hidden="true"></i><span>Breach Passwall</span><small>1 Net Action</small></button>{{/if}}
     {{#if gmBreach}}<button type="button" class="combat-weapon-name ui-control" data-breach-override><i class="fas fa-gear" aria-hidden="true"></i><span>GM: Adjust cleared walls</span></button>{{/if}}
     <ul>
       <li><button type="button" class="combat-weapon-name ui-control" data-quickhack-id="{{quickhackJackAction}}" {{#if quickhackJackInDisabled}}disabled{{/if}}><i class="fas fa-network-wired" aria-hidden="true"></i><span>Jack In/Out</span></button></li>

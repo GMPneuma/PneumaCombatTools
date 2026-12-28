@@ -11,13 +11,15 @@ export const publicAudience = (): Audience => ({ whisper: [], blind: false });
 export const roleFor = (actor: Actor) => findNativeItem(actor.items,"Netrunner") as RollItem | undefined;
 export const canOperate = (actor: Actor, user: User = game.user!) => user.isGM || actor.testUserPermission(user, "OWNER");
 export async function nativeQuickhackRoll(actor: Actor, item: RollItem, title: string, audience: Audience,
-  validate = () => enabled(), sourceToken?: Token, publish = true, skipDialog = false, playDice = true) {
+  validate = () => enabled(), sourceToken?: Token, publish = true, skipDialog = false, playDice = true, beforeRoll?: () => Promise<void>) {
   if (!validate() || !canOperate(actor)) return null;
   let roll = item.createRoll(String(item.type) === "role" ? "roleAbility" : "skill", actor, { rollSubType: "mainRoleAbility" });
   roll.rollTitle = title;
   if (!await roll.handleRollDialog({ ctrlKey: skipDialog, metaKey: false, type: "chat" }, actor, item)) return null;
   roll = await item.confirmRoll(roll);
   if (!validate() || !canOperate(actor)) return null;
+  // Charge only after confirmation and target validation, before any dice are rolled.
+  if (beforeRoll) await beforeRoll();
   const luck = Number(roll.luck ?? 0);
   if (luck !== 0) await spendBonusLuck(actor, luck);
   await rollHidden(roll);

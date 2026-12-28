@@ -24,8 +24,8 @@ try {
   registerAttackDialog();let turn=0;
   const roll={async handleRollDialog(event){
    if(event.ctrlKey||event.type==='click')throw new Error('GM must see awareness choice');
-   for(const hook of hooks.renderCPRRollDialog)hook({rollData:this},wrap([document.body]));
-   for(const hook of hooks.renderCPRRollDialog)hook({rollData:this},wrap([document.body]));
+   for(const hook of hooks.renderCPRRollDialog)hook({rollData:this},document.body);
+   for(const hook of hooks.renderCPRRollDialog)hook({rollData:this},document.body);
    const rows=document.querySelectorAll('.pneuma-unaware-choice');if(rows.length!==1)throw new Error('Duplicate awareness rows');
    const input=rows[0].querySelector('input');if(input.checked)throw new Error('Checkbox leaked between attacks');
    if(turn++===0){input.checked=true;input.dispatchEvent(new Event('change'));}
@@ -35,7 +35,7 @@ try {
  });
  assert.deepEqual(aware,[{confirmed:true,unaware:true},{confirmed:true,unaware:false}]);
  const structure = await readFile(new URL('../dist/scripts/card-structure.js', import.meta.url), 'utf8');
- await page.addScriptTag({type:'module',content:structure+'\nObject.assign(window,{opposedSections,opposedButton,rollDamageControl,resolutionSection,rollOutcomeClass,combatCardKind,canRenderCombatCard,decorateSharedCard});'});
+ await page.addScriptTag({type:'module',content:structure+'\nObject.assign(window,{bindCardAction,refreshChatMessage,chatMessageMounted,opposedSections,opposedButton,rollDamageControl,resolutionSection,rollOutcomeClass,combatCardKind,canRenderCombatCard,decorateSharedCard});'});
  await page.waitForFunction(()=>!!window.resolutionSection);
  const catalog=await readFile(new URL('../dist/scripts/instant-catalog.js',import.meta.url),'utf8');
  await page.addScriptTag({type:'module',content:catalog.replace(/^export .* from .*$/gm,'')+'\nObject.assign(window,{instantEffects,instantId});'});
@@ -72,13 +72,13 @@ try {
  await page.waitForFunction(()=>!!window.renderDamageEditor && !!window.weaponArmor);
  await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/encounter.js','utf8'))+'\nObject.assign(window,{resolveEncounter,encounterRef,tokenEncounter});'});
  const damage=(await readFile(new URL('../dist/scripts/damage-flow.js',import.meta.url),'utf8')).replace(/^import .*$/gm,'');
- await page.addScriptTag({type:'module',content:damage.replace('import(path)', 'Promise.resolve({default:window.nativeDamageDialog})')+'\nObject.assign(window,{damageValues,damageContent,renderDamage,rollDamage});'});
+ await page.addScriptTag({type:'module',content:damage.replace('import(path)', 'Promise.resolve({cprFormPrompt:({data})=>window.nativeDamageDialog.showDialog(data)})')+'\nObject.assign(window,{damageValues,damageContent,renderDamage,rollDamage});'});
  await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/attack-title.js','utf8')).replace(/^import .*$/gm,'')+'\nObject.assign(window,{attackHeading});'});
  await page.waitForFunction(()=>!!window.attackHeading);
  const combat=(await readFile(new URL('../dist/scripts/combat-resolution.js',import.meta.url),'utf8')).replace(/^import .*$/gm,'');
- await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/pending-card-refresh.js','utf8'))+'\nwindow.PendingCardRefresh=PendingCardRefresh;'});
+ await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/pending-card-refresh.js','utf8')).replace(/^import .*$/gm,'')+'\nwindow.PendingCardRefresh=PendingCardRefresh;'});
  await page.waitForFunction(()=>!!window.PendingCardRefresh);
- await page.addScriptTag({type:'module',content:combat+'\nwindow.exchangeContent=exchangeContent;window.decorateCombatMessage=decorateCombatMessage;'});
+ await page.addScriptTag({type:'module',content:"const deviceOperatorLine=()=>'';"+combat+'\nwindow.exchangeContent=exchangeContent;window.decorateCombatMessage=decorateCombatMessage;'});
  await page.waitForFunction(()=>!!window.exchangeContent);
  const states=await page.evaluate(()=>{
   const root=document.createElement('li');root.className='chat-message';
@@ -111,7 +111,9 @@ try {
   const drop=document.querySelector('.pneuma-combat-outcome [data-action="pneumaRollDamage"]');
   const sourceDrop=document.querySelector('.pneuma-attack-result [data-action="rollDamage"]');
   const scoped=document.querySelector('[data-visible-element="pneuma-defense-d10-data-details"]');
-  document.body.innerHTML=exchangeContent({...data,hit:false});
+  document.body.innerHTML=exchangeContent({...data,hit:false,damageAllowedOnMiss:false});
+  if(document.querySelector('[data-action="pneumaRollDamage"]'))throw Error('Ordinary miss offered damage');
+  document.body.innerHTML=exchangeContent({...data,hit:false,damageAllowedOnMiss:true});
   return {win,loss,duplicate,drop:!!drop,sourceDrop:!!sourceDrop,scoped:!!scoped,
     missDrop:!!document.querySelector('.pneuma-combat-outcome [data-action="pneumaRollDamage"]'),missWin:document.querySelector('.pneuma-defense-result').className};
  });
@@ -128,7 +130,7 @@ try {
   document.body.innerHTML='<div class="message-content">'+exchangeContent(rolled)+'</div>';
   window.fromUuid=async()=>({actor:{isOwner:true}});
   const requests=[];
-  await renderDamage({id:'msg'},rolled,wrap([document.body]),async action=>requests.push(action));
+  await renderDamage({id:'msg'},rolled,document.body,async action=>requests.push(action));
   return {header:document.querySelector('.pneuma-damage-heading')?.textContent,
    weaponRepeated:document.querySelector('.pneuma-damage-result')?.textContent.includes('Heavy Pistol'),
    bolts:document.querySelectorAll('.pneuma-damage-application .fa-bolt').length,
@@ -140,8 +142,8 @@ try {
  });
  assert.deepEqual(result.values,{total:22,bonus:5,location:'head',ablation:2,ammo:'armorPiercing',ignorePercent:0.5,ignoreBelow:0,lethal:true});
  assert.match(result.pending,/pneumaRollDamage/);
- assert.equal(await page.locator(".pneuma-resolution-damage-roll .pneuma-damage-status-slot").count(),3);assert.equal(await page.locator("a.pneuma-apply-damage").count(),2);
- assert.equal(result.header,'DamageSmart');assert.equal(result.weaponRepeated,false);assert.equal(result.bolts,2);assert.deepEqual(result.destinations,['recorded','selected']);
+ assert.equal(await page.locator(".pneuma-resolution-damage-roll .pneuma-damage-status-slot").count(),3);assert.equal(await page.locator("button.pneuma-apply-damage").count(),2);
+ assert.equal(result.header,'Smart');assert.equal(result.weaponRepeated,false);assert.equal(result.bolts,2);assert.deepEqual(result.destinations,['recorded','selected']);
  assert.deepEqual(result.applyButtons,['Defender','Selected Token']);
  assert.equal(result.nativeApply,0);assert.equal(result.detail,'22');assert.equal(result.requests.length,0);
  assert.match(result.unaware,/Defender unaware/);
@@ -150,21 +152,21 @@ try {
   for(const isGM of [false,true]){
    game.user.isGM=isGM;const data={...damageFixture,hit:false,damage:undefined};const sent=[];
    document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-   await renderDamage({id:'miss'},data,wrap([document.body]),async action=>sent.push(action));
-   const drop=document.querySelector('[data-action="pneumaRollDamage"]');drop.click();
+   await renderDamage({id:'miss'},data,document.body,async action=>sent.push(action));
+   const drop=document.querySelector('[data-action="pneumaRollDamage"]');drop?.click();
    const allow=[...document.querySelectorAll('button')].find(b=>b.textContent==='Allow damage on miss');
-   states.push({disabled:drop.getAttribute('aria-disabled'),override:!!allow,sent:sent.length});if(allow){allow.click();await Promise.resolve();if(sent[0]!=='damageAllowMiss')throw Error('Wrong override action');}
+   states.push({absent:!drop,override:!!allow,sent:sent.length});if(allow){allow.click();await Promise.resolve();if(sent[0]!=='damageAllowMiss')throw Error('Wrong override action');}
   }
   game.user.isGM=true;const data={...damageFixture,hit:false,damage:undefined,damageAllowedOnMiss:true};
   document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-  await renderDamage({id:'allowed'},data,wrap([document.body]),async()=>{});
+  await renderDamage({id:'allowed'},data,document.body,async()=>{});
   return {states,enabled:document.querySelector('[data-action="pneumaRollDamage"]').getAttribute('aria-disabled')!=='true'};
  });
- assert.deepEqual(missControls,{states:[{disabled:'true',override:false,sent:0},{disabled:'true',override:true,sent:0}],enabled:true});
+ assert.deepEqual(missControls,{states:[{absent:true,override:false,sent:0},{absent:true,override:true,sent:0}],enabled:true});
  const applied=await page.evaluate(async()=>{
   const data={...window.damageFixture,damage:{...window.damageFixture.damage,status:'applied',recordedApplied:true}};
   document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-  await renderDamage({id:'msg'},data,wrap([document.body]),async()=>{throw Error('Disabled bolt must not run');});
+  await renderDamage({id:'msg'},data,document.body,async()=>{throw Error('Disabled bolt must not run');});
   const recorded=document.querySelector('[data-pneuma-damage-target="recorded"]');recorded.click();
   return {recorded:recorded.getAttribute('aria-disabled'),selected:document.querySelector('[data-pneuma-damage-target="selected"]').getAttribute('aria-disabled'),
    effectButtons:document.querySelectorAll(".pneuma-damage-status-slot").length,locked:!!document.querySelector(".pneuma-damage-status-locked"),
@@ -185,16 +187,17 @@ try {
      });
    }
    document.body.innerHTML = '<div class="message-content">' + exchangeContent(fixture) + '</div>';
-   await renderDamage({id:"sections"}, fixture, wrap([document.body]), async()=>{});
+   await renderDamage({id:"sections"}, fixture, document.body, async()=>{});
    const kinds = [...document.querySelectorAll("[data-pneuma-section]")].map(n=>n.dataset.pneumaSection);
    const structure = [...document.querySelectorAll(".pneuma-resolution-section")].every(n =>
      n.querySelector(":scope > .pneuma-resolution-body") && (n.querySelector(":scope > .pneuma-resolution-label")
        || n.dataset.pneumaSection === "recovery" && n.getAttribute("aria-label") === "Recovery" && n.querySelector('[data-gm-only="true"]')));
    const applicationInside = !!document.querySelector(".pneuma-resolution-damage-apply-body .pneuma-apply-damage");
-   const dropInside = !!document.querySelector(".pneuma-resolution-result-body [data-action=pneumaRollDamage]");
+   const resetInside = !!document.querySelector(".pneuma-resolution-result-body [data-pneuma-control=reset-damage-roll]");
+   const dropInside = !document.querySelector("[data-action=pneumaRollDamage]") && resetInside;
    const recovering = {...fixture, damage:{status:"rolling", user:"gm", nonce:"n"}};
    document.body.innerHTML = '<div class="message-content">' + exchangeContent(recovering) + '</div>';
-   await renderDamage({id:"recovery"}, recovering, wrap([document.body]), async()=>{});
+   await renderDamage({id:"recovery"}, recovering, document.body, async()=>{});
    const recovery = !!document.querySelector(".pneuma-resolution-recovery-body button");
    const prematureApply = !!document.querySelector(".pneuma-resolution-damage-apply");
    const cancelled = exchangeContent({...fixture,state:"cancelled"});
@@ -203,7 +206,7 @@ try {
  for (const snapshot of sections.snapshots) {
    assert.deepEqual(snapshot.kinds,["pending"]); assert.equal(snapshot.hasRoll,false); assert.equal(snapshot.slot,true);
  }
- assert.deepEqual(sections.kinds,["attack","result","damage-roll","damage-apply","effects","recovery"]);
+ assert.deepEqual(sections.kinds,["attack","result","damage-roll","damage-apply","effects"]);
  assert.equal(sections.structure,true); assert.equal(sections.applicationInside,true); assert.equal(sections.dropInside,true);
  assert.equal(sections.recovery,true); assert.equal(sections.prematureApply,false);
  assert.match(sections.cancelled,/Exchange cancelled by GM/);
@@ -213,7 +216,7 @@ try {
 
  const presentation=await page.evaluate(()=>{
    document.body.className="";
-   document.body.innerHTML='<div id="chat-log"><div class="chat-message pneuma-combat-message" style="width:300px">'+exchangeContent({
+   document.body.innerHTML='<div class="chat-log"><div class="chat-message pneuma-combat-message" style="width:300px">'+exchangeContent({
      ...window.damageFixture,defense:{total:14,fee:1,html:'<div class="rollcard"><div class="rollcard-top"><div class="cpr-block"><div class="text-normal">Evasion</div></div></div><div class="rollcard-bottom">14</div></div>'}
    })+'</div></div>';
    const labels=[...document.querySelectorAll(".pneuma-resolution-attack-label,.pneuma-resolution-evade-label,.pneuma-resolution-result-label,.pneuma-resolution-damage-roll-label")];
@@ -224,7 +227,7 @@ try {
    const skinCanShow=labels.every(label=>getComputedStyle(label).display==="block");skin.remove();
    const slot=document.createElement("button");slot.className="pneuma-damage-status-slot";slot.innerHTML='<img alt="status">';
    document.querySelector(".pneuma-combat-message").append(slot);
-   const native=document.createElement("style");native.textContent="#chat-log .chat-message button{background:white}";document.head.append(native);
+   const native=document.createElement("style");native.textContent=".chat-log .chat-message button{background:white}";document.head.append(native);
    return {labelCount:labels.length,baseHidden,skinCanShow,cost:cost.textContent,
      inHeader:!!cost.closest(".rollcard-top"),standalone:document.querySelectorAll("p.pneuma-evasion-cost").length,
      right:cost.getBoundingClientRect().right>=heading.getBoundingClientRect().right-12,
@@ -259,8 +262,8 @@ try {
    document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
    window.sent=[];let dialogs=0;let cancel=false;
    window.ui={notifications:{error:message=>{throw Error(message);}}};
-   window.nativeDamageDialog={showDialog:async defaults=>{dialogs++;return cancel?undefined:{...defaults,useShield:false};}};
-   await renderDamage({id:"in-card"},data,wrap([document.body]),async(action,extra)=>{sent.push({action,...extra});});
+   window.cprModuleURL=path=>path;window.nativeDamageDialog={showDialog:async defaults=>{dialogs++;return cancel?undefined:{...defaults,useShield:false};}};
+   await renderDamage({id:"in-card"},data,document.body,async(action,extra)=>{sent.push({action,...extra});});
    const bolt=document.querySelector('[data-pneuma-damage-target="recorded"]');
    bolt.click();await new Promise(resolve=>setTimeout(resolve,0));
    bolt.dispatchEvent(new MouseEvent("click",{bubbles:true,shiftKey:true}));await new Promise(resolve=>setTimeout(resolve,0));
@@ -274,17 +277,17 @@ try {
  const picker = await page.evaluate(async () => {
    let disabled;
    const oldWrap=window.wrap;window.wrap=nodes=>Object.assign(oldWrap(nodes),{0:nodes[0]});
-   window.Dialog={prompt:async config=>{
+   window.promptCombatDialog=config=>window.Dialog.prompt(config);window.Dialog={prompt:async config=>{
      const div=document.createElement("div");div.innerHTML=config.content;
      disabled=div.querySelector('input[value="stunned"]').disabled;
      div.querySelector('input[value="dead"]').checked=true;
-     return config.callback(wrap([div]));
+     return config.callback(div);
    }};
    const selected=await chooseDamageStatuses(["prone","stunned"],2);
    window.Dialog.prompt=async config=>{
      const div=document.createElement("div");div.innerHTML=config.content;
      div.querySelector('input[value=""]').checked=true;
-     return config.callback(wrap([div]));
+     return config.callback(div);
    };
    const removed=await chooseDamageStatuses(selected,1);
    window.wrap=oldWrap;
@@ -292,7 +295,7 @@ try {
    document.body.className="chat-message pneuma-combat-message";
    document.body.style.width="300px";
    document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-   await renderDamage({id:"slots"},data,wrap([document.body]),async()=>{});
+   await renderDamage({id:"slots"},data,document.body,async()=>{});
    const slots=[...document.querySelectorAll(".pneuma-damage-status-slot")];
    const rect=slots[0].getBoundingClientRect();
    const right=document.querySelector(".pneuma-damage-status-effects").getBoundingClientRect();
@@ -300,7 +303,7 @@ try {
    const icons=slots.filter(slot=>slot.querySelector("img")).length;
    const background=getComputedStyle(slots[0]).backgroundColor;
    document.body.innerHTML='<div class="message-content">'+exchangeContent({...data,damage:{...data.damage,statusEffects:[]}})+'</div>';
-   await renderDamage({id:"empty-slots"}, {...data,damage:{...data.damage,statusEffects:[]}},wrap([document.body]),async()=>{});
+   await renderDamage({id:"empty-slots"}, {...data,damage:{...data.damage,statusEffects:[]}},document.body,async()=>{});
    return {background,selected,removed,disabled,icons,square:rect.width===rect.height,inside:!!document.querySelector(".pneuma-resolution-damage-roll .pneuma-damage-status-effects"),
      empty:[...document.querySelectorAll(".pneuma-damage-status-slot")].map(slot=>slot.textContent)};
  });
@@ -311,7 +314,7 @@ try {
  const inherited=await page.evaluate(async()=>{
   const data={...window.damageFixture,damage:{...window.damageFixture.damage,statusEffects:undefined,result:{...window.damageFixture.damage.result,ammoType:'incendiary'}}};
   document.body.innerHTML='<div class="message-content">'+damageContent(data)+'</div>';
-  await renderDamage({id:'manual-inherited'},data,wrap([document.body]),async()=>{}, {canEditEffects:true});
+  await renderDamage({id:'manual-inherited'},data,document.body,async()=>{}, {canEditEffects:true});
   return {selected:document.querySelector('.pneuma-resolution-damage-roll .pneuma-damage-status-slot')?.dataset.statusId,
     expected:masterStatuses.find(s=>s.name==='On Fire (Mild)').id,
     slotCount:document.querySelectorAll('.pneuma-resolution-damage-roll .pneuma-damage-status-slot').length,
@@ -332,7 +335,7 @@ try {
    window.game.settings.get=(module,key)=>key==="criticalInjuryRollTableCompendium"?"tables":true;
    window.criticalUtils={GetCompendiumDoc:async(pack,name)=>{calls.push([pack,name]);return table;},GetCompendiumIdByLabel:()=>"injuries"};
    window.fromUuid=async uuid=>({actor:{isOwner:true,sheet:{_drawCriticalInjuryTable:async(t,pack,iteration)=>calls.push([uuid,t.name,pack,iteration])}}});
-   await renderDamage({id:"critical"},data,wrap([document.body]),async(action,extra)=>calls.push([action,extra.targetUuid]));
+   await renderDamage({id:"critical"},data,document.body,async(action,extra)=>calls.push([action,extra.targetUuid]));
    const icons=[...document.querySelectorAll(".pneuma-apply-critical")];
    icons[0].click();
    await new Promise(resolve=>setTimeout(resolve,0));
@@ -354,13 +357,13 @@ try {
    data.damage.selectedTargets=[{id:"selected",uuid:"Token.selected",name:"Pex"}];
    data.damage.injuries={[injuryKey(data.defender)]:{name:"Broken Leg",targetName:"Rage",total:8,html:"<p>Injury details</p>",applied:true}};
    document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-   await renderDamage({id:"applied-critical"},data,wrap([document.body]),async(action,extra)=>calls.push([action,extra.targetUuid]));
+   await renderDamage({id:"applied-critical"},data,document.body,async(action,extra)=>calls.push([action,extra.targetUuid]));
    const appliedPlacement=checkPlacement(1);
    const recordedParent=document.querySelector(".pneuma-damage-applied summary")?.closest("[data-damage-instance]")?.dataset.damageInstance;
    if(recordedParent!=="recorded-0")throw Error("Recorded injury attached to wrong damage result");
    data.damage.injuries[injuryKey("Token.selected")]={name:"Foreign Object",targetName:"Pex",target:"Token.selected",total:7,html:"<p>Selected injury</p>",applied:true};
    document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-   await renderDamage({id:"two-critical"},data,wrap([document.body]),async(action,extra)=>calls.push([action,extra.targetUuid]));
+   await renderDamage({id:"two-critical"},data,document.body,async(action,extra)=>calls.push([action,extra.targetUuid]));
    const paired=[...document.querySelectorAll(".pneuma-damage-applied")].map(card=>[card.dataset.damageTarget,card.querySelector("summary")?.textContent]);
    if(paired[0][0]!==data.defender||!paired[0][1].includes("Broken Leg")||paired[1][0]!=="Token.selected"||!paired[1][1].includes("Foreign Object"))throw Error("Injury results are not paired by token");
    const savedResult=document.querySelector(".pneuma-damage-applied summary")?.textContent;
@@ -368,7 +371,7 @@ try {
    await new Promise(resolve=>setTimeout(resolve,0));
    window.game.settings.get=()=>false;
    document.body.innerHTML='<div class="message-content">'+exchangeContent(data)+'</div>';
-   await renderDamage({id:"disabled-critical"},data,wrap([document.body]),async()=>{});
+   await renderDamage({id:"disabled-critical"},data,document.body,async()=>{});
    const disabledCount=document.querySelectorAll(".pneuma-apply-critical").length;
    window.game.settings.get=()=>true;
    return {count,disabledCount,calls,initialPlacement,appliedPlacement,savedResult};
@@ -410,13 +413,18 @@ try {
   const layered=await page.evaluate(async methods=>{
     const chat={RenderDamageApplicationCard(){}},utils={calculateArmorSP:async(a,loc,current=false)=>a.system[loc+'Location'].sp-(current?a.system[loc+'Location'].ablation:0)};
     const native=Function('CPRChat','CPRActorUtils','return ({'+methods.join(',')+'})')(chat,utils);
-    const armor=(id,loc,sp,equipped='equipped')=>({id,system:{equipped,isBodyLocation:loc==='body',isHeadLocation:loc==='head',[loc+'Location']:{sp,ablation:0}}});
+    const armor=(id,loc,sp,equipped='equipped')=>({id,getTotalUpgradeValues:()=>({type:'add',value:0}),system:{equipped,isBodyLocation:loc==='body',isHeadLocation:loc==='head',[loc+'Location']:{sp,ablation:0}}});
     const results=[];
     for(const cover of [false,true]){
       const armors=[armor('kevlar','body',7),armor('jacket','body',11),armor('helmet','head',11),armor('spare','body',11,'owned')];
-      const calls=[];const actor={...native,itemTypes:{armor:armors,role:[]},system:{derivedStats:{hp:{value:50}},externalData:{currentArmorBody:{value:11,max:11},currentArmorHead:{value:11,max:11}}},bonuses:{universalDamageReduction:0},
+      const calls=[];const actor={...native,itemTypes:{armor:armors,role:[]},system:{derivedStats:{hp:{value:50}},externalData:{currentArmorShield:{value:0,max:0},currentArmorBody:{value:11,max:11},currentArmorHead:{value:11,max:11}}},bonuses:{universalDamageReduction:0},
         async update(changes){for(const [key,value]of Object.entries(changes)){const parts=key.split('.');let o=this;for(const p of parts.slice(0,-1))o=o[p];o[parts.at(-1)]=value;}},
-        async updateEmbeddedDocuments(_type,rows){for(const row of rows)armors.find(a=>a.id===row._id).system=structuredClone(row.system);},
+        async updateEmbeddedDocuments(_type,rows){for(const row of rows)for(const [key,value] of Object.entries(row)){
+          if(key==='_id')continue;
+          const parts=key.split('.');let target=armors.find(a=>a.id===row._id);
+          for(const part of parts.slice(0,-1))target=target[part];
+          target[parts.at(-1)]=structuredClone(value);
+        }},
         async _ablateArmor(loc,n){calls.push([loc,n]);return native._ablateArmor.call(this,loc,n);}};
       await captureWithChat(chat,actor,'Smitty','body','native-layered',view=>native._applyDamage.call(view,25,5,'body',cover?0:2,'grenade',cover?-100:0,0,true,{useShield:false,damageReductionRole:false,damageReductionAE:false}),cover?{ablation:4,ignorePercent:0,ignoreBelow:0}:undefined);
       results.push({hp:actor.system.derivedStats.hp.value,ablation:armors.map(a=>(a.system.bodyLocation??a.system.headLocation).ablation),calls});
@@ -502,7 +510,7 @@ try {
  const nativeQueue=await page.evaluate(async()=>{
    let nativeCards=0;
    const chat={RenderRollCard:async()=>{},damageApplication(){},RenderDamageApplicationCard(){nativeCards++;}};
-   const dialog={showDialog:async()=>{}};
+   const dialog={GetEventDatum(){},showDialog:async()=>{}};
    const actor={uuid:'Actor.native-queue',system:{derivedStats:{hp:{value:30}}},async update(changes){await new Promise(r=>setTimeout(r,1));this.system.derivedStats.hp.value=changes['system.derivedStats.hp.value'];},async _applyDamage(damage){
      await this.update({'system.derivedStats.hp.value':this.system.derivedStats.hp.value-damage});
      await chat.RenderDamageApplicationCard({actor:this,hpReduction:damage,rawDamageDealt:damage});
@@ -522,13 +530,13 @@ try {
  await page.addScriptTag({type:"module",content:scrollSource.replace(/^import .*;\s*/gm,"")+"\nObject.assign(window,{registerResolutionScroll});"});
  const scrolling=await page.evaluate(async()=>{
    document.body.className="";document.body.style.width="";
-   document.body.innerHTML='<div id="chat-log" style="height:220px;overflow:auto"><div style="height:350px"></div><div class="chat-message pneuma-combat-message" data-message-id="scroll" style="height:100px"></div><div style="height:200px"></div></div>';
+   document.body.innerHTML='<div id="chat-log" class="chat-scroll" style="height:220px;overflow:auto"><div class="chat-log"><div style="height:350px"></div><div class="chat-message pneuma-combat-message" data-message-id="scroll" style="height:100px"></div><div style="height:200px"></div></div></div>';
    const log=document.querySelector("#chat-log");
    const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    foundry.utils.getProperty=(object,path)=>path==="flags.pneuma-combattools.exchange"?object.exchange:undefined;
    registerResolutionScroll();
-   const message={id:"scroll",visible:true,exchange:{}};
-   for(const hook of hooks.renderChatMessage??[])hook(message);
+   const message={id:"scroll",visible:true,isContentVisible:true,exchange:{},flags:{"pneuma-combattools":{exchange:{}}}};
+   for(const hook of hooks.renderChatMessageHTML??[])hook(message,log.querySelector(".chat-message"));
    await frames();const history=log.scrollTop;
    for(const hook of hooks.updateChatMessage??[])hook(message);
    await frames();
@@ -538,7 +546,7 @@ try {
    card.style.height="420px";await frames();
    const grew=Math.abs(card.getBoundingClientRect().bottom-log.getBoundingClientRect().bottom)<2;
    const replacement=card.cloneNode();replacement.style.height="140px";card.replaceWith(replacement);card=replacement;
-   for(const hook of hooks.renderChatMessage??[])hook(message);
+   for(const hook of hooks.renderChatMessageHTML??[])hook(message,log.querySelector(".chat-message"));
    await frames();
    const rerender=card.getBoundingClientRect().top>=log.getBoundingClientRect().top
      &&card.getBoundingClientRect().bottom<=log.getBoundingClientRect().bottom;
@@ -576,8 +584,8 @@ try {
      game.user.isGM=isGM;
      const roll={async handleRollDialog(event){
        if(event.ctrlKey || event.type==="click")throw Error("Improvised must show attack dialog");
-       document.body.innerHTML='<ol><li class="total-mods">Total Mods</li></ol><button class="cpr-dialog-button" name="confirm">Confirm</button>';
-       const render=()=>{for(const hook of hooks.renderCPRRollDialog)hook({rollData:this},wrap([document.body]));};
+       document.body.innerHTML='<ol><li class="total-mods">Total Mods</li></ol><button class="cpr-dialog-button" data-action="confirm" name="confirm">Confirm</button>';
+       const render=()=>{for(const hook of hooks.renderCPRRollDialog)hook({rollData:this},document.body);};
        render();render();
        const select=document.querySelector(".pneuma-improvised-damage-choice select");
        if(document.querySelectorAll(".pneuma-improvised-damage-choice").length!==1)throw Error("duplicate");
@@ -598,7 +606,7 @@ try {
    const data={...window.damageFixture,damage:undefined,improvised:true,improvisedDice:4};
    window.fromUuid=async()=>({actor:{isOwner:true}});
    document.body.innerHTML=exchangeContent(data);
-   await renderDamage({id:"improv"},data,wrap([document.body]),async()=>{});
+   await renderDamage({id:"improv"},data,document.body,async()=>{});
    return {outcomes,rejected,cancelled:cancelled.confirmed,
      dropdown:!!document.querySelector(".pneuma-improvised-damage"),
      unlocked:!document.querySelector('[data-action="pneumaRollDamage"]').hasAttribute("aria-disabled")};

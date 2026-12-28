@@ -18,7 +18,7 @@ try {
    window.registerEvasionDialog();
    window.runDialog=async(penalty,fee)=>{
      const roll={mods:[],luck:0,addMod(mods){this.mods.push(...mods);},async handleRollDialog(){
-       const html=window.wrap([document.body]);
+       const html=document.body;
        window.hooks.renderCPRRollDialog({rollData:this},html);
        window.hooks.renderCPRRollDialog({rollData:this},html);
        document.querySelector(".total-mod-value").textContent=String(this.mods.reduce((sum,mod)=>sum+mod.value,0));

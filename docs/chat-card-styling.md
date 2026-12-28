@@ -1,5 +1,9 @@
 # Combat Tools chat-card styling contract
 
+## Private tutorial examples
+
+`#pneuma-player-tutorial [data-lesson]` shows one step at a time. The tutorial uses browser captures with sample data and simplified scene, dialog and result examples. Each `.lesson-shot` contains a local PNG. Percentage positioning and hover and focus outlines moved from `button[data-demo]` to `.lesson-highlight`. Its native button handles input at zero opacity so theme styles cannot cover the image. The optional miss screenshot appears in `[data-alternate]`. Inactive examples use `hidden`. No live chat classes, message IDs or actions are attached. Live card selectors are unchanged.
+
 ## Companion modules
 
 On Cyberpunk RED, `game.modules.get("pneuma-combattools").api.opposedCards` exposes version 1.

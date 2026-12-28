@@ -10,14 +10,15 @@ try {
   if(path==="/")return route.fulfill({contentType:"text/html",body:'<div id="card"></div><canvas width="380" height="300" style="width:380px;height:300px"></canvas>'});
   if(path.startsWith('/systems/')||path.startsWith('/icons/'))return route.fulfill({status:404,body:''});
   const visual=path.startsWith('/visual/');
-  const root=resolve(visual?'../PneumaVisualTools/dist':'dist'),file=resolve(root,"."+(visual?path.slice(7):path));assert.ok(file.startsWith(root));
+  const root=resolve(visual?'../PneumaVisualTools-v13/dist':'dist'),file=resolve(root,"."+(visual?path.slice(7):path));assert.ok(file.startsWith(root));
   await route.fulfill({contentType:path.endsWith(".png")?"image/png":"text/javascript",body:await readFile(file)});
  });
  await page.goto("http://aoe.test/");
+ await page.addStyleTag({content:await readFile("dist/styles/homebrew-badge.css","utf8")});
  await page.addStyleTag({content:await readFile("dist/styles/pneuma-combattools.css","utf8")});
  await page.evaluate(async()=>{
   window.FormApplication=class {activateListeners(){}};window.hooks={};window.Hooks={on:(k,f)=>{(hooks[k]??=[]).push(f);return 1},once(){},off(){}};
-  window.foundry={data:{fields:{ObjectField:class{}}},utils:{getProperty:(o,p)=>p.split(".").reduce((v,k)=>v?.[k],o)}};
+  window.foundry={applications:{api:{ApplicationV2:class{},HandlebarsApplicationMixin:Base=>Base}},data:{fields:{ObjectField:class{}}},utils:{getProperty:(o,p)=>p.split(".").reduce((v,k)=>v?.[k],o)}};
   window.game={user:{id:"def",isGM:false},users:[],modules:new Map(),settings:{get:()=>({coverUp:false}),register(){},registerMenu(_m,_k,config){window.SettingsForm=config.type}},i18n:{localize:k=>k}};
   window.targetActor={items:[],effects:[],system:{stats:{ref:{value:8}}}};
   window.fromUuidSync=uuid=>({actor:{...targetActor,testUserPermission:()=>uuid==="owned"}});
@@ -28,8 +29,8 @@ try {
    rows:[{uuid:"owned",actor:"actor",name:"Target & Ally",img:"",eligible:true,state:"waiting"},{uuid:"unowned",actor:"other",name:"NPC",img:"",eligible:false,state:"waiting"}]};
   window.message={id:"message",visible:true,isContentVisible:true,flags:{"pneuma-combattools":{aoe:data}}};
   document.querySelector("#card").innerHTML=areaContent(data);registerAreaAttacks();
-  const root=document.querySelector("#card");const html={0:root,find:s=>({toArray:()=>[...root.querySelectorAll(s)]})};
-  for(const f of hooks.renderChatMessage??[])await f(message,html);
+  const root=document.querySelector("#card");const html=root;
+  for(const f of hooks.renderChatMessageHTML??[])await f(message,html);
  });
  assert.equal(await page.locator('[data-aoe-row="owned"] button[data-aoe-action="roll"]').count(),1);
  assert.equal(await page.locator('[data-aoe-row="unowned"] button').count(),0);
@@ -43,8 +44,8 @@ try {
  assert.equal(await evade.isEnabled(),true);
  const refreshCounts=await page.evaluate(async()=>{
   // This fixture starts after ready, so seed the live pending-card index from a message update.
-  const updates=[];
-  window.ui={...window.ui,chat:{element:{find:()=>({length:1})},updateMessage:m=>updates.push(m.id)}};
+  const updates=[];document.body.classList.add('chat-log');Object.assign(document.querySelector('#card').dataset,{messageId:message.id});document.querySelector('#card').classList.add('message');
+  window.ui={...window.ui,chat:{element:document.body,updateMessage:m=>updates.push(m.id)}};
   for(const hook of hooks.updateChatMessage)await hook(message);
   const changed=async()=>{
     for(const hook of hooks.updateActor??[])hook({uuid:'actor'});
@@ -62,7 +63,7 @@ try {
  await page.evaluate(async()=>{
   const {areaContent}=await import("/scripts/aoe/workflow.js");data.rows.forEach(row=>row.state="rolling");
   const root=document.querySelector("#card");root.innerHTML=areaContent(data);
-  for(const f of hooks.renderChatMessage)await f(message,{0:root,find:s=>({toArray:()=>[...root.querySelectorAll(s)]})});
+  for(const f of hooks.renderChatMessageHTML)await f(message,root);
  });
  assert.equal(await page.locator('[data-aoe-row="owned"] [data-aoe-action="retryResponse"]').isDisabled(),true,'No locally saved roll is available on this client');
  assert.equal(await page.locator('[data-aoe-row="unowned"] button').count(),0,'Foreign response retries remain hidden');
@@ -70,12 +71,12 @@ try {
  await page.evaluate(async()=>{
   targetActor.items=[{type:"criticalInjury",name:"Dismembered Leg"}];
   const root=document.querySelector("#card"),{areaContent}=await import("/scripts/aoe/workflow.js");root.innerHTML=areaContent(data);
-  for(const f of hooks.renderChatMessage)await f(message,{0:root,find:s=>({toArray:()=>[...root.querySelectorAll(s)]})});
+  for(const f of hooks.renderChatMessageHTML)await f(message,root);
  });
  assert.equal(await evade.isDisabled(),true);assert.match(await evade.getAttribute("title"),/Dismembered Leg/);
  await page.evaluate(async()=>{
   targetActor.items=[];const root=document.querySelector("#card"),{areaContent}=await import("/scripts/aoe/workflow.js");root.innerHTML=areaContent(data);
-  for(const f of hooks.renderChatMessage)await f(message,{0:root,find:s=>({toArray:()=>[...root.querySelectorAll(s)]})});
+  for(const f of hooks.renderChatMessageHTML)await f(message,root);
  });
  assert.equal(await evade.isEnabled(),true);
 
@@ -83,7 +84,7 @@ try {
   fromUuid=async()=>null;
   const {areaContent}=await import("/scripts/aoe/workflow.js");data.areaHidden=true;game.user.isGM=true;
   const root=document.querySelector("#card");root.innerHTML=areaContent(data);
-  for(const f of hooks.renderChatMessage)await f(message,{find:s=>({toArray:()=>[...root.querySelectorAll(s)]})});
+  for(const f of hooks.renderChatMessageHTML)await f(message,root);
  });
  assert.equal(await page.locator('[data-aoe-action="show"][aria-label="Show attack area"]').count(),1);
  await page.evaluate(async()=>{
@@ -125,8 +126,8 @@ try {
     if (completed) rocket.rows[0].damage.injuries={owned:{name:'Foreign Object',total:7,html:'<p>Injury details</p>',applied:true}};
     const host = document.createElement('div');
     host.innerHTML = areaContent(rocket);
-    const html = {0:host,find:s=>({toArray:()=>[...host.querySelectorAll(s)]})};
-    for (const hook of hooks.renderChatMessage) await hook({...message,flags:{'pneuma-combattools':{aoe:rocket}}},html);
+    const html=host;
+    for (const hook of hooks.renderChatMessageHTML) await hook({...message,flags:{'pneuma-combattools':{aoe:rocket}}},html);
     if (completed) {
      const row=host.querySelector('.pneuma-aoe-resolution-target[data-aoe-row="owned"]');
      if (!row.querySelector('.pneuma-critical-row summary')?.textContent.includes('Foreign Object')
@@ -190,9 +191,9 @@ try {
   document.querySelector('#card').innerHTML=areaContent({...data,phase:'scatter',rows:[],exchange:{...data.exchange,damage:undefined}});
   const {styleChatButtons}=await import('/scripts/chat-buttons.js');styleChatButtons(document.querySelector('#card'));
  });
- assert.equal(await page.locator('[data-aoe-action="scatter"]').innerText(),'GM place new');
- assert.equal(await page.locator('[data-aoe-action="scatterRandom"]').innerText(),'Near/far scatter');
- assert.equal(await page.locator('[data-aoe-action="scatterAny"]').innerText(),'True random');
+ assert.equal((await page.locator('[data-aoe-action="scatter"]').innerText()).trim(),'GM place new');
+ assert.equal((await page.locator('[data-aoe-action="scatterRandom"]').innerText()).trim(),'Near/far scatter');
+ assert.equal((await page.locator('[data-aoe-action="scatterAny"]').innerText()).trim(),'True random');
  assert.equal(await page.locator('[data-aoe-action="scatter"]').evaluate(el=>el.classList.contains('pneuma-chat-icon')),false);
  await page.screenshot({path:process.env.TEMP+'/pct-aoe-scatter.png'});
  await page.evaluate(async()=>{
@@ -201,7 +202,7 @@ try {
   window.PIXI={Graphics,Point:class {constructor(x,y){this.x=x;this.y=y}},Polygon:class{constructor(points){this.points=points}},Circle:class{}};
   window.CONFIG={Canvas:{polygonBackends:{move:{create:(_o,c)=>{clipCalls++;return c.boundaryShapes[0]}},sight:{create:(_o,c)=>c.boundaryShapes[0]}}}};
   window.canvas={stage:{addChild(){},worldTransform:{applyInverse:p=>p}},app:{view:document.querySelector("canvas"),screen:{width:380,height:300}}};
-  canvas.scene={grid:{size:100,distance:2}};canvas.templates={preview:{addChild(){}}};
+  window.CONST={...window.CONST,GRID_TYPES:{GRIDLESS:0}};canvas.grid={type:0,size:100,distance:2};canvas.scene={grid:canvas.grid};canvas.templates={preview:{addChild(){}}};
   class Document {constructor(data){Object.assign(this,data)}updateSource(data){Object.assign(this,data)}}
   class Template {
    constructor(document){window.previewDocument=document;this.document=document;this.template=new Graphics();this.isVisible=true;this.hasPreview=false;this.renderFlags={set:()=>{for(const f of hooks.refreshMeasuredTemplate)f(this)}}}
@@ -226,7 +227,7 @@ try {
   template.document.hidden=false;
   for(const f of hooks.updateMeasuredTemplate)f(template.document);
   if(!template.renderable||!highlight.renderable)throw Error("Manual reveal failed");
-  window.hudCleared=0;canvas.hud={token:{clear(){hudCleared++;}}};
+  window.hudCleared=0;canvas.tokens={hud:{close(){hudCleared++;}}};
   startPreview();
  });
  assert.equal(await page.locator('.pneuma-area-placement').count(),1);
@@ -257,7 +258,7 @@ try {
   const form=document.createElement("form");document.body.append(form);
   form.innerHTML=['shell','blast','suppression'].map(prefix=>'<select name="'+prefix+'Shape"><option>square</option><option>cone</option><option>ray</option><option>raw</option></select>'+['Size','Width','Angle','Range'].map(key=>'<div class="form-group" style="display:flex"><input name="'+prefix+key+'" value="45"></div>').join('')).join('')+'<div class="form-group"><input name="corridorMax" value="40"></div>';
   form.insertAdjacentHTML("beforeend",'<output data-area-summary="shell"></output><button type="button" data-area-field="shellAngle" data-area-value="90">90°</button><button type="button" data-area-field="shellWidth" data-area-value="1">1 square</button>');
-  window.settingsEditor=new SettingsForm();settingsEditor.activateListeners({0:form});
+  window.settingsEditor=new SettingsForm();settingsEditor.bindForm(form);
   const visible=name=>getComputedStyle(form.querySelector('[name="'+name+'"]').parentElement).display!=="none";
   if(!visible("shellSize")||visible("shellAngle")||visible("shellWidth"))throw Error("Square settings visibility");
   const selector=form.querySelector('[name="shellShape"]');selector.value="cone";selector.dispatchEvent(new Event("change"));
@@ -272,12 +273,12 @@ try {
  });
  await page.evaluate(async()=>{
   let saved;game.settings.set=async(_m,_k,data)=>{saved=data};game.user.isGM=true;
-  const original=settingsEditor.getData();
+  const original=await settingsEditor._prepareContext();
   if(original.profiles.length!==3)throw Error("Missing attack editor section");
-  await settingsEditor._updateObject(new Event("submit"),{...original,shellShape:"cone",shellAngle:90,blastShape:"circle",blastRadius:7});
+  await settingsEditor.saveForm(new Event("submit"),{...original,shellShape:"cone",shellAngle:90,blastShape:"circle",blastRadius:7});
   if(saved.shellAngle!==90||saved.blastRadius!==7||saved.shellShape!=="cone")throw Error("Settings save");
   game.settings.get=()=>saved;
-  const reopened=new SettingsForm().getData();
+  const reopened=await new SettingsForm()._prepareContext();
   if(reopened.profiles[0].angle!==90||reopened.profiles[1].radius!==7)throw Error("Settings reopen");
  });
  if(process.env.PNEUMA_HANDLEBARS_SOURCE){
@@ -286,12 +287,13 @@ try {
   await page.evaluate(template=>{
    Handlebars.registerHelper("checked",v=>v?"checked":"");
    Handlebars.registerHelper("selectOptions",(choices,options)=>new Handlebars.SafeString(Object.entries(choices).map(([value,label])=>'<option value="'+Handlebars.escapeExpression(value)+'" '+(value===options.hash.selected?'selected':'')+'>'+Handlebars.escapeExpression(label)+'</option>').join('')));
-   window.openAreaEditor=()=>{
-    const app=new SettingsForm();window.renderedSettingsEditor=app;const host=document.createElement("div");host.id="rendered-area-editor";host.style.cssText="width:700px;height:520px";
-    host.innerHTML=Handlebars.compile(template)(app.getData());document.body.replaceChildren(host);app.activateListeners({0:host});
+   window.openAreaEditor=async()=>{
+    const app=new SettingsForm();window.renderedSettingsEditor=app;const host=document.createElement("form");host.id="rendered-area-editor";host.className="pneuma-combat-form";host.style.cssText="width:700px;height:520px";
+    host.innerHTML=Handlebars.compile(template)(await app._prepareContext());document.body.replaceChildren(host);app.bindForm(host);
    };
    const button=document.createElement("button");button.id="open-editor";button.textContent="Configure";button.onclick=openAreaEditor;document.body.replaceChildren(button);
   },template);
+  await page.addStyleTag({content:'#rendered-area-editor *{box-sizing:border-box}'});
   await page.locator("#open-editor").click();
   await page.setViewportSize({width:760,height:760});
   assert.equal(await page.locator('[data-area-profile]').count(),3);
@@ -328,10 +330,10 @@ try {
   await page.locator('[name="corridorMax"]').fill('40');
   await page.evaluate(async()=>{
     const form=document.querySelector('.pneuma-area-editor');
-    const data=Object.fromEntries(new FormData(form));
+    const data=Object.fromEntries(new FormData(form.closest('form')));
     for(const input of form.querySelectorAll('input[type="checkbox"]'))data[input.name]=input.checked;
-    await renderedSettingsEditor._updateObject(new Event('submit'),data);
-    const saved=new SettingsForm().getData();
+    await renderedSettingsEditor.saveForm(new Event('submit'),data);
+    const saved=await new SettingsForm()._prepareContext();
     if(saved.shellAngle!==45||saved.blastSize!==12||saved.corridorMax!==40||!saved.evadeMove||!saved.evadeBorrow)throw Error('Cross-profile draft values did not save');
   });
   for(const width of [700,540]){
@@ -340,7 +342,7 @@ try {
       const rules=document.querySelector('.pneuma-area-rules').getBoundingClientRect(),list=document.querySelector('.pneuma-area-picklist').getBoundingClientRect(),panel=document.querySelector('[data-area-profile]:not([hidden])').getBoundingClientRect();
       if(rules.bottom>list.top||list.right>panel.left||Math.abs(list.top-panel.top)>1)throw Error('Rules must be above the left picklist and right panel');
       const body=document.querySelector('.pneuma-area-editor-body');
-      if(body.scrollWidth>body.clientWidth)throw Error('Editor overflows horizontally');
+      if(body.scrollWidth>body.clientWidth)throw Error('Editor overflows horizontally '+JSON.stringify([body.clientWidth,body.scrollWidth,...[...body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>body.getBoundingClientRect().right).slice(0,4).map(e=>[e.className||e.tagName,e.outerHTML.slice(0,130),getComputedStyle(e).whiteSpace])]));
     });
   }
   await page.locator('#rendered-area-editor').evaluate(host=>host.style.width='700px');
@@ -357,7 +359,7 @@ try {
   await browser.close();process.exit(0);
  }
  await page.evaluate(async()=>{
-  game.user={id:'gm',isGM:true};game.users=[{id:'gm',active:true,isGM:true}];let deleted;
+  game.user={id:'gm',isGM:true};game.users=[{id:'gm',active:true,isGM:true}];game.users.activeGM=game.users[0];let deleted;
   game.scenes={get:()=>({templates:{has:id=>['blast','aim'].includes(id)},deleteEmbeddedDocuments:async(_type,ids)=>{deleted=ids}})};
   const msg={flags:{'pneuma-combattools':{aoe:{scene:'s',templateId:'blast',aimTemplateId:'aim'}}}};
   for(const fn of hooks.deleteChatMessage??[])fn(msg);
@@ -369,7 +371,7 @@ try {
   fromUuid=async uuid=>({actor:{...targetActor,testUserPermission:()=>uuid==='owned'}});
   data.ammoType=undefined;data.special=false;data.kind='explosive';data.phase='responses';data.exchange.damage=undefined;data.effectsResolved=false;
   const row={uuid:'owned',actor:'actor',name:'Player',img:'',eligible:true,state:'hit'};data.rows=[row];
-  const render=async()=>{root.innerHTML=areaContent(data);for(const fn of hooks.renderChatMessage??[])await fn(message,{0:root,find:s=>({toArray:()=>[...root.querySelectorAll(s)]})});};
+  const render=async()=>{root.innerHTML=areaContent(data);for(const fn of hooks.renderChatMessageHTML??[])await fn(message,root);};
   await render();
   const reset=root.querySelector('[data-aoe-action="reset"]');
   if(!reset||reset.textContent.trim()||!reset.querySelector('.fa-rotate-left')||reset.title!=='Reset Player Action'||reset.getAttribute('aria-label')!=='Reset Player Action'||reset.disabled||!reset.closest('.pneuma-aoe-target-gm'))throw Error('Missing direct GM reset');
@@ -409,13 +411,13 @@ try {
   const entries=Object.values(message.flags['pneuma-combattools'].attachedEffects);
   entries[0].effect.state='resisted';entries[0].effect.total=17;
   root.innerHTML='<div class="message-content"><div class="original-attack">Attack and damage</div></div>';
-  for(let i=0;i<2;i++)await renderInstantEffects(message,{0:root});
+  for(let i=0;i<2;i++)await renderInstantEffects(message,root);
   if(root.querySelectorAll('.pneuma-attached-effects').length!==2||!root.querySelector('.original-attack'))throw Error('Attached effects lost or duplicated original card');
   if(root.querySelector('.pneuma-attached-target h4').textContent!=='Poison <target>'||root.querySelector('.pneuma-attached-target target'))throw Error('Effect target escaping or repeated Effects label');
   if(!root.querySelector('[data-effect-state="resisted"][aria-label*="Resisted"]')||!root.querySelector('[data-instant-action="roll"]'))throw Error('Independent effect states');
-  root.innerHTML='<div class="original-attack">Updated damage</div>';await renderInstantEffects(message,{0:root});
+  root.innerHTML='<div class="original-attack">Updated damage</div>';await renderInstantEffects(message,root);
   if(root.querySelectorAll('.pneuma-attached-effects').length!==2)throw Error('Effects did not survive parent content update');
-  game.user={id:'player',isGM:false};message.blind=true;root.innerHTML='';await renderInstantEffects(message,{0:root});
+  game.user={id:'player',isGM:false};message.blind=true;root.innerHTML='';await renderInstantEffects(message,root);
   if(root.querySelector('.pneuma-attached-effects'))throw Error('Blind effect leaked');
  });
  await page.evaluate(async()=>{
@@ -425,30 +427,30 @@ try {
   const fixture={...data,exchange:{...data.exchange,attacker:actor.uuid,damage:{status:'rolled',result:{html:'<span>Damage 10</span>',values:{total:10,ignorePercent:0}}}},rows:[]};
   const card={id:'repeat-card',visible:true,isContentVisible:true,flags:{'pneuma-combattools':{aoe:fixture}}};
   const host=document.createElement('div');host.innerHTML=areaContent(fixture);document.body.append(host);
-  const wrapper={0:host,find:s=>({toArray:()=>[...host.querySelectorAll(s)]})};
-  for(let i=0;i<3;i++)for(const render of hooks.renderChatMessage)await render(card,wrapper);
+  const wrapper=host;
+  for(let i=0;i<3;i++)for(const render of hooks.renderChatMessageHTML)await render(card,wrapper);
   if(host.querySelectorAll('.pneuma-aoe-effects-picker button').length!==3)throw Error('Repeated AoE rendering duplicates effect picker slots');
   host.remove();
  });
- for(const file of ['chat-cards.css','chat-hub.css','chat-theme.css'])await page.addStyleTag({content:await readFile(resolve('../PneumaVisualTools/dist',file),'utf8')});
+ for(const file of ['chat-cards.css','chat-hub.css','chat-theme.css'])await page.addStyleTag({content:await readFile(resolve('../PneumaVisualTools-v13/dist',file),'utf8')});
  await page.evaluate(async()=>{
   const {damageContent}=await import('/scripts/damage-flow.js');
   const {renderInstantEffects}=await import('/scripts/instant-effects.js');
   const host=document.createElement('div');document.body.append(host);
   const exchange={state:'resolved',hit:true,ranged:true,defenderName:'Ranged target',damage:{status:'applied',result:{html:'<div>Damage 10</div>',values:{total:10,ignorePercent:0}},applications:['<div class="pneuma-damage-applied">10 damage applied</div>']}};
   const target={uuid:'Actor.rangedTarget',name:'Ranged target',isOwner:true,effects:[],testUserPermission:()=>true,toggleStatusEffect:async(id)=>{window.rangedApplied??=[];rangedApplied.push(id);}};
-  game.user={id:'gm',isGM:true,active:true};game.users=[game.user];game.users.get=id=>game.users.find(user=>user.id===id);fromUuid=async()=>target;
+  game.user={id:'gm',isGM:true,active:true};game.users=[game.user];game.users.activeGM=game.user;game.users.get=id=>game.users.find(user=>user.id===id);fromUuid=async()=>target;
   foundry.utils.deepClone=value=>structuredClone(value);CONFIG.statusEffects=[{id:'prone',name:'Prone'}];
   const card={id:'ranged-card',visible:true,isContentVisible:true,blind:false,whisper:[],flags:{'pneuma-combattools':{exchange,attachedEffects:{rangedEffect:{effect:{id:'status',statusId:'prone',actor:target.uuid,name:target.name,state:'failed',encounter:{combatId:null}},rollMode:'roll'}}}}};
   card.update=async changes=>{for(const [key,value]of Object.entries(changes)){let out=card;const parts=key.split('.');for(const part of parts.slice(0,-1))out=out[part]??={};out[parts.at(-1)]=structuredClone(value);}};
   game.messages=new Map([[card.id,card]]);window.rangedApplied=[];window.rangedErrors=[];ui.notifications.error=error=>rangedErrors.push(error);
   host.innerHTML='<div class="message-content">'+damageContent(exchange)+'</div>';
-  await renderInstantEffects(card,{0:host});
+  await renderInstantEffects(card,host);
   const apply=host.querySelector('[data-instant-action="apply"]');
   if(!apply||!apply.getBoundingClientRect().height||!host.querySelector('.pneuma-damage-effect-results .pneuma-attached-effects'))throw Error('Normal ranged effect Apply is hidden or mounted outside its result slot');
   apply.click();for(let i=0;i<12;i++)await new Promise(resolve=>setTimeout(resolve,0));
   if(JSON.stringify(rangedApplied)!==JSON.stringify(['prone'])||rangedErrors.length||card.flags['pneuma-combattools'].attachedEffects.rangedEffect.effect.state!=='applied')throw Error('Ranged effect click did not apply: '+JSON.stringify({applied:rangedApplied,errors:rangedErrors}));
-  await renderInstantEffects(card,{0:host});
+  await renderInstantEffects(card,host);
   if(host.querySelector('[data-instant-action="apply"]')||!host.querySelector('.pneuma-effect-complete'))throw Error('Ranged effect completion did not render');
   host.remove();
  });
@@ -491,22 +493,22 @@ try {
   arrangeAreaEffectControls(host);arrangeAreaEffectControls(host);skip.click();await Promise.resolve();
   if(JSON.stringify(requests)!==JSON.stringify([['owned','skip']])||host.querySelectorAll('.pneuma-effect-gm-controls').length!==1)throw Error('Moved GM handler changed');
   message.flags['pneuma-combattools'].attachedEffects={first:{effect,rollMode:'roll'}};
-  for(let i=0;i<3;i++)await renderInstantEffects(message,{0:host});
+  for(let i=0;i<3;i++)await renderInstantEffects(message,host);
   if(host.querySelectorAll('[data-attached-effect="first"][data-instant-action="skip"]').length!==1)throw Error('Attached GM controls duplicated');
-  game.user={id:'player',isGM:false};await renderInstantEffects(message,{0:host});
+  game.user={id:'player',isGM:false};await renderInstantEffects(message,host);
   if(host.querySelector('[data-attached-effect="first"][data-instant-action="skip"]'))throw Error('Attached GM action leaked to player');
   const playerEffect=host.querySelector('.pneuma-attached-effects .pneuma-aoe-inline-effect');
   if(playerEffect.querySelector('.pneuma-effect-gm-slot').getBoundingClientRect().width||Math.abs(playerEffect.querySelector('.pneuma-effect-application').getBoundingClientRect().right-playerEffect.getBoundingClientRect().right)>1)throw Error('Player action must reach the right edge without a reserved GM cell');
   // Several effects on one target retain separate borders, names and GM menus.
   game.user={id:'gm',isGM:true};host.style.width='260px';
   message.flags['pneuma-combattools'].attachedEffects={first:{effect:{...effect,id:'emp',state:'pending'},rollMode:'roll'},second:{effect:{...effect,id:'incendiary'},rollMode:'roll'},third:{effect:{...effect,id:'sleep',state:'pending'},rollMode:'roll'}};
-  await renderInstantEffects(message,{0:host});installRollPopovers(host);styleChatButtons(host);
+  await renderInstantEffects(message,host);installRollPopovers(host);styleChatButtons(host);
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const effects=[...host.querySelectorAll('.pneuma-aoe-inline-effect')];
   if(effects.length!==4||effects.some(row=>row.scrollWidth>row.clientWidth||!row.querySelector('strong')||row.querySelectorAll('.pneuma-effect-gm-controls').length!==1))throw Error('Multiple effects lost their independent rows '+JSON.stringify(effects.map(row=>({width:row.clientWidth,scroll:row.scrollWidth,gm:row.querySelectorAll('.pneuma-effect-gm-controls').length,html:row.innerHTML}))));
   for(let i=1;i<effects.length;i++)if(effects[i].getBoundingClientRect().top<effects[i-1].getBoundingClientRect().bottom)throw Error('Effect rows overlap');
   if(effects[2].querySelector('.pneuma-effect-resistance'))throw Error('Skill-less fire must not show Resist');
-  for(const apply of host.querySelectorAll('.pneuma-effect-apply'))if(getComputedStyle(apply).whiteSpace!=='nowrap'||apply.querySelector('span')?.getBoundingClientRect().height>28)throw Error('Apply label must stay on one line '+JSON.stringify({whiteSpace:getComputedStyle(apply).whiteSpace,height:apply.querySelector('span')?.getBoundingClientRect().height}));
+  for(const apply of host.querySelectorAll('.pneuma-effect-apply'))if(getComputedStyle(apply).whiteSpace!=='nowrap'||apply.querySelector('span')?.getBoundingClientRect().height>28)throw Error('Apply label must stay on one line '+JSON.stringify({classes:apply.className,rules:[...document.styleSheets].flatMap(s=>[...s.cssRules].filter(r=>r.style?.whiteSpace&&apply.matches(r.selectorText)).map(r=>r.selectorText)),whiteSpace:getComputedStyle(apply).whiteSpace,height:apply.querySelector('span')?.getBoundingClientRect().height}));
   if(host.querySelector('details.pneuma-effect-gm-controls, details.pvt-target-controls'))throw Error('GM submenu remains');
   for(const skin of ['technical','cyberpunk']){
     host.className='chat-message pneuma-chat-card pneuma-theme-'+skin;
@@ -527,16 +529,14 @@ try {
     host.innerHTML='<div class="message-content pvt-full-section">'+instantContent({id:'poison',actor:'actor',name:'Target',state:'applied',total:6,html:native,damage:9,damageHTML:'<span>Damage calculation</span>'},'owned',true)+instantContent({id:'poison',actor:'other',name:'Other',state:'failed',total:6,html:native},'other',true)+'</div>';
     arrangeInlineRollDetails(host);installRollPopovers(host);
     const row=host.querySelector('.pneuma-aoe-inline-effect'),roll=row.querySelector('.pneuma-effect-resistance > details'),summary=roll.querySelector('summary'),details=document.getElementById(summary.getAttribute('aria-controls'));
-    if(summary.dataset.pvtPopover==='true'||roll.open||details.getBoundingClientRect().height)throw Error('Resistance must start collapsed without a hover popup: '+JSON.stringify({skin,width,popup:summary.dataset.pvtPopover,open:roll.open,hidden:details.hidden,display:getComputedStyle(details).display,height:details.getBoundingClientRect().height}));
-    summary.click();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));installRollPopovers(host);
-    const r=row.getBoundingClientRect(),d=details.getBoundingClientRect(),label=row.querySelector('strong').getBoundingClientRect();
-    if(!roll.open||d.width<r.width-12||d.top<label.bottom||row.scrollWidth>row.clientWidth)throw Error('Resistance expansion must span the area beneath its row: '+JSON.stringify({skin,width,row:r.toJSON(),details:d.toJSON()}));
-    for(const graphic of details.querySelectorAll('img,.d10-dice-div,.d10-number-div'))if(graphic.getBoundingClientRect().height)throw Error('Expanded resistance must be text only');
-    const calculation=details.querySelector('.pneuma-calculation-text');
-    if(!calculation.getBoundingClientRect().height||!calculation.textContent.includes('WILL: 3'))throw Error('Native calculation data lost');
-    if(host.querySelectorAll('.pneuma-effect-resistance > details[open]').length!==1)throw Error('Expansion affected another target');
-    summary.click();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    if(details.getBoundingClientRect().height)throw Error('Resistance did not collapse');
+    if(summary.dataset.pvtPopover!=='true'||roll.open||details.getBoundingClientRect().height)throw Error('Resistance must start collapsed with Visual hover enabled: '+JSON.stringify({skin,width,popup:summary.dataset.pvtPopover,open:roll.open,hidden:details.hidden,display:getComputedStyle(details).display,height:details.getBoundingClientRect().height}));
+    summary.dispatchEvent(new MouseEvent("mouseenter"));
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const popup=document.querySelector('.pneuma-roll-popover');
+    if(!popup?.getBoundingClientRect().height || !popup.textContent.includes('WILL: 3'))throw Error('Resistance hover lost native calculation');
+    if(host.querySelector('.pneuma-effect-resistance > details[open]'))throw Error('Resistance hover opened another target');
+    summary.dispatchEvent(new MouseEvent("mouseleave"));
+    if(document.querySelector('.pneuma-roll-popover'))throw Error('Resistance hover did not close');
   }
   host.className='chat-message pneuma-chat-card pneuma-theme-technical';host.style.width='300px';host.querySelector('.pneuma-effect-resistance > details').open=true;
  });
@@ -546,7 +546,9 @@ try {
   const {compactDamageApplication}=await import('/scripts/damage-application.js');
   const {installRollPopovers}=await import('/visual/chat-presentation.js');
   const {instantContent}=await import('/scripts/instant-effects.js');
-  const host=document.querySelector('#effect-rows-check');
+  const previousHost=document.querySelector('#effect-rows-check');
+  const host=previousHost.cloneNode(false);
+  previousHost.replaceWith(host);
   const native='<div class="rollcard"><span class="clickable" data-action="toggleVisibility" data-visible-element="d6-data-details">32</span><div class="d6-data-details hide"><div class="text-normal">Damage Rolled: 27</div><div class="text-normal">Reduced By Armor: 0</div><div class="text-normal">Critical Damage: +5</div><hr><div class="text-normal">HP Reduced By: 32</div></div><a data-action="reverseDamage" title="Reverse damage">↶</a></div>';
   const localize=game.i18n.localize;game.i18n.localize=key=>key==='CPR.global.location.body'?'Body':localize(key);
   const rows=['Rage','Yamm itation','Calli'].map((name,index)=>({...data.rows[0],uuid:'receipt-'+index,actor:'Actor.receipt'+index,name,state:'hit',instant:undefined,damage:{status:'applied',recordedApplied:true,applications:[compactDamageApplication(native,name,'body','receipt-'+index)]}}));
@@ -563,7 +565,17 @@ try {
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const targets=[...host.querySelectorAll('.pneuma-aoe-resolution-target')],target=targets[0],total=target.querySelector('.pneuma-applied-number'),details=target.querySelector('.pneuma-applied-details'),portrait=target.querySelector(':scope > img'),name=target.querySelector('.pneuma-aoe-name');
     const lineBefore=portrait.getBoundingClientRect();
-    if(total.dataset.pvtPopover==='true'||details.getBoundingClientRect().height)throw Error('Applied total must use collapsed native expansion');
+    if(skin!=='native'){
+      for(const trigger of [total,target.querySelector('.pneuma-instant-damage summary')]){
+        trigger.dispatchEvent(new MouseEvent('mouseenter'));
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        if(!document.querySelector('.pneuma-roll-popover')?.getBoundingClientRect().height)throw Error('Missing Visual damage hover');
+        trigger.dispatchEvent(new MouseEvent('mouseleave'));
+      }
+      if(host.scrollWidth>host.clientWidth || details.getBoundingClientRect().height || !target.querySelector('[data-action="reverseDamage"]'))throw Error('Visual receipt changed target layout or lost Undo');
+      continue;
+    }
+    if(total.dataset.pvtPopover==='true'||details.getBoundingClientRect().height)throw Error('Applied total must use collapsed native expansion '+[skin,details.className,getComputedStyle(details).display,total.dataset.pvtPopover]);
     total.click();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const r=target.getBoundingClientRect(),d=details.getBoundingClientRect(),t=total.getBoundingClientRect(),n=name.getBoundingClientRect();
     if(d.width<r.width-2||d.left>r.left+2||d.top<lineBefore.bottom||Math.abs(portrait.getBoundingClientRect().top-lineBefore.top)>1||n.top<t.top-10||n.top>t.bottom)throw Error('Receipt must expand below a stable full-width target line: '+JSON.stringify({skin,width,before:lineBefore.toJSON(),after:portrait.getBoundingClientRect().toJSON(),target:r.toJSON(),details:d.toJSON(),total:t.toJSON(),name:n.toJSON()}));
@@ -603,12 +615,12 @@ try {
  });
  await page.evaluate(async()=>{
   const {registerCombatResolution}=await import('/scripts/combat-resolution.js');
-  const previous=(hooks.renderChatMessage??[]).length;registerCombatResolution();
-  const render=hooks.renderChatMessage.slice(previous);
+  const previous=(hooks.renderChatMessageHTML??[]).length;registerCombatResolution();
+  const render=hooks.renderChatMessageHTML.slice(previous);
   const fixture={state:'resolved',cannotEvade:'Target cannot evade',disableSource:'microwaver',attackerName:'Source',defenderName:'Target'};
   const card={id:'override',visible:true,flags:{'pneuma-combattools':{exchange:fixture}}};
-  const host=document.createElement('div');host.innerHTML='<div class="message-sender"></div><div class="pneuma-cannot-evade">Target cannot evade</div>';document.body.append(host);
-  const wrapper={0:host,find:s=>{const nodes=[...host.querySelectorAll(s)];return {length:nodes.length,text:value=>nodes.forEach(node=>node.textContent=value),append:node=>nodes[0]?.append(node)};}};
+  const host=document.createElement('div');host.innerHTML='<div class="message-sender"></div><div class="pneuma-resolution-result-body"><div class="pneuma-cannot-evade">Target cannot evade</div></div>';document.body.append(host);
+  const wrapper=host;
   game.user={id:'gm',isGM:true};
   for(let i=0;i<3;i++)for(const callback of render)await callback(card,wrapper);
   if(host.querySelectorAll('.pneuma-evasion-override').length!==1)throw Error('Repeated exchange render duplicated Allow evasion');

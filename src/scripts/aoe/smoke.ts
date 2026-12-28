@@ -47,10 +47,37 @@ function draw(document:MeasuredTemplateDocument) {
   let phase=0;const tick=(delta:number)=>{phase+=Math.min(delta,3)*0.012;for(const p of particles){const a=phase+p.phase;p.g.position.set(p.x+Math.sin(a)*p.radius*.32,p.y+Math.cos(a*.8)*p.radius*.18);p.g.width=p.g.height=p.radius*2.8*(.94+.1*Math.sin(a*.7));p.g.rotation=.08*Math.sin(a*.5);}};
   tick(0);canvas!.primary.addChild(container);canvas!.app.ticker.add(tick);drawings.set(document.id!,{container,tick});
 }
-export async function expireSmoke(){if(game.user?.id!==empGM()?.id)return;for(const scene of game.scenes??[]){const ids=scene.templates.filter(d=>!!smoke(d)&&(smoke(d)!.duration?durationExpired(smoke(d)!.duration):smoke(d)!.expires<=game.time!.worldTime)).map(d=>d.id!);if(ids.length)await scene.deleteEmbeddedDocuments("MeasuredTemplate",ids);}}
+// Bootstrap once at ready. Keep all clients current for GM handoff.
+let smokeScenes:Set<Scene>|undefined;
+function indexScene(scene:Scene){
+  if(!smokeScenes)return;
+  if(scene.templates.some(d=>!!smoke(d)))smokeScenes.add(scene);
+  else smokeScenes.delete(scene);
+}
+function indexTemplate(d:MeasuredTemplateDocument){
+  const scene=d.parent as Scene|null;
+  if(!scene || !smokeScenes)return;
+  if(smoke(d))smokeScenes.add(scene);
+  else if(smokeScenes.has(scene))indexScene(scene);
+}
+const expiring=new Set<Scene>();
+export async function expireSmoke(){
+  if(game.user?.id!==empGM()?.id)return;
+  for(const scene of smokeScenes??game.scenes??[]){
+    if(expiring.has(scene))continue;
+    const ids=scene.templates.filter(d=>{
+      const data=smoke(d);
+      return !!data && (data.duration?durationExpired(data.duration):data.expires<=game.time!.worldTime);
+    }).map(d=>d.id!);
+    if(!ids.length)continue;
+    expiring.add(scene);
+    try{await scene.deleteEmbeddedDocuments("MeasuredTemplate",ids);}
+    finally{expiring.delete(scene);}
+  }
+}
 async function finishCombatSmoke(combat:Combat) {
   if(game.user?.id!==empGM()?.id)return;
-  for(const scene of game.scenes??[]){
+  for(const scene of smokeScenes??game.scenes??[]){
     const ids=scene.templates.filter(d=>{const data=smoke(d);return !!data&&data.duration?.combat===combat.id;}).map(d=>d.id!);
     if(ids.length)await scene.deleteEmbeddedDocuments("MeasuredTemplate",ids);
   }
@@ -64,10 +91,17 @@ export function registerSmoke() {
   Hooks.on("canvasReady",()=>{for(const d of canvas!.scene?.templates??[])if(smoke(d))draw(d);void expireSmoke();});
   Hooks.on("updateCombat",(combat:Combat,changes)=>{if(changes.round===undefined&&changes.turn===undefined)return;if(changes.round!==undefined&&!combat.started)void finishCombatSmoke(combat);else void expireSmoke();});
   Hooks.on("deleteCombat",(combat:Combat)=>{void finishCombatSmoke(combat);});
-  Hooks.once("ready",()=>{void expireSmoke();});
-  Hooks.on("updateWorldTime",()=>{for(const d of canvas!.scene?.templates??[])if(smoke(d)&&(smoke(d)!.duration?durationExpired(smoke(d)!.duration):smoke(d)!.expires<=game.time!.worldTime))remove(d.id!);void expireSmoke();});
-  Hooks.on("createMeasuredTemplate",(d:MeasuredTemplateDocument)=>{if((d.parent as Scene|null)?.id===canvas!.scene?.id&&smoke(d))draw(d);});
-  Hooks.on("updateMeasuredTemplate",(d:MeasuredTemplateDocument)=>{if((d.parent as Scene|null)?.id===canvas!.scene?.id&&smoke(d))draw(d);refreshSmokeCard(d);});
-  Hooks.on("deleteMeasuredTemplate",(d:MeasuredTemplateDocument)=>{remove(d.id!);refreshSmokeCard(d);});
+  Hooks.once("ready",()=>{
+    smokeScenes=new Set();
+    for(const scene of game.scenes??[])indexScene(scene);
+    void expireSmoke();
+  });
+  Hooks.on("createScene",indexScene);
+  Hooks.on("deleteScene",scene=>{smokeScenes?.delete(scene);});
+  Hooks.on("updateScene",(scene,changes)=>{if("templates" in changes)indexScene(scene);});
+  Hooks.on("updateWorldTime",()=>{if(!smokeScenes || (canvas!.scene && smokeScenes.has(canvas!.scene)))for(const d of canvas!.scene?.templates??[])if(smoke(d)&&(smoke(d)!.duration?durationExpired(smoke(d)!.duration):smoke(d)!.expires<=game.time!.worldTime))remove(d.id!);void expireSmoke();});
+  Hooks.on("createMeasuredTemplate",(d:MeasuredTemplateDocument)=>{indexTemplate(d);if((d.parent as Scene|null)?.id===canvas!.scene?.id&&smoke(d))draw(d);});
+  Hooks.on("updateMeasuredTemplate",(d:MeasuredTemplateDocument)=>{indexTemplate(d);if((d.parent as Scene|null)?.id===canvas!.scene?.id&&smoke(d))draw(d);refreshSmokeCard(d);});
+  Hooks.on("deleteMeasuredTemplate",(d:MeasuredTemplateDocument)=>{if(d.parent && smoke(d))indexScene(d.parent as Scene);remove(d.id!);refreshSmokeCard(d);});
   Hooks.on("refreshMeasuredTemplate",(t:MeasuredTemplate)=>{if(!smoke(t.document))return;t.template?.clear();const h=canvas!.interface?.grid.getHighlightLayer(t.highlightId);if(h)h.visible=false;});
 }

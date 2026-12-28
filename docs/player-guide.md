@@ -1,5 +1,13 @@
 # Player guide
 
+## Learn Combat (v13)
+
+With Crew Tools active, open the **User Settings** gear and choose **Learn Combat**. The shortcut stays until you click **Done** on the last step. Completion is saved for your player account in this world. Use Combat Tools settings to replay the walkthrough.
+
+Open **Game Settings → Configure Settings → Pneuma's Combat Tools → Getting Started → Learn Combat**. You can also search settings for **Player Tutorial**. The examples are private. The scene and chat outside the walkthrough remain live.
+
+Use **Next** to follow a complete turn or click the highlighted areas in the screenshots. The browser examples use sample tokens and simplified dialogs. Your theme may look different. The topic list lets you review any step. The defender view shows how Evasion can change the result of the same shot. The damage example shows how armor affects HP. No token, active GM or encounter is required.
+
 Current implementation: Combat Tools 0.8.1; source-reviewed 2026-09-23.
 
 For the consolidated 2026-09-26 working-tree guide, see the [current player handbook](handbook/Combat%20Tools%20-%20Player%20Guide.md).
@@ -12,7 +20,7 @@ Select one owned token, then right-click another token for target actions. Right
 
 1. Choose the weapon/action from the target HUD; complete the native CPR roll dialog.
 2. The defender chooses Evade or Don't Evade when offered. The attack result stays hidden until the decision resolves.
-3. Read the combined result. Roll damage through its control; normal click opens native options and Shift-click rolls immediately.
+3. Read the combined result. Click the droplet to roll damage immediately or Shift-click to open modifiers.
 4. Choose attached effects if needed. Apply damage to the recorded target or deliberately use **to selected target**. Selected-target applications remain listed on the card.
 5. Resolve any separate resistance/effect or injury controls. Rolling damage is not the same as applying it.
 

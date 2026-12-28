@@ -18,11 +18,11 @@ Object.assign(rows[2],{effectState:'custom',effectLabel:'Has effect',effectDetai
 Object.assign(rows[3],{inheritColor:true,colorValue:'#ffffff',effectState:'none',effectLabel:'No effect',effectDetail:'No modifier effect configured.'});
 tabs[0].rows.push(...Array.from({length:28},(_,i)=>({...rows[0],id:'fixture-'+i,name:'Native status '+(i+2)})));
 try {
- const page=await browser.newPage({viewport:{width:950,height:780}});
+ const page=await browser.newPage({viewport:{width:950,height:780}});page.on("console",msg=>console.log(msg.text()));
  const html=Handlebars.compile(await readFile('src/templates/custom-statuses.hbs','utf8'))({tabs});
  // Foundry v12's form notes have a full-width flex basis. In a column this
  // becomes full HEIGHT unless the module overrides it (live-world regression).
- await page.setContent('<style>*{box-sizing:border-box}body{font:14px Arial;background:#282828}#pneuma-custom-statuses{display:flex;flex-direction:column;width:850px;height:680px;background:#eee;color:#222}.window-header{flex:0 0 30px;padding:6px;background:#333;color:white}.window-content{display:flex;flex-direction:column;flex:1;min-height:0;padding:8px;overflow:hidden auto}form{flex:1}form .notes,form .hint{flex:0 0 100%}button,input,select{height:30px}nav{display:flex;justify-content:space-between}a{cursor:pointer}p{line-height:1.4}.sheet-footer button{width:100%}</style><section id="pneuma-custom-statuses" class="window-app"><header class="window-header">Status effects</header><section class="window-content">'+html+'</section></section>');
+ await page.setContent('<style>*{box-sizing:border-box}body{font:14px Arial;background:#282828}#pneuma-custom-statuses{display:flex;flex-direction:column;width:850px;height:680px;background:#eee;color:#222}.window-header{flex:0 0 30px;padding:6px;background:#333;color:white}.window-content{display:flex;flex-direction:column;flex:1;min-height:0;padding:8px;overflow:hidden auto}form{flex:1}form .notes,form .hint{flex:0 0 100%}button,input,select{height:30px}nav{display:flex;justify-content:space-between}a{cursor:pointer}p{line-height:1.4}.sheet-footer button{width:100%}</style><section id="pneuma-custom-statuses" class="window-app pneuma-combat-form"><header class="window-header">Status effects</header><section class="window-content">'+html+'</section></section>');
  await page.addStyleTag({content:await readFile('src/styles/pneuma-combattools.css','utf8')});
  const colorsSource=(await readFile('dist/scripts/status-colors.js','utf8')).replace(/^import .*;\s*/gm,'').replace(/export /g,'');
  const source=(await readFile('dist/scripts/status-manager.js','utf8')).replace(/^import .*;\s*/gm,'');
@@ -35,7 +35,7 @@ try {
  const customStatuses=()=>structuredClone(custom);
  const validateCustomStatuses=rows=>{if(rows.some(row=>!row.name))throw Error('Name required');return rows;};
  const registeredNativeStatuses=()=>[{id:'native',name:'Synthcoke',changes:[{key:'REF',mode:2,value:'1'}]}];
- const nativeStatusItem=async()=>null;
+ const statusIconPath=path=>path;const nativeStatusItem=async()=>null;
  const statusAutomationPolicy=()=>({});
  const nativeEffectsForStatus=()=>[];
  const statusTemplates=()=>saved;
@@ -45,19 +45,18 @@ try {
  const ActiveEffect=class{};const Item=class{};
  const game={i18n:{localize:s=>s},user:{isGM:true},settings:{get:(_m,key)=>key==='separateCustomStatuses'?(window.separate??false):window.colors,set:async(_m,key,rows)=>{if(key==='separateCustomStatuses'){window.separate=rows;return;}if(key==='statusSectionColors'){window.colors=rows;return;}custom=structuredClone(rows);window.custom=custom;}}};
  const foundry={utils:{randomID:()=> 'new-user'}};
- const ui={notifications:{error:message=>window.error=message}};
+ const ui={notifications:{info(){},error:message=>{console.error(message);window.error=message}}};
  const FilePicker=class{constructor(options){this.options=options}render(){this.options.callback('chosen.svg')}};
  const renderTemplate=async(_path,data)=>{window.viewData=data;return '<p>View only</p>';};
  const Dialog=class{constructor(data){window.viewButtons=Object.keys(data.buttons);}render(){window.viewed=true;}};
  const root=document.querySelector('#pneuma-custom-statuses');
- // Minimal fixture for Foundry's delegated jQuery listeners and native tab controller.
- const adapter=element=>({0:element,find(selector){return {on(event,fn){element.querySelectorAll(selector).forEach(node=>node.addEventListener(event,fn));},append(row){element.querySelector(selector).append(row);}};},on(event,selector,fn){event.split(' ').forEach(type=>element.addEventListener(type,e=>{const target=e.target.closest(selector);if(target)fn({currentTarget:target,preventDefault:()=>e.preventDefault()});}));}});
- const FormApplication=class{constructor(){this.element=adapter(root)}activateListeners(){}render(){window.renders=(window.renders??0)+1}};
+ const CombatForm=class{constructor(){this.element=root}bindForm(){}render(){window.renders=(window.renders??0)+1}};
+ foundry.applications={apps:{FilePicker}};const combatDialog=data=>new Dialog(data);
  ${source}
- const manager=new StatusManager();manager.activateListeners(adapter(root));
+ const manager=new StatusManager();manager.bindForm(root);
  root.querySelectorAll('.status-tabs .item').forEach(link=>link.addEventListener('click',()=>{root.querySelectorAll('[data-tab]').forEach(el=>el.classList.toggle('active',el.dataset.tab===link.dataset.tab));}));
  root.querySelector('.status-tabs .item').click();
- root.querySelector('form').addEventListener('submit',e=>{e.preventDefault();manager._updateObject();});
+ root.querySelector('[type=submit]').addEventListener('click',e=>{e.preventDefault();manager.saveForm();});
  `});
  await page.waitForFunction(()=>typeof window.paintStatusIcon==='function');
  const pixels=await page.evaluate(async()=>{
@@ -84,7 +83,7 @@ try {
   const layout=await page.locator('#pneuma-custom-statuses').evaluate(root=>{
    const rect=el=>el.getBoundingClientRect();const frame=rect(root),tabs=rect(root.querySelector('.status-tabs')),panel=root.querySelector('.status-panels'),footer=rect(root.querySelector('footer'));
    const save=rect(root.querySelector('footer button[type=submit]'));
-   return {saveWidth:save.width,footerWidth:footer.width,saveRightGap:footer.right-save.right,tabOffset:tabs.top-frame.top,panelHeight:panel.clientHeight,panelScroll:panel.scrollHeight,footerBottom:footer.bottom,frameBottom:frame.bottom,overflow:root.scrollHeight-root.clientHeight};
+   return {saveWidth:save.width,footerWidth:footer.width,saveRightGap:footer.right-save.right-parseFloat(getComputedStyle(root.querySelector("footer")).paddingRight),tabOffset:tabs.top-frame.top,panelHeight:panel.clientHeight,panelScroll:panel.scrollHeight,footerBottom:footer.bottom,frameBottom:frame.bottom,overflow:root.scrollHeight-root.clientHeight};
   });
   assert.ok(layout.saveWidth<layout.footerWidth&&Math.abs(layout.saveRightGap)<2,JSON.stringify(layout));
   assert.ok(layout.tabOffset<150,JSON.stringify(layout));assert.ok(layout.panelHeight>200,JSON.stringify(layout));assert.ok(layout.footerBottom<=layout.frameBottom,JSON.stringify(layout));assert.ok(layout.overflow<=1,JSON.stringify(layout));
@@ -147,6 +146,6 @@ try {
   assert.equal(await page.locator('[data-status-id=native] > [role=cell]').count(),4);
  }
  if(process.env.PNEUMA_UI_SCREENSHOT)await page.screenshot({path:process.env.PNEUMA_UI_SCREENSHOT});
- console.log('Status manager UI passed: Foundry v12 notes sizing, 29-row scrolling, pinned tabs/footer, four tabs, editor actions, user rows, icons and width checks.');
+ console.log('Status manager UI passed: Foundry v13 form layout, 29-row scrolling, pinned tabs/footer, four tabs, editor actions, user rows, icons and width checks.');
 }finally{await browser.close();}
 

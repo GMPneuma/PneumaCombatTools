@@ -34,7 +34,7 @@ try{
   class Roll {handleRollDialog(){}async roll(){await window.rollGate;this._roll={};}}
   class Dialog {constructor(roll){this.rollData=roll;}confirmDialog(){return this.rollData.roll();}}
   const renderer={RenderRollCard(){},renderTemplate:async(_path,roll)=>markSelfContent('<div>Skill or attack result</div>',roll)};
-  installSelfOperationCapture(Dialog.prototype,Roll.prototype,{handle3dDice(){}},selfChatHeld,renderer);
+  installSelfOperationCapture(Roll.prototype,renderer,selfChatHeld);
   window.rollGate=new Promise(resolve=>window.finishRoll=resolve);
   document.querySelector('button').onclick=()=>{
    const roll=new Roll();window.delayedResult=new Dialog(roll).confirmDialog().then(async()=>

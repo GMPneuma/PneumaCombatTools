@@ -1,5 +1,10 @@
 # Combat Tools feature inventory
 
+- Done on the last tutorial step records completion on the player's User document. Crew Tools uses this flag to hide the Learn Combat shortcut. Closing early leaves completion unchanged.
+
+- Round initiative retries missing scores once and restores available previous scores on repeated failure. A connected GM taking over during round opening resumes missing scores. Completed shotgun attacks clear their area after the final response or application. Smoke expiry skips scenes without smoke.
+- Player Tutorial under Getting Started explains combat in 14 steps using 15 local browser screenshots. Light and dark layouts draw hover and keyboard focus outlines separately from invisible buttons so the underlying controls remain visible. Follow the highlights or use Next, Back and the topic list. Private examples show defense, damage, blast responses and turn changes without posting chat, rolling dice or changing documents.
+
 - Settings Save buttons submit through Foundry even if another listener cancels the click. Hidden invalid fields trigger an error, and Status Effects reports the save result.
 
 - NET requests and replies alone skip movement, Combat Bar, turn marker, EKG, HUD and manual roll refreshes. Other changes in the same user update still take effect.
@@ -464,7 +469,9 @@ GM right-click routing correction (released in 0.9.3): GM self CTH requires the 
 
 Self/target HUD correction (released in 0.9.3): target menus no longer expose Turn Indicator settings or the target's Eject Netrunner action. Offensive QuickHacks require the selected attacker to be a Netrunner. Self flyouts share the target header treatment, reflect active/expanded state, and close the previous flyout when another opens.
 
-Self-ICE (released in 0.9.3): installed, functional cyberware named Self-ICE supplies up to three Passwalls at DV6/8/10. Breach uses native Interface checks (Shift-click skips options), one Net Action per attempt, manually spent. QuickHacks are blocked until all walls clear; failed rolls retain progress and do not add awareness/ejection. Progress is per combat connection and resets on reconnect. The target menu shows progress, Breach, and a GM cleared-wall override. Renamed Self-ICE is not automatically detected.
+With compatible NETTools active and the runner jacked into a combat run, each confirmed QuickHack or Passwall breach spends one NET Action, including failures. Canceling the dialog costs nothing. The target HUD disables these actions when the runner has none left. Outside a combat run, action tracking remains manual. QuickHack target Jack-In and Jack Out are unchanged.
+
+Self-ICE (released in 0.9.3): installed, functional cyberware named Self-ICE supplies up to three Passwalls at DV6/8/10. Breach uses native Interface checks (Shift-click skips options), one NET Action per attempt. QuickHacks are blocked until all walls clear; failed rolls retain progress and do not add awareness/ejection. Progress is per combat connection and resets on reconnect. The target menu shows progress, Breach, and a GM cleared-wall override. Renamed Self-ICE is not automatically detected.
 
 Self CTH cleanup (released in 0.9.3): removed the Toggle Alert HUD bell button and its click handler. Biomonitor visibility remains controlled through its existing settings.
 

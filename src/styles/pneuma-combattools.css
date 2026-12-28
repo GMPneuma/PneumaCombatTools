@@ -1925,3 +1925,82 @@ body.pneuma-dock-full-width #sidebar {
   height: 1.5rem;
   align-self: center;
 }
+#pneuma-player-tutorial {
+  color-scheme: var(--color-scheme, dark);
+  --lesson-bg: light-dark(#f5f7fa, #161d26);
+  --lesson-panel: light-dark(#ffffff, #24313f);
+  --lesson-ink: light-dark(#162637, #f2f6fc);
+  --lesson-muted: light-dark(#42566a, #c1d0de);
+  --lesson-line: light-dark(#798c9c, #718698);
+  --lesson-accent: light-dark(#006577, #6de4fa);
+  --lesson-on-accent: light-dark(#ffffff, #10202a);
+
+  [hidden] { display: none; }
+  .window-content, .pneuma-form-content, .pneuma-form-body, [data-lesson], .sheet-footer {
+    background: var(--lesson-bg);
+    color: var(--lesson-ink);
+    text-shadow: none;
+  }
+  .pneuma-form-content { padding: 8px; gap: 6px; }
+  .pneuma-form-body { padding: 0 4px; }
+  [data-lesson] { line-height: 1.45; font-size: 15px; }
+  h3, p, legend, small, [data-progress] {
+    color: var(--lesson-ink);
+    background: transparent;
+    text-shadow: none;
+    border: none;
+  }
+  h3 { margin: 8px 0 4px; font: bold 21px/1.2 var(--font-primary, sans-serif); outline: none; }
+  p { margin: 6px 0 10px; }
+  fieldset {
+    min-width: 0; margin: 10px 0; padding: 10px; border-radius: 6px;
+    border: 1px solid var(--lesson-line); background: var(--lesson-bg);
+  }
+  legend { font-size: 13px; font-weight: bold; color: var(--lesson-accent); padding-inline: 6px; }
+  [data-lesson] > p:last-child {
+    border-left: 3px solid var(--lesson-accent);
+    background: var(--lesson-panel); padding: 8px 10px; font-size: 14px;
+  }
+  [data-lesson] > p:last-child i { color: var(--lesson-accent); }
+  small { color: var(--lesson-muted); font-size: 13px; padding-inline: 4px; }
+  select, option, .sheet-footer button, [data-demo="repeat"] {
+    color: var(--lesson-ink);
+    background: var(--lesson-panel);
+    text-shadow: none;
+    border: 1px solid var(--lesson-line);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 14px;
+    min-height: 34px;
+  }
+  select { appearance: auto; width: 100%; flex: none; }
+  .sheet-footer { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 4px; }
+  .sheet-footer button { width: 100%; font-weight: bold; }
+  .sheet-footer [data-next], option:checked {
+    background: var(--lesson-accent); color: var(--lesson-on-accent); border-color: var(--lesson-accent);
+  }
+  .sheet-footer button:disabled {
+    background: var(--lesson-bg); color: var(--lesson-muted); opacity: 1; cursor: not-allowed;
+    border-style: dashed;
+  }
+  :is(select, .sheet-footer button, [data-demo="repeat"]):is(:hover:not(:disabled), :focus-visible) {
+    outline: 2px solid var(--lesson-accent); outline-offset: 1px;
+  }
+  .lesson-shot { position: relative; margin: auto; }
+  .lesson-shot.narrow { max-width: 260px; }
+  .lesson-shot img, [data-alternate] img { display: block; width: 100%; height: auto; border: none; filter: none; }
+  .lesson-highlight {
+    position: absolute; background: none; border-radius: 4px;
+    box-shadow: 0 0 0 2px #11202c, 0 0 0 5px #36e6ff, 0 0 0 6px #11202c;
+  }
+  .lesson-highlight:is(:hover, :focus-within) {
+    outline: 3px solid #ffc338; outline-offset: 2px;
+  }
+  /* Keep native input behavior, but never paint a theme's button skin over the screenshot. */
+  .lesson-highlight > button {
+    position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box;
+    min-width: 0; min-height: 0; max-height: none; margin: 0; padding: 0; border: none;
+    cursor: pointer; opacity: 0 !important; transition: none;
+  }
+  [data-progress] { text-align: center; align-self: center; }
+}

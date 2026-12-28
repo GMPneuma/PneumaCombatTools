@@ -21,10 +21,10 @@ try{
   window.ui={notifications:{error:e=>{window.testError=String(e);}}};
   const gm={id:"gm",active:true,isGM:true},owner={id:"owner",active:true};
   window.actor={uuid:"Actor.a",isOwner:true,items:[{type:"criticalInjury",name:"Broken Ribs"}],effects:[],system:{derivedStats:{hp:{value:30}}},testUserPermission:u=>u.id==="owner",async update(data){for(const [k,v]of Object.entries(data))set(this,k,v);}};
-  window.game={user:gm,users:[gm,owner],combats:new Map([["c",{id:"c",started:true}]]),messages:[],modules:new Map()};game.messages.get=id=>game.messages.find(m=>m.id===id);
+  window.game={user:gm,users:Object.assign([gm,owner],{activeGM:gm,get:id=>[gm,owner].find(u=>u.id===id)}),combats:new Map([["c",{id:"c",started:true}]]),messages:[],modules:new Map()};game.messages.get=id=>game.messages.find(m=>m.id===id);
   window.fromUuid=async()=>actor;
   const {registerInjuryMechanics,warnBrokenRibs}=await import("/scripts/injury-mechanics.js");
-  window.draw=async message=>{const root=document.querySelector("#card");root.innerHTML=message.content;for(const f of hooks.renderChatMessage)await f(message,{0:root,find:s=>({toArray:()=>[...root.querySelectorAll(s)]})});};
+  window.draw=async message=>{const root=document.querySelector("#card");root.innerHTML=message.content;for(const f of hooks.renderChatMessageHTML)await f(message,root);};
   window.ChatMessage={getSpeaker:()=>({}),async create(data){const m={...data,id:"m",async update(data){for(const[k,v]of Object.entries(data))set(this,k,v);await draw(this);}};game.messages.push(m);await draw(m);return m;}};
   registerInjuryMechanics();await warnBrokenRibs({uuid:"Token.a",actor,name:"Rage"},{combat:"c",turn:"p:1",spent:3,onFoot:6});
  });

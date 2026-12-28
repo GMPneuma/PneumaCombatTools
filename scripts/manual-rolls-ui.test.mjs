@@ -14,11 +14,17 @@ try {
   window.rollKeybindings=new Map();
   window.game={keybindings:{register:(_m,key,options)=>rollKeybindings.set(key,options)},system:{id:'cyberpunk-red-core'},user:{id:'gm',isGM:true,active:true},settings:{register:(_m,key,options)=>rollSettings.set(key,options),get:(_m,key)=>rollSettings.get(key)?.default??false},i18n:{localize:k=>k}};
   const gm=game.user,p1={id:'p1',isGM:false,active:true,name:'Player 1'},p2={id:'p2',isGM:false,active:true,name:'Player 2'};
-  game.users=[gm,p1,p2];game.users.get=id=>game.users.find(u=>u.id===id);game.messages=new Map();
+  game.users=[gm,p1,p2];game.users.activeGM=gm;game.users.get=id=>game.users.find(u=>u.id===id);game.messages=new Map();
   window.actor={isOwner:true,uuid:'Actor.1',name:'Pex',items:[],testUserPermission:u=>u.id==='p1'||u.isGM};
   window.fromUuid=async id=>id.startsWith("Token.")?{uuid:id,actor}:actor;
   window.foundry={utils:{deepClone:o=>structuredClone(o),getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o),randomID:()=>Math.random().toString(36)}};
   window.ui={notifications:{error:message=>{throw Error(message)},warn:()=>{}},chat:{updateMessage:()=>{}}};
+  window.cprModuleURL=path=>path;window.promptCombatDialog=async data=>{
+   window.promptData=window.dialog={...data,content:'<form class="dialog-form">'+data.content+'</form>',render:([el])=>data.render?.(el),callback:([el])=>data.callback(el)};
+   dialog.buttons={roll:{callback:dialog.callback}};
+  };
+  window.combatDialog=data=>{const result=window.dialog={...data,render:arg=>{if(Array.isArray(arg))data.render?.(arg[0]);return result}};return result};
+  window.refreshCombatDialog=(d,content)=>{d.content=content};
   window.Dialog=class {constructor(data){this.data=data;window.dialog=data;}render(){return this;}static async prompt(data){window.promptData=data;}};
   window.ChatMessage={getSpeaker:()=>({}),applyRollMode:()=>{},create:async data=>{window.created=data;return data;}};
   window.wrap=nodes=>({length:nodes.length,find:s=>wrap(nodes.flatMap(n=>[...n.querySelectorAll(s)])),prop:(k,v)=>{nodes.forEach(n=>n[k]=v);return wrap(nodes);},attr:(k,v)=>{nodes.forEach(n=>n.setAttribute(k,v));return wrap(nodes);},append:n=>nodes[0]?.append(n),on:(event,fn)=>nodes.forEach(n=>n.addEventListener(event,fn))});
@@ -31,8 +37,13 @@ try {
   window.DiceHandler={handle3dDice:async()=>{}};window.LOGGER={debug:()=>{}};
   window.SystemUtils={Localize:k=>k,getUserTargetedOrSelected:()=>[]};
   window.facesQueue=[];
-  window.Roll=class {constructor(formula){this.formula=formula;this._formula=formula;}async evaluate(){const faces=facesQueue.shift();if(!faces)throw Error('Unexpected extra dice');this.total=faces.reduce((a,b)=>a+b,0)+Number(/[+-]\d+$/.exec(this.formula)?.[0]??0);this.terms=[{formula:this.formula,total:this.total,faces:Number(this.formula.split('d')[1]),results:faces.map(result=>({result}))}];this.dice=this.terms;return this;}async render(){return '<div class="dice-roll">'+this.formula+' = '+this.total+'</div>';}static fromJSON(s){return JSON.parse(s)}};
-  window.rollHidden=roll=>roll.roll();window.diceJSON=()=>[];window.nativeAPI=async()=>({Dice:DiceHandler});window.spendBonusLuck=async()=>{};
+  foundry.dice={};window.Roll=foundry.dice.Roll=class {constructor(formula,data={},options={}){this.data=data;this.options=options;this._formula=formula;}get formula(){return this._formula}toJSON(){return {formula:this.formula,total:this.total,options:this.options}}async evaluate(){const faces=facesQueue.shift();if(!faces)throw Error('Unexpected extra dice');this.total=faces.reduce((a,b)=>a+b,0)+Number(/[+-]\d+$/.exec(this.formula)?.[0]??0);this.terms=[{formula:this.formula,total:this.total,faces:Number(this.formula.split('d')[1]),results:faces.map(result=>({result,active:true}))}];if(/d10red/.test(this.formula)&&[1,10].includes(faces[0])&&facesQueue.length){
+    const [bonus]=facesQueue.shift();
+    this.terms[0].results.push({result:bonus,cprBonus:true,active:true});
+    this.total+=faces[0]===10?bonus:-bonus;
+   }
+   this.dice=this.terms;this._evaluated=true;return this;}async render(){return '<div class="dice-roll">'+this.formula+' = '+this.total+'</div>';}static replaceFormulaData(formula){return formula}static fromJSON(s){return JSON.parse(s)}};
+  window.showDiceAs=async()=>{};window.rollHidden=roll=>roll.roll();window.diceJSON=()=>[];window.nativeAPI=async()=>({Dice:DiceHandler});window.spendBonusLuck=async()=>{};
   window.showSavedDice=async()=>{};window.messageDiceAudience=message=>({whisper:message.whisper??[],blind:!!message.blind});
   window.nativeCard=async roll=>{window.lastRoll=roll;return '<div class="rollcard"><h3>'+roll.rollTitle+'</h3><b>'+roll.resultTotal+'</b></div>';};
   window.hasInstantCondition=()=>false; // This fixture's patients have no fire or sleep effects.
@@ -42,11 +53,15 @@ try {
  });
  const shared=await readFile('dist/scripts/shared.js','utf8');
  await page.addScriptTag({type:'module',content:shared+'\nObject.assign(window,{manualEscape:escapeHTML,authority:primaryGM});'});
+ await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/card-structure.js','utf8'))+'\nObject.assign(window,{opposedButton,bindCardAction,refreshChatMessage});'});
+ await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/critical-injury.js','utf8')).replace(/^import .*$/gm,'')+'\nObject.assign(window,{resolveInjuryRow,criticalInjuryCard});'});
  const requestsSource=(await readFile('dist/scripts/gm-request.js','utf8')).replace(/^import .*$/gm,'');
  await page.addScriptTag({type:'module',content:'const primaryGM=authority;\n'+requestsSource+'\nwindow.GMRequests=GMRequests;'});
  const nativeRoot=process.env.TEMP+'/crewtools-cpr-native/fvtt-cyberpunk-red-core-v0.92.4-75b8c9d7cb76ed1ea2797a3404ce77172d424b6b/src';
- const native=await readFile(process.env.PNEUMA_CPR_ROLLS || nativeRoot+'/modules/rolls/cpr-rolls.js','utf8');
- await page.addScriptTag({type:'module',content:native.replace(/^import .*$/gm,'')+'\nwindow.manualNativeClasses={CPRRoll,CPRDamageRoll,CPRTableRoll};'});
+ const path=process.env.PNEUMA_CPR_ROLLS || nativeRoot+'/modules/rolls/cpr-rolls.js';
+ const native=await readFile(path,'utf8');
+ const guard=native.includes('import { formulaHasRedAndDmg }')?await readFile(path.replace(/cpr-rolls\.js$/,'red-dmg-guard.js'),'utf8'):'';
+ await page.addScriptTag({type:'module',content:guard+'\n'+native.replace(/^import .*$/gm,'')+'\nwindow.manualNativeClasses={CPRRoll,CPRDamageRoll,CPRTableRoll};'});
  for(const [file,names] of [['half-armor','armorIgnorePercent,halfArmorControl,damageCardOptions,bindHalfArmor,registerHalfArmor'],['manual-roll-state','MANUAL_MODULE,manualEscape,manualNumber,groupOutcome,groupContent']]) {
   const code=(await readFile('dist/scripts/'+file+'.js','utf8')).replace(/^import .*$/gm,'').replace(/^export \{ escapeHTML as manualEscape \} from .*;$/gm,'');await page.addScriptTag({type:'module',content:code+'\nObject.assign(window,{'+names+'});'});
  }
@@ -78,7 +93,7 @@ try {
   for(const n of [1,3,11,12])check(Math.round(n*(1-armorIgnorePercent(0,true)/100))===Math.ceil(n/2),'round upward');
   check(armorIgnorePercent(50,true)===50&&armorIgnorePercent(100,true)===100,'no double halving or restoring bypassed armor');
   let invalid=false;try{manualNumber('2.5','Dice',1,100)}catch{invalid=true}check(invalid,'invalid dice');
-  const data={kind:'group',creator:'gm',title:'Perception',skill:'Perception',rollMode:'roll',dv:13,hideDV:true,rows:[{user:'p1',actor:'Actor.1',name:'Player 1 - Pex - Scout',state:'waiting'},{user:'p2',actor:'Actor.2',name:'NPC <unsafe>',state:'waiting'}]};
+  const data={kind:'group',creator:'gm',title:'Perception',skill:'Perception',rollMode:'roll',dv:13,hideDV:true,rows:[{user:'p1',actor:'Actor.1',actorName:'Pex - Scout',name:'Player 1 - Pex - Scout',state:'waiting'},{user:'p2',actor:'Actor.2',actorName:'NPC <unsafe>',state:'waiting'}]};
   const message={id:'group',visible:true,whisper:[],flags:{'pneuma-combattools':{manualRoll:data}},async update(changes){this.flags['pneuma-combattools'].manualRoll=changes['flags.pneuma-combattools.manualRoll'];this.content=changes.content;}};
   game.messages.set('group',message);
   const send=(user,request)=>handleManualRequest({message:'group',user,request});
@@ -164,13 +179,13 @@ try {
   for(const [die,outcome] of [[4,'success'],[5,'fail'],[10,'fail'],[1,'success']]) {
     facesQueue.push([die]);await promptData.callback([holder]);
     check(created.content.includes('data-stat-outcome="'+outcome+'"')&&created.content.includes('REF 5'),'strict current-stat comparison');
-    check(lastRoll.resultTotal===die&&lastRoll._critRoll===null&&facesQueue.length===0,'single d10 without Critical Success/Critical Failure');
+    check(lastRoll.resultTotal===die&&lastRoll.criticalRoll===0&&facesQueue.length===0,'single d10 without Critical Success/Critical Failure');
   }
   canvas.tokens.controlled=[{actor:{isOwner:false}}];let denied=false;try{await statPrompt()}catch{denied=true}check(denied,'unowned selection rejected');
   canvas.tokens.controlled=[{actor},{actor}];denied=false;try{await statPrompt()}catch{denied=true}check(denied,'multiple selection rejected');
   canvas.tokens.controlled=[{actor}];await statPrompt();check(promptData.title==='STAT roll','owned token supported');
   game.user=game.users.get('gm');
-  await damagePrompt();holder.innerHTML=promptData.content;promptData.render([holder]);check(!holder.querySelector('[name=halfArmor]').checked,'half armor defaults off');check(holder.querySelector('[name=armor]').checked,'armor default');check(holder.querySelector('[name=dice]').tagName==='SELECT'&&[...holder.querySelector('[name=dice]').options].map(o=>o.text).join(',')==='1d6,2d6,3d6,4d6,5d6,6d6,7d6,8d6','damage dice dropdown');window.damageFormPreview=promptData.content;
+  await damagePrompt();holder.innerHTML=promptData.content;promptData.render([holder]);check(!holder.querySelector('[name=halfArmor]').checked,'half armor defaults off');check(holder.querySelector('[name=armor]').checked,'armor default');check(holder.querySelector('[name=dice]').tagName==='SELECT'&&[...holder.querySelector('[name=dice]').options].map(o=>o.text).join(',')==='0d6 (effects only),1d6,2d6,3d6,4d6,5d6,6d6,7d6,8d6','damage dice dropdown');window.damageFormPreview=promptData.content;
   facesQueue.push([6,6,2]);await promptData.callback([holder]);check(lastRoll.resultTotal===14&&created.flags['pneuma-combattools'].manualRoll.damage.result.sixes===2,'native damage and critical');
   holder.querySelector('[name=halfArmor]').checked=true;facesQueue.push([3,2,1]);await promptData.callback([holder]);
   check(lastRoll.rollCardExtraArgs.ignoreArmorPercent===50&&created.flags['pneuma-combattools'].manualRoll.damage.result.values.ignorePercent===50,'dialog half armor saved and passed to native damage');
@@ -186,19 +201,19 @@ try {
   interact.click();check(native.querySelector('a').dataset.ignoreArmorPercent==='100'&&native.querySelector('a').dataset.ablation==='0'&&native.querySelector('.pneuma-half-armor').disabled,'native armor bypass and no ablation');
   interact.click();check(native.querySelector('a').dataset.ignoreArmorPercent==='0'&&!native.querySelector('.pneuma-half-armor').disabled,'restore armor interaction');
   registerHalfArmor();
-  const armorHook=hooks.renderChatMessage.at(-1);game.settings.get=()=>false;
-  cards.innerHTML=manualContent(damage);armorHook(dm,[cards]);check(cards.querySelector('.pneuma-interact-armor'),'manual keeps controls');
+  const armorHook=hooks.renderChatMessageHTML.at(-1);game.settings.get=()=>false;
+  cards.innerHTML=manualContent(damage);armorHook(dm,cards);check(cards.querySelector('.pneuma-interact-armor'),'manual keeps controls');
   const normal={flags:{'pneuma-combattools':{exchange:{damage:damage.damage}}}};
-  armorHook(normal,[cards]);check(!cards.querySelector('.pneuma-half-armor')&&!cards.querySelector('.pneuma-interact-armor'),'normal hides both controls');
-  cards.innerHTML='<div class="rollcard"><a data-action="applyDamage"></a></div>';armorHook(normal,[cards]);check(cards.querySelector('details:not([open]) .pneuma-interact-armor'),'native controls available in collapsed disclosure');
+  armorHook(normal,cards);check(!cards.querySelector('.pneuma-half-armor')&&!cards.querySelector('.pneuma-interact-armor'),'normal hides both controls');
+  cards.innerHTML='<div class="rollcard"><a data-action="applyDamage"></a></div>';armorHook(normal,cards);check(cards.querySelector('details:not([open]) .pneuma-interact-armor'),'native controls available in collapsed disclosure');
   game.settings.get=(_m,key)=>key==='ablateBlockedHits';
-  cards.innerHTML=manualContent(damage);armorHook(dm,[cards]);bindManualCard(dm,cards);await new Promise(requestAnimationFrame);
+  cards.innerHTML=manualContent(damage);armorHook(dm,cards);bindManualCard(dm,cards);await new Promise(requestAnimationFrame);
   const ablate=cards.querySelector('.pneuma-ablate-armor');check(ablate?.textContent==='Always Ablate','toggle label');check(ablate?.getAttribute('aria-pressed')==='true','ablation defaults checked');ablate.click();cards.querySelector('.pneuma-apply-damage').click();await new Promise(resolve=>setTimeout(resolve,20));check(applied.ablateArmor===false,'per-application opt out is sent');
   cards.innerHTML='<div class="rollcard"><a data-action="applyDamage" data-ablation="2" data-ignore-armor-percent="50"></a></div>';bindHalfArmor(cards,false);bindHalfArmor(cards,false);
   check(cards.querySelectorAll('button').length===1,'ablation shown alone when normal armor controls hidden');const toggle=cards.querySelector('.pneuma-ablate-armor'),link=cards.querySelector('a');toggle.click();check(link.dataset.ablation==='2'&&link.dataset.ignoreArmorPercent==='50','unchecked retains native ablation and SP');toggle.click();check(link.dataset.ablation==='2','restores AP ablation');
   cards.innerHTML='<div class="rollcard"><a data-action="applyDamage" data-ablation="0" data-ignore-armor-percent="0"></a></div>';bindHalfArmor(cards,false);cards.querySelector('button').click();cards.querySelector('button').click();check(cards.querySelector('a').dataset.ablation==='0','zero-ablation attack stays zero');
   const injury={uuid:'Compendium.injury',name:'Broken Ribs',type:'criticalInjury',img:'',system:{penalty:5},effects:[{toObject:()=>({name:'Effect'})}]};
-  const table={name:'Critical Injuries (Body)',async roll(){return {results:[{text:injury.name}],roll:await new Roll('2d6').evaluate()}}};
+  const table={name:'Critical Injuries (Body)',async roll(){return {results:[{name:injury.name}],roll:await new Roll('2d6').evaluate()}}};
   game.packs=new Map([['tables',{getIndex:async()=>{},index:[{name:table.name}]}],['injuries',{getIndex:async()=>{}}]]);
   game.settings.get=(_m,key)=>key==='criticalInjuryRollTableCompendium'?'tables':false;
   window.nativeUtils={GetCompendiumIdByLabel:()=> 'injuries',GetCompendiumDoc:async pack=>pack==='tables'?table:injury};
@@ -386,8 +401,8 @@ try {
    const samples=[['General Roll',customFormPreview,380],['Damage',damageFormPreview,380],['Critical Injury',criticalFormPreview,380],['Group Check',groupFormPreview,520],['Skill / STAT',skillListPreview,630],['Role Ability',roleListPreview,590]];
    return samples.map(([title,content,width])=>{
     const app=document.createElement('section');app.className='window-app pneuma-roll-dialog';app.style.cssText='width:'+width+'px;max-width:calc(100vw - 24px);box-sizing:border-box;margin:12px 0;background:'+surface+';--cpr-text-normal:'+ink+';--cpr-background-window:'+surface+';--color-border-highlight:#a84048';
-    app.innerHTML='<header class="window-header" style="padding:6px 10px"><strong>'+title+'</strong></header><div class="window-content"><div class="dialog-content">'+content+'</div><div class="dialog-buttons"><button class="default">Roll</button></div></div>';document.body.append(app);
-    const footer=app.querySelector('.dialog-buttons button');return {title,fits:app.scrollWidth<=app.clientWidth,footerHeight:footer.getBoundingClientRect().height,fieldHeight:app.querySelector('select,input:not([type=checkbox]):not([type=radio])')?.getBoundingClientRect().height??32};
+    app.innerHTML='<header class="window-header" style="padding:6px 10px"><strong>'+title+'</strong></header><div class="window-content"><div class="dialog-content">'+content+'</div><div class="form-footer"><button class="default">Roll</button></div></div>';document.body.append(app);
+    const footer=app.querySelector('.form-footer button');return {title,fits:app.scrollWidth<=app.clientWidth,footerHeight:footer.getBoundingClientRect().height,fieldHeight:app.querySelector('select,input:not([type=checkbox]):not([type=radio])')?.getBoundingClientRect().height??32};
    });
   },theme);
   assert.ok(result.every(row=>row.fits),'Roll dialogs fit the viewport in '+theme+': '+JSON.stringify(result));
@@ -401,10 +416,10 @@ try {
   const layout = await page.evaluate(() => {
    document.body.innerHTML = '';
    const app = document.createElement('section');
-   app.className = 'window-app pneuma-roll-dialog pneuma-group-check-dialog';
+   app.className = 'window-app pneuma-combat-dialog pneuma-roll-dialog pneuma-group-check-dialog';
    app.style.cssText = 'width:520px;display:flex;flex-direction:column;--cpr-text-normal:#222;--cpr-background-window:#eee';
-   app.innerHTML = '<header class="window-header">Request group check</header><div class="window-content"><div class="dialog-content">'
-    +groupFormPreview+'</div><div class="dialog-buttons"><button>Request rolls</button></div></div>';
+   app.innerHTML = '<header class="window-header">Request group check</header><div class="window-content"><form class="dialog-form dialog-sheet"><div class="dialog-content">'
+    +groupFormPreview.replace(/^<form[^>]*>|<\/form>$/g,'')+'</div><div class="form-footer"><button>Request rolls</button></div></form></div>';
    document.body.append(app);
    const form = app.querySelector('form');
    const list = form.querySelector('.pneuma-group-list');
@@ -412,7 +427,7 @@ try {
    const sample = body.querySelector('tr:not([hidden])');
    body.replaceChildren(...Array.from({length:15}, () => sample.cloneNode(true)));
    const bounds = element => element.getBoundingClientRect();
-   const [options, filters, actors] = form.children;
+   const [options, filters, actors] = form.querySelector(".pneuma-manual-form").children;
    const skill = options.querySelector('[name=skill]');
    const favorites = options.querySelector('.pneuma-group-favorites');
    const dv = options.querySelector('[name=dv]');
@@ -421,7 +436,7 @@ try {
    const fullRows = [...body.rows].filter(row=>bounds(row).bottom<=visibleBottom+1).length;
    const fits = [app, app.querySelector('.window-content'), app.querySelector('.dialog-content')].every(node=>node.scrollHeight<=node.clientHeight+1);
    const sameFilterLine = new Set([...filters.querySelectorAll('input')].map(input=>bounds(input).top)).size===1;
-   const footer = bounds(app.querySelector('.dialog-buttons button'));
+   const footer = bounds(app.querySelector('.form-footer button'));
    const ordered = bounds(options).bottom <= bounds(filters).top && bounds(filters).bottom <= bounds(actors).top
     && bounds(skill).right < bounds(favorites).left && bounds(skill).bottom <= bounds(dv).top
     && bounds(dv).bottom <= bounds(hide).top && hide.parentElement.textContent.trim()==='Hide DV from players';

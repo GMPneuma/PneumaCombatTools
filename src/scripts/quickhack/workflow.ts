@@ -45,6 +45,17 @@ export function validTokens(source: Token, target: Token) {
   if (!(distance > 0) || !canvas!.grid) return false;
   return isWithinJackInRange(canvas!.grid.measurePath([source.center, target.center], {}).distance / distance);
 }
+interface NetActions {
+  getQuickhackAction(body: TokenDocument): {key: string; reason?: string} | undefined;
+  spendQuickhackAction(body: TokenDocument, key: string): Promise<void>;
+}
+export function quickhackBudget(body: TokenDocument) {
+  const net = game.modules?.get("pneuma-nettools") as {active?: boolean; api?: Partial<NetActions>} | undefined;
+  if (!net?.active || !net.api?.getQuickhackAction || !net.api.spendQuickhackAction) return;
+  const state = net.api.getQuickhackAction(body);
+  if (state) return {...state, spend: net.api.spendQuickhackAction};
+}
+
 const pending = new Set<string>();
 export async function executeQuickhack(source: Token, target: Token, id: string, skipDialog = false) {
   try { requireCombatSocket(); } catch (error) { ui.notifications!.error((error as Error).message); return; }
@@ -75,6 +86,15 @@ export async function executeQuickhack(source: Token, target: Token, id: string,
   }
   pending.add(actor.uuid);
   try {
+    const paidAction = breach || !!hack;
+    const budget = paidAction ? quickhackBudget(source.document) : undefined;
+    if (budget?.reason) return void ui.notifications!.warn(budget.reason);
+    const charge = async () => {
+      const current = quickhackBudget(source.document);
+      if (current?.key !== budget?.key) throw Error("The NET run or turn changed. Try again.");
+      if (current?.reason) throw Error(current.reason);
+      if (current) await current.spend(source.document, current.key);
+    };
     const combatUuid = combat?.uuid;
     const valid = () => {
       if (resolveEncounter(encounter)?.uuid !== combatUuid || !validTokens(source, target) || !hasQuickhackSight(source, target)) return false;
@@ -88,7 +108,7 @@ export async function executeQuickhack(source: Token, target: Token, id: string,
     const role = roleFor(actor)!;
     if (!Number.isFinite(Number(foundry.utils.getProperty(role, "system.rank")))) throw new Error(label("Error.InterfaceUnreadable", { actor: actor.name! }));
     const roll = await nativeQuickhackRoll(actor, role, breach ? `Breach Passwall · DV${ice.dv} · 1 Net Action` : hack ? `${hack.name} · DV${hack.dv}` : label("Roll.JackInCardTitle"),
-      actor.hasPlayerOwner ? publicAudience() : gmAudience(), valid, source, false, skipDialog, false);
+      actor.hasPlayerOwner ? publicAudience() : gmAudience(), valid, source, false, skipDialog, false, paidAction ? charge : undefined);
     if (!roll || !valid()) return;
     const scenario = { sourceIsPlayer: actor.hasPlayerOwner, targetIsPlayer: target.actor!.hasPlayerOwner };
     const base = { ...encounter, combatUuid, sourceActorUuid: actor.uuid, targetActorUuid: target.actor!.uuid,
@@ -98,7 +118,7 @@ export async function executeQuickhack(source: Token, target: Token, id: string,
       const data: QuickhackResult = {...base, type: "breach", connectionId,
         breachCleared, success, alerted: false, audience: actor.hasPlayerOwner ? "sourceOwners" : "gm", revealAttacker: true};
       const message = await postResult(source, target, data, `Breach Passwall · DV${ice.dv}`, success ? "Passwall breached" : "Breach failed",
-        `<p>1 Net Action — spend manually. ${ice.cleared + (success ? 1 : 0)}/${ice.walls} Passwalls cleared.</p>`, roll.content);
+        `<p>${budget ? "1 NET Action spent." : "1 Net Action - spend manually."} ${ice.cleared + (success ? 1 : 0)}/${ice.walls} Passwalls cleared.</p>`, roll.content);
       if (message && valid()) await establishConnection(message);
       if (message && actor.hasPlayerOwner && !message.blind) void showSavedDice(roll.dice,"roll",roll.roller,messageDiceAudience(message)).catch(error=>console.warn(MODULE,"QuickHack dice display failed",error));
     } else if (hack) {
@@ -107,7 +127,7 @@ export async function executeQuickhack(source: Token, target: Token, id: string,
       const alerted = alreadyAware||isQuickhackTargetAlerted({ success, silentOnSuccess: hack.silentOnSuccess, targetIsPlayer: scenario.targetIsPlayer });
       const route = resolveQuickhackRouting(routing(), scenario);
       const data: QuickhackResult = { ...base, type: "quickhack", connectionId: connection?.id, quickhackId: hack.id, ...(hack.tier==="Custom"?{customDescription:hack.description??"",effectResolved:true}:{}), success, alerted, ...route };
-      const detail = (route.showInterfaceTotal ? `<p>${label("Quickhack.InterfaceSummary", { interface: roll.total })}</p>` : "")
+      const detail = (budget ? "<p>1 NET Action spent.</p>" : "") + (route.showInterfaceTotal ? `<p>${label("Quickhack.InterfaceSummary", { interface: roll.total })}</p>` : "")
         + `<p>${label(alerted ? "Quickhack.AwarenessShort" : "Quickhack.UnawareShort", { target: escapeHTML(target.name) })}</p>`;
       const message = await postResult(source, target, data, `${hack.name} · DV${hack.dv}`, label(success ? "Quickhack.SuccessShort" : "Quickhack.FailureShort"), detail, roll.content);
       if (message && combatUuid) await establishConnection(message);

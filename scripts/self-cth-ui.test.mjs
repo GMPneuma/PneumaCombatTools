@@ -3,16 +3,16 @@ import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE);
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
- const page=await browser.newPage();page.on('pageerror',error=>console.error(error.message));await page.setContent('<style>#token-hud{position:absolute;left:120px;top:100px;width:120px;height:120px}#token-hud .col{position:absolute;width:40px;height:100%;display:flex;flex-direction:column}#token-hud .col.right{right:-50px}#token-hud .control-icon{width:40px;height:40px}</style><div id="token-hud" class="placeable-hud"><div class="col right"></div><button data-native>Native</button></div>');
- await page.addScriptTag({content:await readFile(process.env.PNEUMA_JQUERY_SOURCE,'utf8')});await page.addScriptTag({content:await readFile(process.env.PNEUMA_HANDLEBARS_SOURCE,'utf8')});
+ const page=await browser.newPage();page.setDefaultTimeout(5000);page.on('pageerror',error=>console.error(error.stack));await page.setContent('<style>#token-hud{position:absolute;left:120px;top:100px;width:120px;height:120px}#token-hud .col{position:absolute;width:40px;height:100%;display:flex;flex-direction:column}#token-hud .col.right{right:-50px}#token-hud .control-icon{width:40px;height:40px}</style><div id="token-hud" class="placeable-hud"><div class="col right"></div><button data-native>Native</button></div>');
+ await page.addScriptTag({content:await readFile(process.env.PNEUMA_HANDLEBARS_SOURCE,'utf8')});
  await page.evaluate(template=>{
   Handlebars.registerHelper('eq',(a,b)=>a===b);Handlebars.registerHelper('localize',s=>s);window.renderTemplate=async()=>Handlebars.compile(template)(window.renderData);
   window.hooks={};window.Hooks={on:(n,f)=>(hooks[n]??=[]).push(f),once:(n,f)=>(hooks[n]??=[]).push(f),callAll:(n,...args)=>(hooks[n]??[]).forEach(fn=>fn(...args))};
-  window.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)},data:{fields:{ColorField:class{}}}};
-  window.settings={};window.game={system:{id:'cyberpunk-red-core'},user:{isGM:false},settings:{register:(_m,k,c)=>settings[k]=c.default,get:(_m,k)=>settings[k],set:async(_m,k,v)=>{settings[k]=v;}},i18n:{localize:s=>s,format:s=>s}};
+  window.quickhackBudget=()=>undefined;window.sceneHazardCounter=()=>undefined;window.PlayerTutorial=class{};window.cprModuleURL=()=>"data:text/javascript,export class CPRInitiative{}";window.foundry={applications:{handlebars:{renderTemplate:window.renderTemplate}},utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)},data:{fields:{ColorField:class{}}}};
+  window.settings={};window.game={system:{id:'cyberpunk-red-core'},user:{isGM:false},settings:{registerMenu(){},register:(_m,k,c)=>settings[k]=c.default,get:(_m,k)=>settings[k],set:async(_m,k,v)=>{settings[k]=v;}},i18n:{localize:s=>s,format:s=>s}};
   class NativeToken{_canHUD(){return true;}_onClickRight(){canvas.tokens.controlled=[this];}_onUnclickRight(){}_onClickRight2(){}}
-  class NativeHUD{get template(){return 'native';}getData(){return{id:'token-hud',classes:'placeable-hud'};}activateListeners(){}render(){window.renders=(window.renders??0)+1;}clear(){this.object=null;this.element.empty();window.hudCleared=true;}}
-  window.CONFIG={Token:{objectClass:NativeToken,hudClass:NativeHUD}};window.BasePlaceableHUD=class{};window.Ruler={STATES:{MEASURING:1}};
+  class NativeHUD{async _prepareContext(){return this.getData()}async _onRender(){}close(){this.clear()}get template(){return 'native';}getData(){return{id:'token-hud',classes:'placeable-hud'};}activateListeners(){}render(){window.renders=(window.renders??0)+1;}clear(){this.object=null;this.element?.replaceChildren();window.hudCleared=true;}}
+  window.CONFIG={Canvas:{rulerClass:{canMeasure:false}},Token:{objectClass:NativeToken,hudClass:NativeHUD}};window.BasePlaceableHUD=class{};window.Ruler={STATES:{MEASURING:1}};
   const layer={controlled:[]};window.canvas={tokens:layer,activeLayer:layer,stage:{},controls:{ruler:{state:0}}};window.ui={notifications:{error:text=>window.failure=text}};
  },await readFile('src/templates/combat-hud.hbs','utf8'));
  await page.addScriptTag({content:(await readFile('dist/scripts/medical-menu.js','utf8')).replaceAll('export ','')});
@@ -21,14 +21,14 @@ try{
  const stubs=names.map(name=>`const ${name}=()=>{};`).join('\n')+'\nconst DEFAULT_ICON_COLOR="#ffc36a",installIconColorNormalization=()=>{},tokenEncounter=()=>game.combat,displayedEncounter=()=>game.combat;const openTurnMarkerSettings=token=>{window.animationOpened=true;window.indicatorToken=token;},registerQuickhack=()=>{},bindWeaponAmmo=()=>{},refreshAttackAmmoLabels=()=>{},decorateItemList=()=>{},connectionFor=()=>undefined,quickhackEnabled=()=>true,quickhackTargetVisible=()=>true,forceOutEntries=()=>[{messageId:"intrusion",label:"Eject Netrunner"}],attackEntries=()=>[],thrownEntries=()=>[],grenadeEntries=()=>window.grenades??[],grappleMenu=()=>window.grappleActions??[],useGrapple=async(s,t,a)=>{window.grappleUsed=a;},trackingCombat=()=>undefined,medicalEntries=()=>window.medicalRows??[],performMedical=async(s,t,a,i)=>{window.medicalUsed={source:s.document.uuid,target:t.document.uuid,action:a,item:i};},selfActions=()=>[],performSelfAction=async()=>{},canWake=()=>!!window.wakeAvailable,hasQuickhackSight=()=>true,actorQuickhacks=()=>[];';
  const eligibility=(await readFile('dist/scripts/attack-menu.js','utf8')).match(/export function canShowQuickhack[\s\S]*?\n}/)[0];
  const emp=(await readFile('dist/scripts/effect-duration.js','utf8'))+'\n'+(await readFile('dist/scripts/emp-rules.js','utf8')).replace(/^import .*;\s*/gm,''),self=(await readFile('dist/scripts/self-cth.js','utf8')).replace(/^import .*;\s*/gm,'');
- await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/native-lookup.js','utf8'))+'\n'+eligibility+'\n'+emp+'\n'+(await readFile('dist/scripts/quickhack/self-ice.js','utf8')).replace(/^import .*;\s*/gm,'')+'\n'+self+'\n'+stubs+'\n'+main+'\nhooks.init.forEach(fn=>fn());window.loaded=true;'});await page.waitForFunction(()=>window.loaded);
+ await page.addScriptTag({type:'module',content:(await readFile('dist/scripts/hud-v13.js','utf8'))+'\n'+(await readFile('dist/scripts/native-lookup.js','utf8'))+'\n'+eligibility+'\n'+emp+'\n'+(await readFile('dist/scripts/quickhack/self-ice.js','utf8')).replace(/^import .*;\s*/gm,'')+'\n'+self+'\n'+stubs+'\n'+main+'\nhooks.init.forEach(fn=>fn());window.loaded=true;'});await page.waitForFunction(()=>window.loaded);
  await page.evaluate(()=>{
   window.own=Object.assign(new CONFIG.Token.objectClass(),{isOwner:true,isVisible:true,controlled:true,actor:{uuid:'Actor.own',isOwner:true,items:[{type:'cyberware',name:'Kerenzikov',system:{isInstalledInActor:true}}]},document:{uuid:'Token.own'}});
   window.enemy=Object.assign(new CONFIG.Token.objectClass(),{isOwner:false,isVisible:true,actor:{uuid:'Actor.enemy',isOwner:false,items:[]},document:{uuid:'Token.enemy'}});
   window.event={shiftKey:false,getLocalPosition:()=>({x:0,y:0}),stopPropagation(){}};
   window.rolls=[];game.combat={uuid:'Combat.c',started:true,combatants:[{id:'c',initiative:15,token:own.document}],rollInitiative:async(...args)=>rolls.push(args)};
   game.combats=new Map();canvas.tokens.controlled=[own];window.hud=new CONFIG.Token.hudClass();canvas.tokens.hud=hud;
-  window.show=async(token,shift=false)=>{event.shiftKey=shift;token._onClickRight(event);hud.object=token;hud.element=$('#token-hud');if(!hud.element.find('.col.right').length)hud.element.html('<div class="col right"></div>');hud.element.find('.pneuma-combat-column').remove();window.renderData=hud.getData();if(renderData.standalone)hud.element.html(Handlebars.compile(window.sourceTemplate)(renderData));for(const fn of hooks.renderTokenHUD)await fn(hud,hud.element,renderData);};
+  window.show=async(token,shift=false)=>{event.shiftKey=shift;token._onClickRight(event);hud.object=token;hud.element=document.querySelector('#token-hud');hud.element.innerHTML='<div class="col right"></div><button data-native>Native</button>';window.renderData=await hud._prepareContext({});if(renderData.standalone)hud.element.innerHTML=Handlebars.compile(window.sourceTemplate)(renderData);await hud._onRender(renderData,{});};
  });
  await page.evaluate(template=>window.sourceTemplate=template,await readFile('src/templates/combat-hud.hbs','utf8'));
  await page.evaluate(()=>show(own));assert.equal(await page.locator('[data-self-cth]').count(),1);assert.equal(await page.locator('[data-combat-action]').count(),0);assert.equal(await page.locator('[data-self-initiative]').count(),0);assert.equal(await page.locator('[data-native]').count(),1);
@@ -51,7 +51,7 @@ try{
  assert.equal(await page.locator('[data-self-cth] > section:not([hidden]), [data-self-cth] > strong, [data-self-cth] .notes').count(),0);
  assert.equal(await page.locator('[data-roll-initiative]').count(),0);
  assert.equal(await page.locator('[data-self-thrown-toggle]').count(),1);
- await page.locator('[data-self-thrown-toggle]').dispatchEvent('keydown',{key:'Enter'});assert.equal(await page.locator('[data-self-thrown-menu]').evaluate(e=>e.hidden),false);assert.equal(await page.locator('[data-self-thrown-menu]').isVisible(),true);assert.equal(await page.locator('[data-self-thrown-menu]').evaluate(e=>e.classList.contains('status-effects')),false);
+ await page.locator('[data-self-thrown-toggle]').press('Enter');assert.equal(await page.locator('[data-self-thrown-menu]').evaluate(e=>e.hidden),false);assert.equal(await page.locator('[data-self-thrown-menu]').isVisible(),true);assert.equal(await page.locator('[data-self-thrown-menu]').evaluate(e=>e.classList.contains('status-effects')),false);
  await page.locator('[data-self-thrown-toggle]').dispatchEvent('click');assert.equal(await page.locator('[data-self-thrown-menu]').evaluate(e=>e.hidden),true);
  await page.evaluate(()=>{settings.pneumaHomebrew=true;return show(own,true);});assert.equal(await page.locator('[data-self-cth] [data-self-initiative] .fa-dice-d10').count(),1);assert.equal(await page.locator('[data-self-initiative] > i').evaluate(n=>getComputedStyle(n).color),'rgb(238, 238, 238)');assert.equal(await page.locator('[data-combat-action]').count(),0);
  await page.locator('[data-self-initiative]').dispatchEvent('click');assert.deepEqual(await page.evaluate(()=>rolls),[[['c'],{updateTurn:true}]]);
@@ -117,13 +117,18 @@ try{
   assert.equal(await openMenu.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(80, 32, 64)');
   await openMenu.evaluate(n=>n.style.removeProperty('--pneuma-hud-menu-background'));
  }
- await page.locator('[data-self-settings-toggle]').dispatchEvent('keydown',{key:' '});
+ await page.locator('[data-self-settings-toggle]').press('Space');
  assert.equal(await page.locator('.pneuma-self-menu:not([hidden])').count(),0);
  await page.evaluate(()=>{document.querySelector('#token-hud').innerHTML=Handlebars.compile(sourceTemplate)({standalone:false,offensiveQuickhacks:true,selfIce:{walls:3,cleared:1,dv:10},canBreach:true,gmBreach:true,quickhacks:[{id:'overheat',name:'Overheat',dv:8}]});});
  assert.match(await page.locator('.combat-quickhacks').innerText(),/1\/3 Passwalls cleared/);
  assert.equal(await page.locator('[data-quickhack-id="overheat"]').isDisabled(),true);
  assert.equal(await page.locator('[data-quickhack-id="breach"]').count(),1);
  assert.equal(await page.locator('[data-breach-override]').count(),1);
+ assert.equal(await page.locator('[data-quickhack-id="breach"]').isDisabled(),false);
+ await page.evaluate(()=>{document.querySelector('#token-hud').innerHTML=Handlebars.compile(sourceTemplate)({offensiveQuickhacks:true,netAction:{reason:'No NET Actions remain this turn.'},selfIce:{walls:1,cleared:0,dv:6},canBreach:true,gmBreach:true});});
+ assert.match(await page.locator('.combat-quickhacks').innerText(),/No NET Actions remain/);
+ assert.equal(await page.locator('[data-quickhack-id="breach"]').isDisabled(),true);
+ assert.equal(await page.locator('[data-breach-override]').isDisabled(),false);
  for(const type of ['container','blackIce','demon'])for(const gm of [false,true])for(const shift of [false,true]) {
   await page.evaluate(async({gm,shift,type})=>{game.user.isGM=gm;own.actor.type=type;canvas.tokens.controlled=[own];document.querySelector('#token-hud').innerHTML='<div class="col right"></div><button data-native>Native</button>';await show(own,shift);},{gm,shift,type});
   assert.equal(await page.evaluate(()=>hud.template),'native');
@@ -146,10 +151,10 @@ try{
   return show(enemy);
  });
  // Render the production controls with ROF eligibility supplied by attackEntries' unit tests.
- await page.evaluate(()=>{
+ await page.evaluate(async()=>{
   const panel=Handlebars.compile(sourceTemplate)({weapons:[{id:'rof2',name:'ROF 2',category:'attack',doubleAttack:true,autofire:true},{id:'rof1',name:'ROF 1',category:'attack'}]});
   document.querySelector('#token-hud').innerHTML=panel;
-  renderData={...hud.getData(),standalone:true};return Promise.all(hooks.renderTokenHUD.map(fn=>fn(hud,hud.element,renderData)));
+  renderData={...await hud._prepareContext({}),standalone:true};return hud._onRender(renderData,{});
  });
  assert.equal(await page.locator('[data-item-id="rof1"][data-attack-count]').count(),0);
  const doubleButton=page.locator('[data-attack-count="2"]');
@@ -168,14 +173,14 @@ try{
   const orphan=Object.assign(new CONFIG.Token.objectClass(),{actor:null,isOwner:true,isVisible:true,controlled:true,document:{uuid:'Token.orphan',actorId:'missing'}});
   for(const gm of [false,true]){
    game.user.isGM=gm;await show(own);orphan._onClickRight(event);orphan._onUnclickRight(event);
-   if(hud.object!==null||hud.element.find('button').length)throw Error('Orphan click left stale HUD controls');
-   await show(own);if(!hud.element.find('[data-self-cth]').length)throw Error('Healthy token did not recover after orphan click');
-   hud.bind(orphan);if(hud.object!==null)throw Error('Direct orphan binding was accepted');
-   hud.object=orphan;const data=hud.getData();if(Object.keys(data).length||hud.object!==null)throw Error('Orphan data preparation retained HUD');
+   if(hud.object!==own||!hud.element.querySelector('[data-self-cth]'))throw Error('Orphan click displaced the healthy token HUD');
+   await show(own);if(!hud.element.querySelectorAll('[data-self-cth]').length)throw Error('Healthy token did not recover after orphan click');
+   await hud.bind(orphan);if(hud.object!==own)throw Error('Direct orphan binding was accepted');
+   hud.object=orphan;const data=await hud._prepareContext({});if(data.selfCTH||data.standalone)throw Error('Orphan received combat controls');await hud.bind(orphan);if(hud.object!==null)throw Error('Bound orphan retained its HUD');
   }
   await show(own);own.document.actorId='medic';for(const fn of hooks.deleteActor??[])fn({id:'medic'});
   if(hud.object!==null)throw Error('Deleting the open actor did not clear HUD');
-  await show(own);if(!hud.element.find('[data-self-cth]').length)throw Error('HUD failed after actor-deletion cleanup');
+  await show(own);if(!hud.element.querySelectorAll('[data-self-cth]').length)throw Error('HUD failed after actor-deletion cleanup');
  });
  console.log('Orphan HUD checks passed: player/GM clicks, direct binding, data guard, actor deletion and healthy-token recovery.');
  console.log('Attack selection clears the native HUD and routes x2 with captured attacker/target.');

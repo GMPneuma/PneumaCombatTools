@@ -12,7 +12,12 @@ const selector='.pneuma-damage-applied [data-action="reverseDamage"]';
 const state=(message:ChatMessage,id:string)=>foundry.utils.getProperty(message,`flags.${M}.damageReversals.${id}`) as State|undefined;
 export function reversalInstance(button:Element):string|undefined {
   const card=button.closest<HTMLElement>('.pneuma-damage-applied');
-  return card?.dataset.damageInstance;
+  if (card?.dataset.damageInstance) return card.dataset.damageInstance;
+  // Early compact receipts kept the instance on their breakdown instead.
+  const details = button.closest(".pneuma-applied-details");
+  if (!card || !details || !card.contains(details)) return;
+  return Array.from(details.classList).find(name => name.startsWith("pneuma-applied-details-"))
+    ?.slice("pneuma-applied-details-".length);
 }
 let queue:Promise<unknown>=Promise.resolve();
 export function reverseDamageOnce(request:Request):Promise<void> {
@@ -27,11 +32,13 @@ async function reverse({message:messageId,instance,user:userId,id}:Request & {id
   if(!user.isGM)throw Error("Only a GM can reverse damage.");
   if(state(message,instance))return;
   const doc=new DOMParser().parseFromString(message.content??"","text/html");
-  const button=Array.from(doc.querySelectorAll<HTMLElement>(selector)).find(node=>reversalInstance(node)===instance);
+  const matches=Array.from(doc.querySelectorAll<HTMLElement>(selector)).filter(node=>reversalInstance(node)===instance);
+  const button=matches.length===1?matches[0]:undefined;
   if(!button)throw Error("Damage application is unavailable.");
   const receipt=button.closest<HTMLElement>('.pneuma-damage-applied')!;
   const uuid=receipt.dataset.damageActor;
-  const actor=(uuid?await fromUuid(uuid as Parameters<typeof fromUuid>[0]):null) as Actor|null|undefined;
+  const actor=(uuid ? await fromUuid(uuid as Parameters<typeof fromUuid>[0])
+    : !receipt.dataset.damageInstance && button.dataset.actorId ? game.actors?.get(button.dataset.actorId) : null) as Actor|null|undefined;
   if(!actor)throw Error("Damage target is unavailable.");
   const values=[button.dataset.hpReduction,button.dataset.ablation,button.dataset.shieldAblation].map(value=>Number.parseInt(value??"",10));
   if(values.some(value=>!Number.isFinite(value))||!button.dataset.location)throw Error("Native damage reversal data is incomplete.");

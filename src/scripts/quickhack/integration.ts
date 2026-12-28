@@ -10,7 +10,7 @@ import { beginForceOut, clearForceOut, registerForceOut } from "./force-out.js";
 import { registerQuickhackEffects, rollResultDamage } from "./effects.js";
 import { resultFlag, escapeHTML } from "./messages.js";
 import { canOperate } from "./rolls.js";
-import { executeQuickhack, actorQuickhacks } from "./workflow.js";
+import { executeQuickhack, actorQuickhacks, quickhackBudget } from "./workflow.js";
 import { registerConnections, connectionFor, resultConnectionValid, combatConnections, connectionKey } from "./connections.js";
 
 export async function executeActorAction(action: string, actorUuid: string, quickhackId?: string, skipDialog = false) {
@@ -23,6 +23,8 @@ export async function executeActorAction(action: string, actorUuid: string, quic
   if (active.length !== 1 || targets.length !== 1) { ui.notifications!.warn("Select one source token and target one other token."); return; }
   if (action === "breach" || action === "jack-in" || quickhackId) await executeQuickhack(active[0]!, targets[0]!, action === "breach" ? "breach" : action === "jack-in" ? "jack-in" : quickhackId!, skipDialog);
   else if (action === "quickhack") {
+    const reason = quickhackBudget(active[0]!.document)?.reason;
+    if (reason) return void ui.notifications!.warn(reason);
     const hacks = actorQuickhacks(actor);
     if (!hacks.length) { ui.notifications!.warn("No QuickHacks available under the current rules mode."); return; }
     const selection = await foundry.applications.api.DialogV2.input({

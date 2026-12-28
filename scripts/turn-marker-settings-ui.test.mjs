@@ -7,10 +7,10 @@ try{
  const page=await browser.newPage({viewport:{width:660,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.setContent('<style>body{font:14px Arial;background:#eee;color:#222;padding:20px}#pneuma-turn-marker-settings{width:480px}.form-group{margin:16px 0;display:flex;flex-wrap:wrap;align-items:center}.form-group label{flex:1}.form-fields{display:flex;align-items:center;gap:8px;width:275px}input[type=range]{width:230px}input[type=text]{width:190px}select{width:275px}.notes{font-size:12px;color:#555;width:100%}button{padding:6px 12px}.range-value{min-width:28px}.flexrow{display:flex;gap:8px}.flexrow>*{flex:1}</style><h2>Animated Turn Indicator</h2><div id="pneuma-turn-marker-settings"></div>');
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
- await page.addScriptTag({path:'D:/OneDrive/Development/Git/PneumaCrewTools/node_modules/.pnpm/handlebars@4.7.9/node_modules/handlebars/dist/handlebars.min.js'});
+ await page.addScriptTag({path:'node_modules/handlebars/dist/handlebars.min.js'});
  await page.evaluate(()=>{
   Handlebars.registerHelper('checked',value=>value?'checked':'');Handlebars.registerHelper('selectOptions',(choices,options)=>new Handlebars.SafeString(Object.entries(choices).map(([key,label])=>`<option value="${key}" ${key===options.hash.selected?'selected':''}>${label}</option>`).join('')));
-  window.FormApplication=class{activateListeners(){}close(){window.editorClosed=true;}render(){window.renderPending=show();return this;}};
+  window.CombatForm=class{bindForm(root){this.element=root}close(){window.editorClosed=true;}render(){window.renderPending=show();return this;}};
   window.windowErrors=[];window.ui={notifications:{error:s=>windowErrors.push(s)}};window.canvas={ready:false};
   window.configs=new Map();window.values={};window.writes=[];
   const user={id:'player',isGM:false,getFlag(_m,k){return k==='turnIndicatorDefault'?this.localDefault:this.profile},async setFlag(_m,k,profile){await new Promise(resolve=>setTimeout(resolve,10));if(k==='turnIndicatorDefault')this.localDefault=profile;else this.profile=profile;writes.push(profile);},async unsetFlag(_m,k){if(k==='turnIndicatorDefault')delete this.localDefault;else delete this.profile;}};
@@ -18,7 +18,7 @@ try{
  });
  const files=['turn-marker-art','turn-marker-profile','turn-marker','turn-marker-settings'];const sources=await Promise.all(files.map(name=>readFile('dist/scripts/'+name+'.js','utf8')));
  await page.addScriptTag({type:'module',content:sources.map(s=>s.replace(/^import .*;\s*/gm,'')).join('\n')+'\nconst MODULE=INDICATOR_MODULE;registerTurnMarker();window.Editor=TurnMarkerSettings;'});await page.waitForFunction(()=>window.Editor);
- await page.evaluate(async template=>{window.template=template;window.editor=new Editor();window.show=async()=>{document.querySelector('#pneuma-turn-marker-settings').innerHTML=Handlebars.compile(template)(await editor.getData());editor.activateListeners([document.querySelector('#pneuma-turn-marker-settings form')]);};await show();},await readFile('dist/templates/turn-marker-settings.hbs','utf8'));
+ await page.evaluate(async template=>{window.template=template;window.editor=new Editor();window.show=async()=>{document.querySelector('#pneuma-turn-marker-settings').innerHTML=Handlebars.compile(template)(await editor._prepareContext());editor.bindForm(document.querySelector('.pneuma-form-content'));};await show();},await readFile('dist/templates/turn-marker-settings.hbs','utf8'));
  assert.equal(await page.locator('[data-indicator-mode]').allTextContents().then(a=>a.join(',')),'Default Indicator,My Indicator');
  assert.equal(await page.locator('[data-use-default]').isChecked(),true);
  for(const key of ['turnMarkerEnabled','turnMarkerForceDefault','turnMarkerDisableAnimation'])assert.equal(await page.locator(`[name$="${key}"]`).count(),0);

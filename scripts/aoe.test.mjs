@@ -34,7 +34,7 @@ function fixture(kind="explosive",total=20){
  const token=(id,actor,x)=>{const document={id,_source:{x,y:0},getCenterPoint:p=>({x:p.x+50,y:p.y+50}),uuid:"Scene.s.Token."+id,actor,name:id,texture:{src:"icon.png"},parent:{id:"s"}};docs.set(document.uuid,document);const token={id,document,actor,name:id,x,y:0,w:100,h:100,center:{x:x+50,y:50},checkCollision:()=>false};document.object=token;document.update=async change=>{document._source={x:change.x,y:change.y};token.x=change.x;token.y=change.y;token.center={x:change.x+50,y:change.y+50};Object.assign(document,change);document.flags??={};document.flags[M]??={};if(change["flags."+M+".aoeEscape"])document.flags[M].aoeEscape=change["flags."+M+".aoeEscape"];};return token;};
  const source=token("a",a,0),target=token("b",b,400),third=token("c",c,500),outside=token("o",c,1000);
  const templates=collection([]);
- const scene={id:"s",grid:{size:100,distance:2,units:"m"},templates,async createEmbeddedDocuments(_type,rows){const t={...rows[0],id:"template"+(++serial),update:async data=>Object.assign(t,data)};templates.push(t);return [t]}};
+ const scene={id:"s",grid:{size:100,distance:2,units:"m"},templates,async deleteEmbeddedDocuments(_type,ids){for(const id of ids){const index=templates.findIndex(t=>t.id===id);if(index>=0)templates.splice(index,1);}},async createEmbeddedDocuments(_type,rows){const t={...rows[0],id:"template"+(++serial),update:async data=>Object.assign(t,data)};templates.push(t);return [t]}};
  game.scenes=collection([scene]);
  globalThis.canvas={scene,dimensions:{width:2000,height:1000},tokens:{placeables:[source,target,third,outside]},
  grid:{getCenterPoint:p=>({x:Math.floor(p.x/100)*100+50,y:Math.floor(p.y/100)*100+50}),measurePath:([a,b])=>({distance:Math.max(Math.abs(b.x-a.x),Math.abs(b.y-a.y))/50})}};
@@ -289,7 +289,8 @@ test("shell evasion also waits for relocation",async()=>{
  const f=fixture("shell");f.target.x=200;f.target.center.x=250;
  await startAreaAttack(f.source,f.target,"w","attack");await f.request("claim",{nonce:"shell"});await f.request("commit",{nonce:"shell",total:30,html:"evasion"});
  assert.equal(f.data().resolutionComplete,false);assert.match(f.messages[0].content,/Move outside AoE/);
- await f.request("move",{point:{x:1050,y:50}});assert.equal(f.data().resolutionComplete,true);
+ await f.request("show",{user:"gm",hidden:false});assert.equal(f.scene.templates.length,1);
+ await f.request("move",{point:{x:1050,y:50}});assert.equal(f.data().resolutionComplete,true);assert.equal(f.scene.templates.length,0);
 });
 
  test("area attack dice reveal only after the last response and never repeat",async()=>{
@@ -966,4 +967,21 @@ test("hidden AoE targets on a secondary GM self roll are resolved locally from t
   assert.equal(shared.flags[M].aoe.rows.find(row => row.uuid === f.secret.document.uuid).state, "hit");
   assert.deepEqual([...new Set(writers)], [owner.id]);
   for (const message of f.messages) assert.deepEqual(message.whisper, [owner.id]);
+});
+
+test("shell marker remains for pending damage and is removed after the last recorded hit",async()=>{
+ const f=fixture("shell");f.target.x=200;f.target.center.x=250;f.third.x=250;f.third.center.x=300;
+ await startAreaAttack(f.source,f.target,"w","attack");
+ await f.request("show",{user:"gm",hidden:false});
+ assert.equal(f.data().rows.length,2);
+ for(const row of f.data().rows)await f.request("decline",{target:row.uuid});
+ await f.request("damage",{target:undefined,user:"att",damageRequest:{action:"damageClaim",nonce:"shell"}});
+ const result={html:"<div>damage</div>",sixes:0,values:{total:12,bonus:0,location:"body",ablation:1,ammo:"basic",ignorePercent:0,ignoreBelow:0,lethal:true}};
+ await f.request("damage",{target:undefined,user:"att",damageRequest:{action:"damageCommit",nonce:"shell",damage:result}});
+ for(const row of f.data().rows){
+   assert.equal(f.scene.templates.length,1);
+   await f.request("damage",{target:row.uuid,damageRequest:{action:"damageApply",targetUuid:row.uuid,application:"recorded",applicationId:row.uuid,options:{useShield:true,damageReductionRole:true,damageReductionAE:true,brainDamageReduction:true}}});
+ }
+ assert.equal(f.scene.templates.length,0);
+ await f.request("show",{user:"gm",hidden:false});assert.equal(f.scene.templates.length,1);
 });

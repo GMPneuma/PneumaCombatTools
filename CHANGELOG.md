@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.14 - 2026-12-27
+
+- Add a private, illustrated combat walkthrough with clickable examples and per-player completion for Crew Tools.
+- Count confirmed QuickHacks and Passwall attempts against available NET Actions with NET Tools.
+- Restore damage reversal targets, grapple outcomes and GM effect controls on older chat cards.
+- Improve round initiative recovery during GM handoffs, clear completed shotgun areas and skip unnecessary smoke checks.
+
 ## 2.0.13 - 2026-12-26
 
 - The Combat Bar automatically displays dynamic Scene Tools token art, including ring and crop edits, whenever it shows token artwork.

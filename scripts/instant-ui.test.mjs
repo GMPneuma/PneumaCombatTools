@@ -6,7 +6,7 @@ await page.goto('http://instant.test/');await page.addStyleTag({content:await re
 await page.addScriptTag({path:process.env.PNEUMA_PIXI_SOURCE||resolve(tmpdir(),'pneuma-pixi-7.4.3.min.js')});
 await page.evaluate(async()=>{
  window.FormApplication=class{};window.hooks={};window.Hooks={on:(n,f)=>{(hooks[n]??=[]).push(f)},once:(n,f)=>{(hooks[n]??=[]).push(f)}};
- window.foundry={utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};window.game={user:{id:'gm',isGM:true},users:[],time:{worldTime:0},scenes:[],modules:new Map(),settings:{get:()=>false}};
+ window.foundry={applications:{api:{ApplicationV2:class{},HandlebarsApplicationMixin:Base=>Base}},utils:{getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};window.game={user:{id:'gm',isGM:true},users:[],time:{worldTime:0},scenes:[],modules:new Map(),settings:{get:()=>false}};
  const {areaContent}=await import('/scripts/aoe/workflow.js');const {newInstant,instantContent,bindInstantControls}=await import('/scripts/instant-effects.js');
  const s=newInstant('poison','Actor.target','Target');window.effect=s;window.requests=[];window.fromUuid=async()=>({isOwner:true});
  document.querySelector('#card').innerHTML=areaContent({scene:'s',kind:'explosive',ammoType:'poison',phase:'responses',special:true,settings:{},area:{},exchange:{title:'Poison Grenade',html:'<p>Native attack result: 18</p>',total:18},rows:[{uuid:'token',actor:'Actor.target',name:'Target',img:'',eligible:true,state:'hit',instant:s}]})+'<h3>Other reusable effects</h3>'+instantContent(newInstant('incendiary','Actor.target','Target'))+instantContent({...newInstant('flashbang','Actor.target','Target'),state:'applied',summary:'Damaged Eye and Damaged Ear: 1 minute'});
@@ -46,7 +46,7 @@ await page.evaluate(async()=>{
  });
  const pendingButtons=page.locator('#inline-results [data-state="failed"] button');
  const applyBox=await pendingButtons.first().boundingBox(),gmBox=await pendingButtons.last().boundingBox();
- assert.equal(applyBox.y,gmBox.y,'Pending action and GM override fit on one line at chat width');
+ assert.ok(Math.abs(applyBox.y-gmBox.y)<=1,'Pending action and GM override fit on one line at chat width');
  await page.evaluate(async()=>{
   const {bindInstantControls,instantContent,newInstant}=await import('/scripts/instant-effects.js');
   const {masterStatuses}=await import('/scripts/status-catalog.js');

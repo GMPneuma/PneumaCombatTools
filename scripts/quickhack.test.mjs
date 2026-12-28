@@ -480,3 +480,54 @@ test('every built-in QuickHack has packaged artwork',async()=>{
  const {stat}=await import('node:fs/promises');
  for(const hack of QUICKHACKS) assert.ok((await stat('dist/styles/quickhacks/'+hack.id+'-gray.png')).isFile());
 });
+
+test("NETTools charges confirmed attempts, including failures and skipped dialogs, and blocks exhausted runners",async()=>{
+ const f=fixture();
+ let left=3;
+ game.modules.set("pneuma-nettools",{active:true,api:{
+  getQuickhackAction(body){assert.equal(body,f.a.document);return {key:"turn",reason:left?undefined:"No actions left"};},
+  async spendQuickhackAction(body,key){assert.equal(body,f.a.document);assert.equal(key,"turn");left--;}
+ }});
+ f.target.items.push(iceItem());
+ await executeQuickhack(f.a,f.b,"jack-in");
+ assert.equal(left,3);
+ await executeQuickhack(f.a,f.b,"breach");
+ assert.equal(left,2);
+ f.state.total=15;
+ await executeQuickhack(f.a,f.b,"breach",true);
+ assert.equal(left,1);
+ f.state.total=1;
+ await executeQuickhack(f.a,f.b,"overheat");
+ assert.equal(left,0);
+ await executeQuickhack(f.a,f.b,"overheat");
+ assert.equal(f.state.rolls,4);
+ assert.equal(f.notices.at(-1),"No actions left");
+});
+test("cancel, changed turn and rejected ledger debit prevent QuickHack rolls",async()=>{
+ const f=fixture();
+ await executeQuickhack(f.a,f.b,"jack-in");
+ let key="a",requests=0;
+ game.modules.set("pneuma-nettools",{active:true,api:{
+  getQuickhackAction:()=>({key}),
+  async spendQuickhackAction(){requests++;throw Error("No actions left");}
+ }});
+ const create=f.role.createRoll;
+ f.role.createRoll=()=>({...create(),handleRollDialog:async()=>false});
+ await executeQuickhack(f.a,f.b,"overheat");
+ f.role.createRoll=create;
+ f.state.onDialog=()=>{key="b";};
+ await executeQuickhack(f.a,f.b,"overheat");
+ assert.equal(requests,0);
+ await executeQuickhack(f.a,f.b,"overheat");
+ assert.equal(requests,1);
+ assert.equal(f.state.rolls,1);
+});
+test("standalone QuickHacks work with disabled, older or unconnected NETTools",async()=>{
+ for(const mod of [{active:false,api:{getQuickhackAction:()=>({reason:"Blocked"}),spendQuickhackAction(){}}},{active:true,api:{}},{active:true,api:{getQuickhackAction:()=>undefined,spendQuickhackAction(){throw Error();}}}]){
+  const f=fixture();
+  game.modules.set("pneuma-nettools",mod);
+  await executeQuickhack(f.a,f.b,"jack-in");
+  await executeQuickhack(f.a,f.b,"overheat");
+  assert.equal(f.state.rolls,2);
+ }
+});

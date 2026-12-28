@@ -9,9 +9,9 @@ try {
  await page.route('http://hazard.test/**',async route=>{
   const path=new URL(route.request().url()).pathname;
   let body;
-  if(path.startsWith('/visual/'))return route.fulfill({contentType:'text/javascript',body:await readFile(resolve('../PneumaVisualTools/dist',path.slice('/visual/'.length)))});
+  if(path.startsWith('/visual/'))return route.fulfill({contentType:'text/javascript',body:await readFile(resolve('../PneumaVisualTools-v13/dist',path.slice('/visual/'.length)))});
   if(path==='/')return route.fulfill({contentType:'text/html',body:'<main class="message pneuma-combat-message"></main>'});
-  if(path.endsWith('/cpr-rolls.js'))body='export class CPRDamageRoll {constructor(title,formula){window.nativeRolls++;this.rollTitle=title;this.formula=formula;this.rollCard="damage";}async roll(){this.resultTotal=7;}wasCritical(){return true;}}';
+  if(path.endsWith('/cpr-rolls.js'))body='export class CPRDamageRoll {static create(...args){return new this(...args)}constructor(title,formula){window.nativeRolls++;this.rollTitle=title;this.formula=formula;this.rollCard="damage";}toJSON(){return {...this}}async render(){return window.renderTemplate(this.rollCard,this)}async roll(){this.resultTotal=7;}wasCritical(){return true;}}';
   else if(path.endsWith('/cpr-dice-handler.js'))body='export default {handle3dDice:async()=>{}}';
   else if(path.endsWith('/cpr-chat.js'))body='export default window.nativeChat;';
   else {const root=resolve('dist'),file=resolve(root,'.'+path);assert.ok(file.startsWith(root));body=await readFile(file);}
@@ -19,21 +19,21 @@ try {
  });
  await page.goto('http://hazard.test/');await page.evaluate(installMockLibWrapper);
  await page.addStyleTag({content:'*{box-sizing:border-box}body{font:14px Arial;background:#ddd;padding:30px}.chat-message{width:350px}.rollcard{margin:0}.d6-data-details{display:none}'});
- for(const file of ['chat-cards.css','chat-hub.css','chat-theme.css'])await page.addStyleTag({content:await readFile(resolve('../PneumaVisualTools/dist',file),'utf8')});
+ for(const file of ['chat-cards.css','chat-hub.css','chat-theme.css'])await page.addStyleTag({content:await readFile(resolve('../PneumaVisualTools-v13/dist',file),'utf8')});
  const results=await page.evaluate(async()=>{
   window.FormApplication=class {};window.nativeRolls=0;window.calls=[];window.canvas={scene:{id:'scene'}};
   const hooks={};window.Hooks={once(){},on:(name,fn)=>(hooks[name]??=[]).push(fn)};
-  let seq=0;window.foundry={utils:{randomID:()=>String(++seq),deepClone:value=>structuredClone(value),getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
+  let seq=0;window.foundry={utils:{getRoute:path=>'/'+path,randomID:()=>String(++seq),deepClone:value=>structuredClone(value),getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
   window.CONFIG={statusEffects:[]};window.ui={notifications:{error:message=>{throw Error(message);}},chat:{updateMessage(){}}};
   const gm={id:'gm',isGM:true,active:true};const messages=new Map();messages.find=fn=>[...messages.values()].find(fn);
   const provider={apply:async(_source,_index,_card,_amount,_avoided,applyDamage)=>{if (_avoided) return "Avoided";await applyDamage();return 'Applied';}};
-  window.game={user:gm,users:Object.assign([gm],{get:id=>id===gm.id?gm:undefined}),messages,modules:new Map([['provider',{active:true,api:{sceneEffects:provider}}],['pneuma-combattools',{}]]),settings:{get:(_m,k)=>k==='rollMode'?'gmroll':k==='chatSkin'?'compact-hub':k==='chatPortraitSource'?'token':''},i18n:{localize:k=>k}};
+  window.game={user:gm,users:Object.assign([gm],{activeGM:gm,get:id=>id===gm.id?gm:undefined}),messages,modules:new Map([['provider',{active:true,api:{sceneEffects:provider}}],['pneuma-combattools',{}]]),settings:{get:(_m,k)=>k==='rollMode'?'gmroll':k==='chatSkin'?'compact-hub':k==='chatPortraitSource'?'token':''},i18n:{localize:k=>k}};
   window.nativeChat={RenderDamageApplicationCard(){throw Error('Receipt escaped capture');}};
   const actor={uuid:'Actor.one',name:'Target',isOwner:true,items:[],_applyDamage:async function(...args){calls.push(args);await nativeChat.RenderDamageApplicationCard({actor:this,hpReduction:7,rawDamageDealt:7,location:'body'});}};
   window.fromUuid=async uuid=>uuid===actor.uuid?actor:({uuid,documentName:'Token',name:'Target',actor});
   window.Roll={validate:()=>true};
   window.renderTemplate=async(path,roll)=>path==='damage'?`<div class="rollcard"><div class="rollcard-top"><div class="cpr-block">Damage</div></div><div class="rollcard-bottom"><span class="dice-result">7</span><a data-action="applyDamage" data-total-damage="7" data-bonus-damage="0" data-damage-location="body" data-ablation="2" data-ammo-variety="basic" data-ignore-armor-percent="50" data-ignore-below-sp="0" data-damage-lethal="true"></a></div></div>`:'<div class="rollcard"><a data-action="toggleVisibility" data-visible-element="d6-data-details">7</a><div class="d6-data-details">Native breakdown</div><a data-action="reverseDamage">Undo</a></div>';
-  window.foundry.applications={handlebars:{renderTemplate:window.renderTemplate}};
+  window.foundry.applications={api:{ApplicationV2:class{},HandlebarsApplicationMixin:Base=>Base},handlebars:{renderTemplate:window.renderTemplate}};
   window.ChatMessage={applyRollMode(){},create:async data=>{const m={...data,id:'card'+ ++seq,visible:true,whisper:[],async update(changes){for(const [path,value] of Object.entries(changes)){const keys=path.split('.');let dest=this;for(const key of keys.slice(0,-1))dest=dest[key]??={};dest[keys.at(-1)]=structuredClone(value);}return this;}};messages.set(m.id,m);return m;}};
   const api=await import('/scripts/scene-effects.js');api.registerSceneEffects();
   const req={provider:'provider',group:'g',source:'s1',index:0,target:'Token.one',title:'Fire trap',label:'Direct Damage',formula:'1d6',damage:{armor:'half',ablation:2}};
@@ -47,7 +47,7 @@ try {
   }
   const root=document.querySelector('main');root.innerHTML=message.content;
   const wrap=nodes=>Object.assign({length:nodes.length,find:s=>wrap(nodes.flatMap(n=>[...n.querySelectorAll(s)])),toArray:()=>nodes,remove:()=>nodes.forEach(n=>n.remove()),append:n=>nodes[0]?.append(n),prop:()=>wrap(nodes),attr:()=>wrap(nodes)},nodes);
-  for(const hook of hooks.renderChatMessage)await hook(message,wrap([root]));
+  for(const hook of hooks.renderChatMessageHTML)await hook(message,root);
   const bolts=root.querySelectorAll('.pneuma-apply-damage[data-pneuma-damage-target="recorded"]').length;
   const selected=root.querySelectorAll('[data-pneuma-damage-target="selected"]').length;
   const nativeButtons=root.querySelectorAll('[data-action="applyDamage"]').length;
@@ -68,7 +68,7 @@ try {
   await api.resolveSceneEffect(id,'apply',1,state().revision,{...apply,statusEffects:[],interactArmor:false});
   root.className='chat-message pneuma-combat-message';root.innerHTML='<header class="message-header"><h4 class="message-sender">Fire trap</h4><span class="message-metadata">Just now</span></header><div class="message-content">'+message.content+'</div>';
   window.CONST={CHAT_MESSAGE_STYLES:{OOC:1,IC:2,EMOTE:3}};message.speaker={alias:'Fire trap'};
-  await instant.renderInstantEffects(message,wrap([root]));
+  await instant.renderInstantEffects(message,root);
   const visual=await import('/visual/chat-cards.js');visual.renderChatCard(message,root);
   const presentation=await import('/visual/chat-presentation.js');presentation.arrangeChatCard(root,message);
   const section=root.querySelector('.pneuma-resolution-effects'),rail=root.querySelector('.pneuma-participant-rail');

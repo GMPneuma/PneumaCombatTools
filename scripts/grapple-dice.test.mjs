@@ -30,7 +30,7 @@ try {
   await page.evaluate(first=>{
    const root=document.querySelector('#card');root.innerHTML=grappleContent(g);window.originalCard=root.firstElementChild;window.originalDice=[...root.querySelectorAll('img')];
    window.details=0;root.querySelector('.native-detail').addEventListener('click',()=>details++);
-   const draw=()=>renderGrapple(message,wrap(root)),dice=()=>hooks.renderChatMessage.forEach(fn=>fn(message,wrap(root)));
+   const draw=()=>renderGrapple(message,root),dice=()=>hooks.renderChatMessage.forEach(fn=>fn(message,wrap(root)));
    if(first){dice();draw();}else{draw();dice();}
   },first);
   assert.equal(await page.evaluate(()=>originalCard===document.querySelector('.pneuma-grapple-card')),true);
@@ -41,19 +41,19 @@ try {
    assert.match(await page.locator('#card img').last().getAttribute('src'),/red-blue\/d10_skull.webp$/);
   }
   await page.locator('.native-detail').click();assert.equal(await page.evaluate(()=>details),1);
-  await page.evaluate(()=>{g.note='Choke: 1/3';for(let i=0;i<3;i++)renderGrapple(message,wrap(document.querySelector('#card')));});
+  await page.evaluate(()=>{g.note='Choke: 1/3';for(let i=0;i<3;i++)renderGrapple(message,document.querySelector('#card'));});
   assert.equal(await page.locator('.pneuma-grapple-note').innerText(),'Choke: 1/3');
   assert.equal(await page.locator('.pneuma-grapple-controls button').count(),0);
   assert.equal(await page.locator('img[src*="modules/pneuma-chat-dice/"]').count(),2);
  }
- await page.evaluate(()=>{g.state='ended';g.note='Released';renderGrapple(message,wrap(document.querySelector('#card')));});
+ await page.evaluate(()=>{g.state='ended';g.note='Released';renderGrapple(message,document.querySelector('#card'));});
  assert.equal(await page.locator('.pneuma-grapple-card').getAttribute('data-state'),'ended');
  assert.equal(await page.locator('.pneuma-grapple-controls button').count(),0);
  assert.equal(await page.locator('img[src*="modules/pneuma-chat-dice/"]').count(),2);
- await page.evaluate(()=>{message.isContentVisible=false;g.note='PRIVATE';renderGrapple(message,wrap(document.querySelector('#card')));});
+ await page.evaluate(()=>{message.isContentVisible=false;g.note='PRIVATE';renderGrapple(message,document.querySelector('#card'));});
  assert.equal(await page.locator('.pneuma-grapple-note').innerText(),'Released');
  // A fresh Foundry render contains new roll markup before all module render hooks run.
- await page.evaluate(()=>{message.isContentVisible=true;g.state='choice';const root=document.querySelector('#card');root.innerHTML=grappleContent(g);hooks.renderChatMessage.forEach(fn=>fn(message,wrap(root)));renderGrapple(message,wrap(root));});
+ await page.evaluate(()=>{message.isContentVisible=true;g.state='choice';const root=document.querySelector('#card');root.innerHTML=grappleContent(g);hooks.renderChatMessage.forEach(fn=>fn(message,wrap(root)));renderGrapple(message,root);});
  assert.equal(await page.locator('.pneuma-grapple-controls button').count(),2);
  assert.equal(await page.locator('img[src*="modules/pneuma-chat-dice/"]').count(),2);
  // Contest styling uses the shared classes, including ties and older unstyled cards.
@@ -64,7 +64,7 @@ try {
    // Simulate a card saved before winner/loser styling was added.
    root.querySelectorAll('.pneuma-grapple-rolls > div').forEach(n=>n.className='');
    hooks.renderChatMessage.forEach(fn=>fn(message,wrap(root)));
-   window.preservedDice=[...root.querySelectorAll('img')];renderGrapple(message,wrap(root));
+   window.preservedDice=[...root.querySelectorAll('img')];renderGrapple(message,root);
   },{purpose,attack,defense});
   const rows=page.locator('.pneuma-grapple-rolls > div');
   assert.equal(await rows.nth(0).getAttribute('class'),sourceWins?'pneuma-roll-winner':'pneuma-roll-loser');
@@ -75,15 +75,15 @@ try {
   assert.equal(await page.evaluate(()=>preservedDice.every((n,i)=>n===document.querySelectorAll('#card img')[i])),true);
   assert.equal(await page.locator('img[src*="modules/pneuma-chat-dice/"]').count(),2);
  }
- await page.evaluate(()=>{delete g.defense;g.state='waiting';const root=document.querySelector('#card');root.innerHTML=grappleContent(g);renderGrapple(message,wrap(root));});
+ await page.evaluate(()=>{delete g.defense;g.state='waiting';const root=document.querySelector('#card');root.innerHTML=grappleContent(g);renderGrapple(message,root);});
  assert.equal(await page.locator('.pneuma-roll-winner,.pneuma-roll-loser').count(),0);
  const activeNote='Grapple active: −2 Actions; no two-handed weapons. Grabbing hand occupied. Held token follows the grappler; defender cannot use Move Action.';
- await page.evaluate(note=>{g.state='active';g.note=note;const root=document.querySelector('#card');root.innerHTML=grappleContent(g);renderGrapple(message,wrap(root));renderGrapple(message,wrap(root));},activeNote);
+ await page.evaluate(note=>{g.state='active';g.note=note;const root=document.querySelector('#card');root.innerHTML=grappleContent(g);renderGrapple(message,root);renderGrapple(message,root);},activeNote);
  assert.equal(await page.locator('.pneuma-grapple-explanation').count(),1);
  assert.equal(await page.locator('.pneuma-grapple-explanation li').count(),5);
  assert.equal(await page.locator('.pneuma-grapple-note').isVisible(),false);
  assert.equal(await page.locator('.pneuma-grapple-card + .pneuma-grapple-explanation').count(),1);
- await page.evaluate(()=>{g.note='Released';renderGrapple(message,wrap(document.querySelector('#card')));});
+ await page.evaluate(()=>{g.note='Released';renderGrapple(message,document.querySelector('#card'));});
  assert.equal(await page.locator('.pneuma-grapple-explanation').count(),0);
  assert.equal(await page.locator('.pneuma-grapple-note').isVisible(),true);
  console.log('Grapple chat dice browser checks passed: both hook orders, preserved nodes/listeners, repeated renders, state changes, privacy and fresh message render.');

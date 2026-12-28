@@ -28,6 +28,7 @@ import {registerTurnAlerts} from "./turn-alerts.js";
 import {registerSheetAttacks} from "./sheet-attacks.js";
 import {canWake,wakeUsingAction,registerWake} from "./wake.js";
 import {registerDisplaySettings} from "./display-settings.js";
+import {PlayerTutorial} from "./player-tutorial.js";
 import {registerCombatBarSettings} from "./combat-bar-settings.js";
 import {registerChatButtons} from "./chat-buttons.js";
 import {registerCloseArmor} from "./close-armor-settings.js";
@@ -59,7 +60,7 @@ import { registerQuickhack } from "./quickhack/integration.js";
 import { registerSettingsLayout } from "./settings-layout.js";
 import { enabled as quickhackEnabled } from "./quickhack/settings.js";
 import { quickhackTargetVisible } from "./quickhack/availability.js";
-import { actorQuickhacks, executeQuickhack } from "./quickhack/workflow.js";
+import { actorQuickhacks, executeQuickhack, quickhackBudget } from "./quickhack/workflow.js";
 import { connectionFor, trackingCombat, jackOut } from "./quickhack/connections.js";
 import { hasQuickhackSight } from "./quickhack/sight.js";
 import { registerCyberpunkStatuses } from "./status-settings.js";
@@ -200,6 +201,11 @@ Hooks.once("init", () => {
       range: { min: 0.5, max: 2, step: 0.1 }, onChange: refreshHUDPosition,
     });
   }
+  game.settings!.registerMenu(MODULE_ID, "playerTutorial", {
+    name: "Player Tutorial", label: "Learn Combat", icon: "fas fa-graduation-cap",
+    hint: "Follow a guided attack from token selection through defense and damage. Private examples only.",
+    type: PlayerTutorial, restricted: false,
+  });
   registerDisplaySettings();
   registerCombatBarSettings();
   // Use Foundry's click/unclick handlers so combat clicks never call Token.control().
@@ -320,6 +326,7 @@ Hooks.once("init", () => {
       const connection = attacker?.actor && this.object?.actor ? connectionFor(attacker.actor, this.object.actor.uuid) : undefined;
       const ice = selfIce(this.object?.actor ?? undefined, connection?.breachCleared ?? 0);
       const sight = !!attacker && !!this.object && quickhackEnabled() && hasQuickhackSight(attacker, this.object);
+      const netAction = sight && attacker ? quickhackBudget(attacker.document) : undefined;
       const offensiveQuickhacks = !!attacker?.actor && attacker.actor.uuid !== this.object?.actor?.uuid
         && quickhackTargetVisible(this.object?.actor?.items ?? [], game.settings!.get(MODULE_ID, "quickhackRequireNeuroport"))
         && quickhackEnabled() && canShowQuickhack(Array.from(attacker.actor.items) as unknown as MenuWeapon[]);
@@ -331,6 +338,7 @@ Hooks.once("init", () => {
         canWake: wake,
         netEntry, offensiveQuickhacks,
         selfIce: connection?.state === "active" && ice.walls ? ice : undefined,
+        netAction,
         canBreach: sight && connection?.state === "active" && ice.blocked,
         gmBreach: game.user?.isGM && connection?.state === "active" && ice.walls > 0,
         standalone: isStandalone(this.object!),
@@ -340,7 +348,7 @@ Hooks.once("init", () => {
         grenades: attacker ? grenadeEntries(Array.from(attacker.actor!.items) as unknown as MenuWeapon[]) : [],
         weaponEmpty: label(attacker ? "NoEquippedWeapons" : "SelectAttacker"),
         quickhacks: attacker?.actor && quickhackEnabled() ? actorQuickhacks(attacker.actor) : [],
-        quickhackConnected: sight && connection?.state === "active" && !ice.blocked,
+        quickhackConnected: !netAction?.reason && sight && connection?.state === "active" && !ice.blocked,
         quickhackJackInDisabled: connection?.state === "ejected" || (connection?.state !== "active" && !sight),
         quickhackJackAction: connection?.state === "active" ? "jack-out" : "jack-in",
         quickhackStatus: connection?.state === "active" ? "Jacked-In" : connection?.state === "ejected" ? "Ejected" : "Not Jacked-In",
@@ -581,6 +589,17 @@ async function bindCombatHUD(hud: CombatHUD, root: HTMLElement, data: Partial<HU
 
 Hooks.on("canvasTearDown", () => {
   selection = undefined;
+});
+
+function refreshQuickhackBudget() {
+  const hud = tokenHUD();
+  if (hud?.object && hud.element?.querySelector("[data-quickhack-id]") && netHud()) void hud.render({force:true});
+}
+Hooks.on("updateCombat", (_combat, changes) => {
+  if ("turn" in changes || "round" in changes) refreshQuickhackBudget();
+});
+Hooks.on("updateCombatant", (_row, changes) => {
+  if (Object.keys(changes).some(key => key === "flags" || key.startsWith("flags.pneuma-nettools."))) refreshQuickhackBudget();
 });
 
 Hooks.on("deleteActor", (actor: Actor) => {

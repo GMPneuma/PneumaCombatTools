@@ -201,10 +201,22 @@ async function save(message:ChatMessage,data:AreaAttack) {
   const reveal=flag(message)?.attackDiceRevealed===false&&!awaitingResponses(data);
   if(reveal)data.attackDiceRevealed=true;
   const resolved=complete(data);
-  if(resolved&&!data.resolutionComplete){data.areaHidden=true;await syncTemplate(message,data);}
+  const justResolved=resolved&&!data.resolutionComplete;
+  if(justResolved){
+    data.areaHidden=true;
+    if(data.kind!=="shell")await syncTemplate(message,data);
+  }
   data.resolutionComplete=resolved;
   globalThis.pneumaPerformance?.write(data,message,'aoe');
   await writeAreaViews(message,data,areaContent);
+  // Remove only this attack's shell after the final receipt is durable.
+  // The GM can still recreate its footprint with Show Area.
+  if(justResolved && data.kind==="shell" && data.templateId){
+    const scene=game.scenes?.get(data.scene);
+    const template=scene?.templates.get(data.templateId);
+    if(scene && template && foundry.utils.getProperty(template,"flags."+MODULE+".areaMessage")===message.id)
+      await scene.deleteEmbeddedDocuments("MeasuredTemplate",[data.templateId]).catch(errors);
+  }
   // Persist first: later saves and chat rerenders must never repeat the animation.
   if(reveal)void revealAttackDice(data,message).catch(error=>console.warn(MODULE,"Area attack dice display failed",error));
 }
@@ -748,7 +760,7 @@ export function registerAreaAttacks() {
         return;
       }
       const data=await prepareAreaState(message,false);
-      if(!data.templateId)await syncTemplate(message,data);
+      if(!data.templateId && !(data.kind==="shell" && complete(data)))await syncTemplate(message,data);
       await save(message,data);
     }).catch(errors);
   }

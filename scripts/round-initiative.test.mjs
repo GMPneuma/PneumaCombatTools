@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {registerRoundInitiative} from "../dist/scripts/round-initiative.js";
 
-for (const scenario of ["NPC rerolls", "skip defeated", "player wins opening", "player rolls after Next"]) {
+for (const scenario of ["permanent failure", "handoff", "retry failed score","NPC rerolls", "skip defeated", "player wins opening", "player rolls after Next"]) {
   test(scenario, async () => {
     const playerScenario=scenario.startsWith("player");
     const gm={id:"gm",isGM:true}, player={id:"pc",active:true};
     const handlers=new Map();
     globalThis.Hooks={on:(key,fn)=>{handlers.set(key,fn);return 1},off:key=>handlers.delete(key),once:(_key,fn)=>fn()};
+    const warnings=[];
+    globalThis.ui={notifications:{warn:text=>warnings.push(text),error:assert.fail}};
     const rolled=[];
     const rows=["old","new","third"].map((id,i)=>({id,token:{},actor:{id,type:"character"},players:[player],isOwner:true,
       isNPC:!playerScenario || i!==1,isDefeated:scenario==="skip defeated" && i===1,initiative:playerScenario && i===1?null:3-i}));
@@ -17,6 +19,9 @@ for (const scenario of ["NPC rerolls", "skip defeated", "player wins opening", "
       clone(){let updates;return {updateSource:data=>{updates=data.combatants},setupTurns:()=>rows.map(row=>({...row,...updates.find(u=>u._id===row.id)})).sort((a,b)=>(b.initiative??-100)-(a.initiative??-100))}},
       async rollInitiative(ids){for(const id of ids){
         rolled.push(id);
+        if(scenario==="permanent failure" && id==="new")throw Error("permanent");
+        if(scenario==="handoff" && id==="old")game.users.activeGM={id:"other"};
+        if(scenario==="retry failed score" && id==="new" && rolled.length===2)throw Error("transient roll failure");
         if(scenario.endsWith("Next") && id==="new"){
           combat.turn=this.turns.findIndex(row=>row.id==="third");
           combat.previous.round=2;
@@ -35,8 +40,22 @@ for (const scenario of ["NPC rerolls", "skip defeated", "player wins opening", "
     game.user=gm;
     handlers.get("updateCombat")(combat,{round:2,turn:0});
     await new Promise(resolve=>setImmediate(resolve));
+    if(scenario==="handoff"){
+      assert.deepEqual(rolled,["old"]);
+      game.combats=[combat];
+      handlers.get("userConnected")();
+      game.users.activeGM=gm;
+      handlers.get("userConnected")();
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    if(scenario==="permanent failure"){
+      assert.match(warnings[0],/kept the previous score/);
+      assert.deepEqual(rows.map(r=>r.initiative),[5,2,10]);
+      assert.deepEqual(rolled,["old","new","third","new"]);
+      return;
+    }
     assert.equal(combat.turns[combat.turn].id,["skip defeated","player rolls after Next"].includes(scenario)?"third":"new");
-    assert.deepEqual(rolled,["old","new","third"]);
+    assert.deepEqual(rolled,scenario==="retry failed score"?["old","new","third","new"]:["old","new","third"]);
     assert.equal(handlers.has("preUpdateCombatant"),false);
   });
 }

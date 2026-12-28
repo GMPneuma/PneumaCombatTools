@@ -14,7 +14,7 @@ try {
   let serial=0;window.foundry={utils:{randomID:()=>String(++serial),getProperty:(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o)}};
   window.gm={id:'gm',isGM:true,active:true};window.owner={id:'owner',isGM:false};window.stranger={id:'other',isGM:false};
   window.calls=[];window.actor={uuid:'Actor.a',id:'a',testUserPermission:u=>u.id==='owner',async _reverseDamage(...args){calls.push(args);if(this.fail)throw Error('armor update failed');}};
-  window.game={user:gm,users:Object.assign([gm,owner,stranger],{get:id=>[gm,owner,stranger].find(u=>u.id===id)}),actors:new Map([['a',actor]]),messages:new Map()};
+  window.game={user:gm,users:Object.assign([gm,owner,stranger],{activeGM:gm,get:id=>[gm,owner,stranger].find(u=>u.id===id)}),actors:new Map([['a',actor]]),messages:new Map()};
   window.fromUuid=async uuid=>uuid===actor.uuid?actor:null;window.ui={notifications:{error:e=>{window.lastError=e;}}};
   window.receipt=(id,legacy=false)=>'<div class="pneuma-damage-applied" '+(legacy?'':'data-damage-instance="'+id+'" data-damage-actor="Actor.a"')+'><div class="pneuma-applied-details pneuma-applied-details-'+id+'"><a data-action="reverseDamage" data-actor-id="a" data-hp-reduction="7" data-location="body" data-ablation="2" data-shield-ablation="0"><i>undo</i></a></div></div>';
   window.message={id:'m',content:receipt('first')+receipt('second')+receipt('legacy',true)+receipt('failed')+receipt('click')+receipt('unclaimed'),visible:true,isContentVisible:true,blind:false,whisper:[],flags:{},async update(changes){if(this.failSave)throw Error('save failed');for(const [path,value]of Object.entries(changes)){let out=this;const parts=path.split('.');for(const part of parts.slice(0,-1))out=out[part]??={};out[parts.at(-1)]=value;}}};game.messages.set('m',message);

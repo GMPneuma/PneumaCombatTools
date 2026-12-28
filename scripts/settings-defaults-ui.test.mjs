@@ -18,8 +18,8 @@ try {
  const source=(await readFile('dist/scripts/eye-hud.js','utf8')).replace(/^import .*$/gm,'').replaceAll('export ','');
  for(const crewActive of [false,true]) {
   const context=await browser.newContext();const p=await context.newPage();
-  await p.evaluate(active=>{window.FormApplication=class{};window.Hooks={on(){},once(){}};window.registerHUDMessages=()=>{};window.values={eyeHUDDock:'right',crewHUDIntegration:false};window.registered={};window.game={modules:{get:id=>id==='pneuma-crewtools'?{active}:{}},settings:{register:(_m,k,v)=>registered[k]=v,registerMenu(){},get:(_m,k)=>values[k]??registered[k]?.default}};},crewActive);
-  await p.addScriptTag({content:source+';registerEyeHUD();'});
+  await p.evaluate(active=>{window.FormApplication=class{};window.Hooks={on(){},once(){}};window.onCombatSettingsRender=()=>{};window.hasMonitorExposure=()=>false;window.registerHUDMessages=()=>{};window.values={eyeHUDDock:'right',crewHUDIntegration:false};window.registered={};window.game={modules:{get:id=>id==='pneuma-crewtools'?{active}:{}},settings:{register:(_m,k,v)=>registered[k]=v,registerMenu(){},get:(_m,k)=>values[k]??registered[k]?.default}};},crewActive);
+  p.on('pageerror',e=>console.error(e));await p.addScriptTag({content:source+';registerEyeHUD();'});
   assert.deepEqual(await p.evaluate(()=>({dock:registered.eyeHUDDock.default,integration:registered.crewHUDIntegration.default,visible:registered.crewHUDIntegration.config,savedDock:game.settings.get('', 'eyeHUDDock'),savedIntegration:game.settings.get('', 'crewHUDIntegration')})),{dock:'left',integration:true,visible:crewActive,savedDock:'right',savedIntegration:false});
   await context.close();
  }

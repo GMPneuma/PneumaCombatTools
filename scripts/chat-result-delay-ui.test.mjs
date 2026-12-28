@@ -13,7 +13,7 @@ try {
       window.foundry={utils:{getProperty:(obj,path)=>path.split('.').reduce((v,k)=>v?.[k],obj)}};
       class Message {
         id='card';visible=true;isContentVisible=true;content='<p data-pneuma-roll-result="damage">Damage 18</p><button>Apply</button>';
-        async getHTML(){const root=document.createElement('div');root.className='message-content';root.innerHTML=this.content;return root;}
+        async renderHTML(){const root=document.createElement('div');root.className='message-content';root.innerHTML=this.content;return root;}
       }
       window.CONFIG={ChatMessage:{documentClass:Message}};window.message=new Message();
       window.libWrapper={register:(_module,path,fn)=>{
@@ -23,7 +23,7 @@ try {
       window.startDelay=()=>{
         hooks.get('ready')();window.started=performance.now();
         window.clicks=0;document.querySelector('button').addEventListener('click',()=>window.clicks++);
-        window.message.getHTML().then(content=>{
+        window.message.renderHTML().then(content=>{
           document.querySelector('.message-content').replaceWith(content);window.finished=performance.now();
         });
       };
@@ -40,7 +40,7 @@ try {
     assert.match(await page.locator('.message-content').innerText(),/Damage 18/);
     assert.equal(await page.locator('.message-content').evaluate(node=>node.inert),false);
     // A second view uses the already-expired deadline, even without DSN installed.
-    assert((await page.evaluate(async()=>{const start=performance.now();await message.getHTML();return performance.now()-start;}))<200);
+    assert((await page.evaluate(async()=>{const start=performance.now();await message.renderHTML();return performance.now()-start;}))<200);
     await page.close();
   }
   console.log('Chat delay browser checks passed: GM/player clients, clickable previous content, timed reveal, immediate rerender, DSN absent.');

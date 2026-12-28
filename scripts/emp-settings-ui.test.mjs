@@ -8,7 +8,7 @@ try {
  await page.addStyleTag({content:await readFile('dist/styles/pneuma-combattools.css','utf8')});
  await page.addScriptTag({path:process.env.PNEUMA_HANDLEBARS_SOURCE});
  await page.evaluate(()=>{
- window.FormApplication=class{activateListeners(){}};
+ window.CombatForm=class{bindForm(){}};
  window.saved={empBehavior:{},empImmunity:''};window.game={user:{isGM:true},settings:{get:(_,k)=>saved[k],set:async(_,k,v)=>saved[k]=v}};
  window.foundry={utils:{expandObject:data=>{const out={};for(const [key,v]of Object.entries(data)){const parts=key.split('.');if(parts.length===2)(out[parts[0]]??={})[parts[1]]=v;else out[key]=v;}return out;}}};
  Handlebars.registerHelper('checked',v=>v?'checked':'');
@@ -16,7 +16,7 @@ try {
  });
  for(const file of ['emp-behavior','emp-settings'])await page.addScriptTag({content:(await readFile(`dist/scripts/${file}.js`,'utf8')).replace(/^import .*$/gm,'').replaceAll('export ','')});
  await page.evaluate(template=>{
- window.render=()=>{const form=new EmpSettingsForm();const root=document.querySelector('#pneuma-emp-settings');root.innerHTML=Handlebars.compile(template)(form.getData());form.activateListeners([root]);window.save=()=>{const data={};root.querySelectorAll('[name]').forEach(el=>data[el.name]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value);return form._updateObject({},data);};};render();
+ window.render=async()=>{const form=new EmpSettingsForm();const root=document.querySelector('#pneuma-emp-settings');root.innerHTML=Handlebars.compile(template)(await form._prepareContext());form.bindForm(root);window.save=()=>{const data={};root.querySelectorAll('[name]').forEach(el=>data[el.name]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value);return form.saveForm({},data);};};return render();
  },await readFile('dist/templates/emp-settings.hbs','utf8'));
  assert.equal(await page.locator('[data-frame-label] .pneuma-homebrew-badge').count(),1);
  assert.equal(await page.locator('details[open]').count(),0);
@@ -29,13 +29,13 @@ try {
  await page.check('[name="frameActionPenalty"]');await page.fill('[name="framePenalty"]','4');
  await page.check('[name="frameReduceMove"]');await page.fill('[name="frameMoveReduction"]','3');
  await page.check('[name="frameNoMove"]');assert(!await page.locator('[name="frameMoveReduction"]').isVisible());
- await page.evaluate(async()=>{await save();render();});
+ await page.evaluate(async()=>{await save();await render();});
  assert.equal(await page.locator('[name="framePenalty"]').inputValue(),'4');
  assert.equal(await page.locator('[name="frameMoveReduction"]').inputValue(),'3');
  assert.equal(await page.locator('details[open]').count(),1);
  await page.uncheck('[name="frameNoMove"]');assert(await page.locator('[name="frameMoveReduction"]').isVisible());
  await page.locator('summary').filter({hasText:'Protection'}).click();await page.fill('[name="immunity"]','Shielded implant');await page.selectOption('[name="hardened"]','consume');
- await page.evaluate(async()=>{await save();render();});assert.equal(await page.locator('details[open]').count(),2);
+ await page.evaluate(async()=>{await save();await render();});assert.equal(await page.locator('details[open]').count(),2);
  assert.equal(await page.locator('[name="immunity"]').inputValue(),'Shielded implant');
  assert(await page.locator('#pneuma-emp-settings').evaluate(el=>el.scrollWidth<=el.clientWidth));
  await page.screenshot({path:'dist/test-artifacts/emp-settings-configured.png'});

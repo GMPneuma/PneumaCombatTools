@@ -52,9 +52,9 @@ try {
   for(const token of tokens)Object.defineProperty(token,'visible',{configurable:true,get:()=>token.isVisible});
   window.foundry={utils:{getProperty:(o,k)=>k.split('.').reduce((v,p)=>v?.[p],o)}};
   window.ui={notifications:{error:m=>window.lastError=m,warn:m=>window.lastWarning=m}};
-  ui.combat={viewed:{id:'sidebar-preview'},template:'native-tracker',async getData(){return {combat:this.viewed,user:game.user};},async _onCombatantControl(event){calls.nativeControl={action:event.currentTarget.dataset.control,id:event.currentTarget.closest('.combatant').dataset.combatantId,combat:this.viewed.id};}};
-  ui.combat._onCombatControl=async function(event){calls.initiative={action:event.currentTarget.dataset.control,combat:this.viewed.id};};
-  // Foundry v12 CombatTracker methods, verified against the installed native source.
+  ui.combat={viewed:{id:'sidebar-preview'},template:'native-tracker',async getData(){return {combat:this.viewed,user:game.user};},async _onCombatantControl(event){calls.nativeControl={action:event.currentTarget.dataset.action,id:event.currentTarget.closest('.combatant').dataset.combatantId,combat:this.viewed.id};}};
+  for(const action of ['rollAll','rollNPC','resetAll'])combat[action]=async()=>{calls.initiative={action,combat:combat.id}};
+  // Foundry v13 tracker context and controls.
   ui.combat._onPingCombatant=async function(combatant){
    calls.nativePing=(calls.nativePing??0)+1;
    if(!canvas.ready||combatant.sceneId!==canvas.scene.id)return;
@@ -70,13 +70,22 @@ try {
   };
   const nativeControl=ui.combat._onCombatantControl;
   ui.combat._onCombatantControl=async function(event){
-   const action=event.currentTarget.dataset.control;
+   const action=event.currentTarget.dataset.action;
    const participant=this.viewed.turns.find(c=>c.id===event.currentTarget.closest('.combatant').dataset.combatantId);
    if(action==='pingCombatant')return this._onPingCombatant(participant);
    if(action==='panToCombatant')return this._onPanToCombatant(participant);
    return nativeControl.call(this,event);
   };
-  window.renderTemplate=async(_path,data)=>(data.user.isGM?'<nav>'+[['rollAll','fas fa-users'],['rollNPC','fas fa-users-cog'],['resetAll','fas fa-undo']].map(([action,icon])=>`<a class="combat-control" data-control="${action}"><i class="${icon}"></i></a>`).join('')+'</nav>':'')+'<ol>'+data.combat.turns.filter(c=>c.visible).map(c=>`<li class="combatant" data-combatant-id="${c.id}">${(data.user.isGM?['toggleHidden','toggleDefeated','rollInitiative','pingCombatant','panToCombatant']:['pingCombatant','panToCombatant']).map(action=>`<a class="combatant-control" data-control="${action}" title="${action}"><i class="fas fa-eye"></i></a>`).join('')}</li>`).join('')+'</ol>';
+  window.renderTemplate=async(_path,data)=>(data.user.isGM?'<nav>'+[['rollAll','fas fa-users'],['rollNPC','fas fa-users-cog'],['resetAll','fas fa-undo']].map(([action,icon])=>`<a class="combat-control" data-action="${action}"><i class="${icon}"></i></a>`).join('')+'</nav>':'')+'<ol>'+data.combat.turns.filter(c=>c.visible).map(c=>`<li class="combatant" data-combatant-id="${c.id}">${(data.user.isGM?['toggleHidden','toggleDefeated','rollInitiative','pingCombatant','panToCombatant']:['pingCombatant','panToCombatant']).map(action=>`<a class="combatant-control" data-action="${action}" title="${action}"><i class="fas fa-eye"></i></a>`).join('')}</li>`).join('')+'</ol>';
+  foundry.applications={handlebars:{renderTemplate:window.renderTemplate}};
+  ui.combat.constructor=class Tracker{
+   static PARTS={tracker:{template:'native-tracker'}};
+   async _prepareContext(){return {combat:this.viewed,user:game.user}}
+   async _preparePartContext(_,data){return data}
+   _onPanToCombatant=ui.combat._onPanToCombatant;
+   _onPingCombatant=ui.combat._onPingCombatant;
+   _onCombatantControl=ui.combat._onCombatantControl;
+  };
   window.MouseInteractionManager={LONG_PRESS_DURATION_MS:500};
  });
  const state=(await readFile(output+'/scripts/encounter.js','utf8'))+'\n'+(await readFile(output+'/scripts/combat-bar-state.js','utf8')).replace(/^import .*;\s*/gm,'');
@@ -227,7 +236,7 @@ try {
    await bar.locator('header span').hover();
    await bar.locator('.pneuma-bar-initiative button').first().waitFor();
    assert.equal(await bar.locator('.pneuma-bar-initiative button').count(),4);
-   assert.equal(await bar.getByRole('button',{name:label,exact:true}).locator('i').getAttribute('class'),{rollAll:'fas fa-users',rollNPC:'fas fa-users-cog',resetAll:'fas fa-undo'}[action]);
+   assert.equal(await bar.getByRole('button',{name:label,exact:true}).evaluate(el=>el.classList.contains('fa-solid')&&el.classList.contains({rollAll:'fa-users',rollNPC:'fa-users-cog',resetAll:'fa-arrow-rotate-left'}[el.dataset.action])),true);
    await click(bar.getByRole('button',{name:label,exact:true}));
    assert.deepEqual(await page.evaluate(()=>calls.initiative),{action,combat:'fight'});
    assert.equal(await page.evaluate(()=>ui.combat.viewed.id),'sidebar-preview');
@@ -239,7 +248,7 @@ try {
   assert.equal(await page.evaluate(()=>calls.endPrompt),'fight','Opens the native confirmation for the bar encounter');
  }
  await page.evaluate(()=>game.settings.set('pneuma-combattools','combatBarOrientation','vertical'));
- assert.equal(await bar.locator('.active').count(),1);
+ assert.equal(await bar.locator('li.active').count(),1);
  assert.equal(await bar.getByRole('button',{name:'End Turn',exact:true}).count(),1);
  const portrait=bar.locator('li').first().locator('[data-action=token]');
  assert.equal(await portrait.locator('img').getAttribute('src'),await page.evaluate(()=>tokens[0].actor.img));
@@ -248,9 +257,9 @@ try {
  assert.equal(await portrait.locator('img').evaluate(img=>getComputedStyle(img).objectPosition),'50% 0%','Tall portraits crop from the bottom');
  const box=await bar.boundingBox(),players=await page.locator('#players').boundingBox();assert.equal(box.x,players.x);assert(box.y+box.height<=players.y-5);
  assert.equal(box.width,60);assert(box.x<50);assert.equal(await bar.locator('.pneuma-bar-name').count(),0);
- assert.equal(await bar.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0.5)');
+ assert.equal(await bar.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0.75)');
  const endBox=await bar.getByRole('button',{name:'End Turn',exact:true}).boundingBox();assert(endBox.x>=box.x+box.width);
- assert.equal(await bar.getByRole('button',{name:'No Movement',exact:true}).locator('i').getAttribute('class'),'fas fa-hand');
+ assert.equal(await bar.getByRole('button',{name:'No Movement',exact:true}).evaluate(el=>el.classList.contains('fa-hand')),true);
  await portrait.hover();assert.equal(await bar.locator('.pneuma-bar-statuses img').count(),2);
  const statusRows=bar.locator('.pneuma-bar-status');
  assert.deepEqual(await statusRows.allInnerTexts(),['Prone','Dead']);
@@ -263,7 +272,7 @@ try {
  await click(portrait,{button:'right'});assert.equal(await bar.locator('.pneuma-bar-controls .combatant-control').count(),5);
  await page.evaluate(()=>{window.controlsFlyout=document.querySelector('.pneuma-bar-controls');emit('createActiveEffect',{parent:tokens[1].actor});emit('deleteActiveEffect',{parent:tokens[0].actor});});
  assert.equal(await page.evaluate(()=>document.querySelector('.pneuma-bar-controls')===controlsFlyout),true,'Effects do not close native combat controls');
- await click(bar.locator('[data-control=toggleDefeated]'));assert.deepEqual(await page.evaluate(()=>calls.nativeControl),{action:'toggleDefeated',id:'c0',combat:'fight'});
+ await click(bar.locator('[data-action=toggleDefeated]'));assert.deepEqual(await page.evaluate(()=>calls.nativeControl),{action:'toggleDefeated',id:'c0',combat:'fight'});
  assert.equal(await page.evaluate(()=>ui.combat.viewed.id),'sidebar-preview');
  await click(portrait);assert.deepEqual(await page.evaluate(()=>calls.select),['t1']);
  await click(portrait,{modifiers:['Shift']});assert.equal(await page.evaluate(()=>calls.pan.length),1);assert.equal(await page.evaluate(()=>calls.select.length),1);
@@ -271,7 +280,7 @@ try {
  // Canceled hold must never ping after leaving the bar.
  await portrait.hover();await page.mouse.down();await page.mouse.move(900,100);await page.mouse.up();await page.waitForTimeout(550);assert.equal(await page.evaluate(()=>calls.ping.length),1);
  await click(bar.getByRole('button',{name:'Next turn',exact:true}));assert.equal(await page.evaluate(()=>calls.next),1);
- assert.equal(await bar.locator('.active').getAttribute('data-entry-id'),'c1');
+ assert.equal(await bar.locator('li.active').getAttribute('data-entry-id'),'c1');
  await click(bar.getByRole('button',{name:'Previous turn',exact:true}));assert.equal(await page.evaluate(()=>calls.previous),1);
  await click(bar.getByRole('button',{name:'No Movement',exact:true}));assert.equal(await bar.getByRole('button',{name:'No Movement',exact:true}).getAttribute('aria-pressed'),'true');
  await page.evaluate(()=>{rejectMode=true;});await click(bar.getByRole('button',{name:'Default',exact:true}));
@@ -286,8 +295,8 @@ try {
  const unseen=bar.locator('li').nth(1).locator('[data-action=token]');
  await click(unseen,{modifiers:['Shift']});await click(unseen,{delay:620});assert.equal(await page.evaluate(()=>calls.pan.length),1);assert.equal(await page.evaluate(()=>calls.ping.length),1);
  await click(unseen,{button:'right'});assert.equal(await bar.locator('.pneuma-bar-controls .combatant-control').count(),2);
- assert.equal(await bar.locator('[data-control=panToCombatant]').getAttribute('aria-disabled'),null);
- await click(bar.locator('[data-control=panToCombatant]'));assert.equal(await page.evaluate(()=>calls.nativeControl.action),'toggleDefeated');
+ assert.equal(await bar.locator('[data-action=panToCombatant]').getAttribute('aria-disabled'),null);
+ await click(bar.locator('[data-action=panToCombatant]'));assert.equal(await page.evaluate(()=>calls.nativeControl.action),'toggleDefeated');
  assert.equal(await page.evaluate(()=>lastWarning),'COMBAT.WarnNonVisibleToken');
  assert.equal(await page.evaluate(()=>calls.pan.length),1);
  assert.equal(await page.evaluate(()=>calls.pan[0].scale),0.5,'Native pan zoom floor is preserved');
@@ -392,7 +401,7 @@ try {
  let prevBox=await previous.boundingBox(),nextBox=await next.boundingBox();assert.equal(prevBox.width,49);assert.equal(prevBox.height,18);assert.equal(nextBox.y,prevBox.y);assert(nextBox.x>=prevBox.x+prevBox.width);
  await page.evaluate(()=>game.settings.set('','combatBarOrientation','horizontal'));
  prevBox=await previous.boundingBox();nextBox=await next.boundingBox();assert.equal(prevBox.width,22);assert(nextBox.y>prevBox.y);assert.equal(prevBox.x,nextBox.x);
- assert.equal(await previous.textContent(),'←');assert.equal(await next.textContent(),'→');
+ assert(await previous.evaluate(el=>el.classList.contains('fa-arrow-left')));assert(await next.evaluate(el=>el.classList.contains('fa-arrow-right')));
  const horizontalEnd=await bar.locator('.pneuma-bar-end').boundingBox();assert(horizontalEnd.y+horizontalEnd.height<=(await bar.boundingBox()).y);
  await ownPortrait.hover();const statusBox=await bar.locator('.pneuma-bar-statuses').boundingBox();assert(statusBox.y+statusBox.height<=horizontalEnd.y);
  await page.evaluate(()=>{for(let i=3;i<35;i++)combat.turns.push({...combat.turns[1],id:'c'+i});emit('updateCombat');});
@@ -401,7 +410,10 @@ try {
  assert.equal(await bar.locator('.pneuma-bar-end').isVisible(),true,'Horizontal turn changes reveal End Turn');
  assert(await bar.locator('ol').evaluate(el=>el.scrollLeft>0));
  await page.evaluate(()=>{combat.turn=0;emit('updateCombat');});
- await bar.locator('ol').evaluate(el=>el.scrollLeft=el.scrollWidth);await page.waitForTimeout(50);assert.equal(await bar.locator('.pneuma-bar-end').isVisible(),false);
+ await bar.locator('li.active[data-entry-id="c0"]').waitFor({state:'attached'});
+ await page.waitForFunction(()=>document.querySelector('#pneuma-combat-bar ol')?.scrollLeft===0);
+ await bar.locator('ol').evaluate(el=>el.scrollLeft=el.scrollWidth);
+ await bar.locator('.pneuma-bar-end').waitFor({state:'hidden',timeout:3000});
  await page.evaluate(()=>{combat.started=false;emit('updateCombat');});
  await click(bar.getByRole('button',{name:'Minimize combat bar',exact:true}));
  assert.equal(await bar.getByRole('button',{name:'Combat Move',exact:true}).isDisabled(),true);
@@ -419,8 +431,8 @@ try {
  assert.deepEqual(await page.evaluate(()=>({pan:calls.pan.length,ping:calls.ping.length})),{pan:beforeNavigation.pan+2,ping:beforeNavigation.ping+2});
  await page.evaluate(()=>{combat.turns.splice(3);combat.started=true;Object.defineProperty(tokens[0],'visible',{configurable:true,value:false});emit('updateCombat');});
  const gmUnseen=bar.locator('[data-entry-id=c0] [data-action=token]');
- await click(gmUnseen,{button:'right'});await click(bar.locator('[data-control=panToCombatant]'));
- await click(gmUnseen,{button:'right'});await click(bar.locator('[data-control=pingCombatant]'));
+ await click(gmUnseen,{button:'right'});await click(bar.locator('[data-action=panToCombatant]'));
+ await click(gmUnseen,{button:'right'});await click(bar.locator('[data-action=pingCombatant]'));
  assert.deepEqual(await page.evaluate(()=>({pan:calls.pan.length,ping:calls.ping.length})),{pan:beforeNavigation.pan+3,ping:beforeNavigation.ping+3});
  // Shift-hold pulls through native ping without the release also causing a local pan.
  await click(gmUnseen,{modifiers:['Shift'],delay:620});
@@ -504,18 +516,19 @@ try {
    Hooks.once=Hooks.on;
    window.registerNativeWrapper=(owner,key,fn)=>{const old=owner[key];owner[key]=function(...args){return fn.call(this,old.bind(this),...args);};};
    window.PlayerList=class {
-     constructor(){this._showOffline=false;}
-     getData(){return {users:[{name:'Online',active:true},{name:'Offline',active:false}].filter(u=>this._showOffline||u.active)};}
-     _onToggleOfflinePlayers(event){event.preventDefault();}
-     render(){
-       const root=document.getElementById('players');root.replaceChildren();
-       const heading=document.createElement('h3');heading.textContent='Players';root.append(heading);
-       const list=document.createElement('ol');
-       for(const user of this.getData().users){const row=document.createElement('li');row.textContent=user.name;list.append(row);}
-       root.append(list);heading.addEventListener('click',this._onToggleOfflinePlayers.bind(this));
-       this.element=[root];emit('renderPlayerList',this,[root]);return this;
-     }
-   };
+   toggleExpanded(expanded){
+    const list=this.element.querySelector('ol');
+    list.replaceChildren();
+    for(const user of [{name:'Online',active:true},{name:'Offline',active:false}].filter(u=>expanded||u.active)){
+      const row=document.createElement('li');row.textContent=user.name;list.append(row);
+    }
+   }
+   render(){
+    this.element=document.getElementById('players');
+    this.element.innerHTML='<button id="players-expand">Players</button><ol class="players-list"></ol>';
+    emit('renderPlayers',this,this.element);return this;
+   }
+  };
    ui.players=new PlayerList();
  });
  await page.addScriptTag({type:'module',content:(await readFile(output+'/scripts/players-control.js','utf8')).replace(/^import .*;\s*/gm,'')+'\nregisterPlayersControl();emit("setup");ui.players.render();'});
@@ -543,14 +556,14 @@ try {
  await click(playersToggle);assert.equal(await page.locator('#players').isVisible(),true);
  assert.equal(await page.evaluate(()=>settings.playersMode),'all');
  assert.equal(await page.locator('#players li').count(),2);
- assert.equal(await page.locator('.pneuma-players-mode').textContent(),'All');
+ assert.match(await page.locator('#players-expand').getAttribute('aria-label'),/^Players: All/);
  assert.equal(await page.locator('#players > ol').isVisible(),true);
  await click(playersToggle);
  await page.evaluate(()=>game.settings.set('','playersMode','minimized'));
  await click(playersToggle);
  assert.equal(await page.evaluate(()=>settings.playersMode),'all','Every opening resets the actual saved mode');
  assert.equal(await page.locator('#players li').count(),2);
- assert.equal(await page.locator('.pneuma-players-mode').textContent(),'All');
+ assert.match(await page.locator('#players-expand').getAttribute('aria-label'),/^Players: All/);
  assert.equal(await page.locator('#players').evaluate(e=>e.classList.contains('pneuma-players-minimized')),false);
  await page.keyboard.press('Escape');assert.equal(await page.locator('#players').isVisible(),false);
  await click(page.locator('#hotbar .macro').first());assert.equal(await page.evaluate(()=>calls.macro),1);
@@ -608,7 +621,7 @@ try {
  await page.screenshot({path:process.env.TEMP+'/pct-bottom-docked.png'});
  await page.evaluate(()=>{
    const old=document.getElementById('hotbar'),replacement=old.cloneNode(true);old.replaceWith(replacement);emit('renderHotbar');
-   const oldPlayers=document.getElementById('players');oldPlayers.replaceWith(oldPlayers.cloneNode(true));emit('renderPlayerList',ui.players,[document.getElementById('players')]);
+   const oldPlayers=document.getElementById('players');oldPlayers.replaceWith(oldPlayers.cloneNode(true));emit('renderPlayers',ui.players,document.getElementById('players'));
  });
  await page.evaluate(()=>game.settings.set('','combatBarDock','bottom-left'));
  assert.equal(await page.locator('#ui-left').evaluate(e=>e.style.minWidth),'');

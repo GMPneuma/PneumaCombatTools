@@ -62,6 +62,7 @@ try {
    host.style.width=width+'px';
    host.innerHTML=family==='normal'?damageContent(exchange):family==='manual'?manualContent({kind:'damage',title:'Damage',rollMode:'roll',damage}):areaContent(area);
    const picker=host.querySelector('.pneuma-damage-effects-slot,.pneuma-aoe-effects-picker');
+   if(family!=='aoe')picker.classList.add('pneuma-damage-status-effects');
    // Exercise the real renderer and decorator together, including repeated render.
    for(let n=0;n<3;n++){renderDamageStatusPicker(picker,['instant:incendiary'],locked,false,async()=>{});styleChatButtons(host);}
    const buttons=[...picker.querySelectorAll('button')];
@@ -70,7 +71,7 @@ try {
     const rects=buttons.map(b=>b.getBoundingClientRect());
     for(let n=0;n<3;n++){
      if(Math.abs(rects[n].width-24)>1||Math.abs(rects[n].height-24)>1)throw Error('Decorated slot must match its 24px track: '+JSON.stringify({family,width,rect:rects[n].toJSON()}));
-     if(n&&rects[n].left<rects[n-1].right)throw Error('Picker slots overlap');
+     if(n&&rects[n].left<rects[n-1].right)throw Error('Picker slots overlap '+JSON.stringify({width,family,rects}));
     }
    }
    if(picker.scrollWidth>picker.clientWidth||host.scrollWidth>host.clientWidth)throw Error('Picker overflow '+family+' '+width);
@@ -166,16 +167,16 @@ try {
     if(editor.querySelector('.pneuma-armor-toggle,input'))throw Error('Closed historical editors must not construct armor/bonus controls');
     button.click();
     const rows=editor.children,rect=node=>node.getBoundingClientRect();
-    if(rows.length!==4 || editor.hidden || rect(rows[0]).top<rect(button).bottom-1)throw Error('Editor must expand below the roll');
+    if(rows.length!==2 || editor.hidden || rect(rows[0]).top<rect(button).bottom-1)throw Error('Editor must expand below the roll');
     const box=rect(button.parentElement),pen=rect(button);
     if(Math.abs(box.right-pen.right-1)>1 || Math.abs(box.bottom-pen.bottom-1)>1 || pen.width>14 || pen.height>14)
       throw Error('Pencil must stay small and anchored inside the bottom-right corner');
-    if(rows[0].querySelectorAll('button').length!==2 || !rows[1].textContent.includes('Halve Armor') || !rows[1].textContent.includes('Always Ablate') || !rows[2].querySelector('input') || rows[3].querySelectorAll('button').length!==3)throw Error('Incorrect damage editor rows');
+    if(rows[0].querySelectorAll('button').length!==4 || !rows[0].textContent.includes('Halve Armor') || !rows[0].textContent.includes('Always Ablate') || !rows[1].querySelector('input') || rows[1].querySelectorAll('button').length!==3)throw Error('Incorrect damage editor rows');
     for(const toggle of editor.querySelectorAll('.pneuma-armor-toggle')){
       if(toggle.querySelector('.pneuma-armor-toggle-state')?.textContent!==(toggle.getAttribute('aria-pressed')==='true'?'✓':''))throw Error('Missing visible armor toggle state');
     }
     rows[0].querySelector('button').click();
-    const input=rows[2].querySelector('input');input.value='4';input.dispatchEvent(new Event('change'));
+    const input=rows[1].querySelector('input');input.value='4';input.dispatchEvent(new Event('change'));
     if(calls[0][1].armorOption!=='interact' || calls[1][1].flatBonus!==4)throw Error('Editor did not submit the chosen options');
     button.click();if(!editor.hidden)throw Error('Editor failed to collapse');
   }

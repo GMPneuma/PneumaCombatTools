@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE);
+const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try {
  const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[];
@@ -14,10 +14,18 @@ try {
   window.saved='online';window.users=[{name:'Online player',active:true},{name:'Offline player',active:false}];
   window.configs={};window.game={settings:{register:(_m,k,c)=>configs[k]=c,get:()=>saved,set:async(_m,k,v)=>{saved=v;configs[k].onChange();}}};
   window.PlayerList=class {
-   constructor(){this._showOffline=false;}
-   getData(){return {users:users.filter(u=>this._showOffline||u.active)};}
-   _onToggleOfflinePlayers(e){e.preventDefault();this._showOffline=!this._showOffline;this.render();}
-   render(){const root=document.getElementById('players');root.replaceChildren();const heading=document.createElement('h3');heading.textContent='Players';root.append(heading);const list=document.createElement('ol');for(const user of this.getData().users){const row=document.createElement('li');row.textContent=user.name;list.append(row);}root.append(list);heading.addEventListener('click',this._onToggleOfflinePlayers.bind(this));this.element=[root];emit('renderPlayerList',this,[root]);return this;}
+   toggleExpanded(expanded){
+    const list=this.element.querySelector('ol');
+    list.replaceChildren();
+    for(const user of users.filter(u=>expanded||u.active)){
+      const row=document.createElement('li');row.textContent=user.name;list.append(row);
+    }
+   }
+   render(){
+    this.element=document.getElementById('players');
+    this.element.innerHTML='<button id="players-expand">Players</button><ol class="players-list"></ol>';
+    emit('renderPlayers',this,this.element);return this;
+   }
   };
   window.ui={players:new PlayerList(),notifications:{error:msg=>{throw Error(msg)}}};
   window.registerNativeWrapper=(owner,key,fn)=>{const old=owner[key];owner[key]=function(...args){return fn.call(this,old.bind(this),...args)}};
@@ -25,7 +33,7 @@ try {
  let source=await readFile('dist/scripts/players-control.js','utf8');
  source=source.replace(/^import .*;\r?\n/gm,'').replace(/export /g,'');
  await page.addScriptTag({content:source+'\nregisterPlayersControl();emit("setup");ui.players.render();'});
- const header=page.locator('#players h3'),rows=page.locator('#players li');
+ const header=page.locator('#players-expand'),rows=page.locator('#players li');
  assert.equal(await rows.count(),1);
  await header.click();assert.equal(await rows.count(),2);assert.equal(await page.evaluate(()=>saved),'all');
  await header.click();assert.equal(await page.locator('#players ol').isVisible(),false);assert.equal(await header.getAttribute('aria-expanded'),'false');
@@ -41,7 +49,7 @@ try {
  assert.equal(await page.locator('#players ol').isVisible(),false,'Minimized survives application recreation');
  await header.click();assert.equal(await rows.count(),2);
  for(let i=0;i<3;i++)await page.evaluate(()=>ui.players.render());
- assert.equal(await page.locator('.pneuma-players-mode').count(),1);
+ assert.equal(await page.locator('#players-expand').count(),1);
  assert.deepEqual(errors,[]);
  console.log('Players browser checks passed: three-state cycle, native filtering, keyboard restore, persistence, joins and compact height.');
 }finally{await browser.close();}

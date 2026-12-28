@@ -1,0 +1,38 @@
+<div class="pneuma-form-content">
+  <select aria-label="Jump to step">
+    {{#each lessons}}<option>{{title}}</option>{{/each}}
+  </select>
+  <div class="pneuma-form-body">
+    {{#each lessons}}
+    <div data-lesson hidden>
+      <h3 tabindex="-1">{{title}}</h3>
+      <p>{{text}}</p>
+      <fieldset>
+        <legend>{{place}} · Example</legend>
+        <div data-example class="lesson-shot{{#if narrow}} narrow{{/if}}">
+          <img src="{{@root.base}}/{{image}}.png" alt="{{alt}}" draggable="false">
+          {{#each controls}}
+          <span class="lesson-highlight" style="left:{{x}}%;top:{{y}}%;width:{{width}}%;height:{{height}}%">
+            <button type="button" data-demo="{{action}}" aria-label="{{label}}" title="{{label}}"></button>
+          </span>
+          {{/each}}
+        </div>
+        {{#if alternate}}
+        <div data-alternate hidden>
+          <img src="{{@root.base}}/miss.png" alt="Vega rolled 17 against Evasion 19. Misses.">
+          <p>The guard rolled 19. Vega’s 17 falls short, so the shot ends here. Next shows the same shot without Evasion.</p>
+          <button type="button" data-demo="repeat">Review defense options</button>
+        </div>
+        {{/if}}
+      </fieldset>
+      <p><i class="fas fa-circle-info" aria-hidden="true"></i> {{tip}}</p>
+    </div>
+    {{/each}}
+  </div>
+  <small>Private examples only. The scene and chat outside this window stay live.</small>
+  <footer class="sheet-footer flexrow">
+    <button type="button" data-back>Back</button>
+    <span data-progress></span>
+    <button type="button" data-next>Next</button>
+  </footer>
+</div>

@@ -35,6 +35,15 @@ export function newInstant(id:InstantId|"status",actor:string,name:string,encoun
 export const instantDone=(s:InstantState)=>["resisted","applied","skipped"].includes(s.state);
 /** Expose each row's GM actions directly, including previously saved menus. */
 export function arrangeAreaEffectControls(root:HTMLElement):void {
+  // Saved cards can still contain a collapsed GM menu. Preserve live listeners.
+  root.querySelectorAll("details.pneuma-effect-gm-controls").forEach(menu=>{
+    const controls=document.createElement("span");
+    controls.className="pneuma-effect-gm-controls";
+    controls.append(...Array.from(menu.querySelectorAll("button")));
+    if(menu.parentElement?.classList.contains("pneuma-effect-gm-controls"))
+      menu.replaceWith(...Array.from(controls.children));
+    else menu.replaceWith(controls);
+  });
   arrangeInlineRollDetails(root);
   for(const row of Array.from(root.querySelectorAll<HTMLElement>('.pneuma-aoe-resolution-target, .pneuma-aoe-target'))) {
     let slot=row.querySelector<HTMLElement>(':scope > .pneuma-aoe-target-gm');

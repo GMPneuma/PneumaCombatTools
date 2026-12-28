@@ -4,7 +4,7 @@ import {resolve,sep} from 'node:path';
 const {chromium}=await import(process.env.PNEUMA_PLAYWRIGHT_MODULE);
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try {
- const page=await browser.newPage();
+ const page=await browser.newPage();page.on("pageerror",e=>console.error(e.stack));page.setDefaultTimeout(5000);
  const root=resolve('dist');
  await page.route('http://pneuma.test/**',async route=>{
   const path=new URL(route.request().url()).pathname;
@@ -16,15 +16,20 @@ try {
  await page.evaluate(()=>{
   const get=(o,p)=>p.split('.').reduce((v,k)=>v?.[k],o);
   window.FormApplication=class{activateListeners(){}};window.behavior={};window.menus={};window.settingConfigs={};window.hooks={};window.Hooks={once:(n,f)=>(hooks[n]??=[]).push(f),on:(n,f)=>(hooks[n]??=[]).push(f)};
-  let serial=0;window.foundry={data:{fields:{ObjectField:class{}}},utils:{getProperty:get,randomID:()=>String(++serial)}};
+  let serial=0;window.foundry={applications:{api:{ApplicationV2:class{},HandlebarsApplicationMixin:b=>b}},data:{fields:{ObjectField:class{}}},utils:{getProperty:get,randomID:()=>String(++serial)}};
   window.gm={id:'gm',isGM:true,active:true};window.owner={id:'owner',isGM:false,active:true};
   window.actor={uuid:'Actor.a',name:'Actor <test>',isOwner:true,items:[{id:'a',name:'Cyberarm <img src=x onerror=alert(1)>',type:'cyberware',system:{isInstalledInActor:true,isFoundational:true}},{id:'b',name:'Option',type:'cyberware',system:{isInstalledInActor:true,installedIn:['a']}}],testUserPermission:u=>u.id==='owner'};
   window.canvas={scene:{id:'s'}};window.combat={id:'c',active:true,scene:{id:'s'},combatants:[{actor,token:{uuid:'Scene.s.Token.a',parent:{id:'s'}}}],started:true,flags:{},async update(changes){for(const [p,v]of Object.entries(changes)){const parts=p.split('.');let node=this;for(const part of parts.slice(0,-1))node=node[part]??={};node[parts.at(-1)]=structuredClone(v);}}};
   const users=Object.assign([gm,owner],{get:id=>[gm,owner].find(u=>u.id===id)});
-  window.game={user:gm,users,combat,combats:new Map([['c',combat]]),settings:{register:(_m,k,c)=>settingConfigs[k]=c,registerMenu:(_m,k,c)=>menus[k]=c,get:(_m,k)=>k==='empBehavior'?behavior:''},messages:new Map()};
+  users.activeGM=gm;window.game={modules:new Map([['pneuma-combattools',{}]]),user:gm,users,combat,combats:new Map([['c',combat]]),settings:{register:(_m,k,c)=>settingConfigs[k]=c,registerMenu:(_m,k,c)=>menus[k]=c,get:(_m,k)=>k==='empBehavior'?behavior:''},messages:new Map()};
   window.fromUuid=async()=>actor;window.messages=[];
   window.ChatMessage={create:async data=>{const message={...data,visible:true,isContentVisible:true,id:'m'+messages.length};messages.push(message);game.messages.set(message.id,message);return message;}};
   window.ui={notifications:{info:text=>{window.info=text;},warn:text=>{window.warning=text;},error:text=>{window.failure=text;}}};
+  foundry.applications.api.DialogV2=class extends EventTarget{
+   constructor(options){super();this.options=options}
+   render(){document.querySelector('.dialog')?.remove();const root=this.element=document.createElement('section');root.className='dialog';root.innerHTML='<form class="dialog-form">'+this.options.content+'</form>';for(const b of this.options.buttons){const button=document.createElement('button');button.dataset.button=b.action;button.textContent=b.label;button.onclick=b.callback;root.append(button)}document.body.append(root);this.dispatchEvent(new Event('render'));return this}
+   close(){this.element.remove();this.dispatchEvent(new Event('close'))}
+  };
   window.Dialog=class{constructor(data){this.data=data;}render(){document.querySelector('.dialog')?.remove();const root=document.createElement('section');root.className='dialog';root.innerHTML=this.data.content;for(const [id,config]of Object.entries(this.data.buttons)){const button=document.createElement('button');button.dataset.button=id;button.textContent=config.label;button.onclick=()=>config.callback?.([root]);root.append(button);}document.body.append(root);return this;}};
   window.wrap=element=>({0:element,length:element?1:0,find:selector=>wrap(element?.querySelector(selector)),first(){return this;},append(node){element?.append(node);}});
  });
@@ -40,12 +45,12 @@ try {
  assert.equal(await page.locator('.pneuma-emp-choice').count(),2);assert.equal(await page.locator('.pneuma-emp-choice img').count(),0);
  assert.match(await page.locator('.pneuma-emp-selection').innerText(),/in Cyberarm/);
  await page.locator('[data-button="apply"]').click();assert.match(await page.evaluate(()=>warning),/exactly 2/);
- await page.evaluate(async()=>{game.user=gm;await chooseEmp(combat,{...request,chooser:'random',mode:'system'});});
+ await page.evaluate(async()=>{game.user=gm;await chooseEmp(combat,{...request,chooser:'random',method:'random',mode:'system'});});
  assert.equal(await page.locator('.pneuma-emp-choice input:disabled').count(),2);
  assert.match(await page.locator('.pneuma-emp-selection').innerText(),/first draw 50.0%/);
  await page.evaluate(()=>{document.querySelector('.dialog').remove();game.user={id:'stranger',isGM:false};actor.isOwner=false;return chooseEmp(combat,request);});
  assert.equal(await page.locator('.dialog').count(),0);
- await page.evaluate(()=>{document.body.insertAdjacentHTML('beforeend',messages[0].content);combat.started=false;hooks.renderChatMessage.forEach(f=>f(messages[0],wrap(document.body)));});
+ await page.evaluate(()=>{document.body.insertAdjacentHTML('beforeend',messages[0].content);combat.started=false;hooks.renderChatMessageHTML.forEach(f=>f(messages[0],document.body));});
  assert.equal(await page.locator('[data-emp-select]').isDisabled(),true);assert.equal(await page.locator('[data-emp-select]').innerText(),'Combat ended');
 
  // Player sees a saved random shortlist, never its unoffered parent or siblings.
@@ -63,12 +68,12 @@ try {
  const offers=await page.locator('.pneuma-emp-choice').allTextContents();
  await page.evaluate(async()=>{behavior={player:{method:'manual'}};await chooseEmp(combat,shortlist)});
  assert.deepEqual(await page.locator('.pneuma-emp-choice').allTextContents(),offers,'Rerender and settings changes preserve the draw');
- await page.evaluate(async()=>{await chooseEmp(combat,{...shortlist,method:'equal'});});
+ await page.evaluate(async()=>{await chooseEmp(combat,{...shortlist,method:'random',mode:'equal'});});
  assert.equal(await page.locator('.pneuma-emp-choice').count(),0,'Player random draw does not list target inventory');
  await page.evaluate(()=>{
   const message=messages.at(-1);shortlist.affectedNames=['Selected item','Secret Parent'];shortlist.selectedNames=['Selected item'];
   document.querySelectorAll('.pneuma-emp-card').forEach(el=>el.remove());document.body.insertAdjacentHTML('beforeend',message.content);
-  hooks.renderChatMessage.forEach(fn=>fn(message,wrap(document.body)));
+  hooks.renderChatMessageHTML.forEach(fn=>fn(message,document.body));
  });
  assert.equal(await page.locator('.pneuma-emp-result').innerText(),'Disabled: Selected item');
  assert.equal(await page.evaluate(()=>menus.empBehaviorMenu.restricted),true);
@@ -84,10 +89,10 @@ try {
   window.writes=[];game.settings.set=async(_m,key,value)=>{writes.push({key,value});if(key==='empBehavior')behavior=value;};
  });
  const template=await readFile('dist/templates/emp-settings.hbs','utf8');
- await page.evaluate(t=>{
+ await page.evaluate(async t=>{
   document.querySelector('.dialog')?.remove();document.querySelectorAll('.pneuma-emp-card').forEach(el=>el.remove());
-  window.settingsApp=new menus.empBehaviorMenu.type();const root=document.createElement('section');root.id='pneuma-emp-settings';
-  root.innerHTML=Handlebars.compile(t)(settingsApp.getData());document.body.append(root);settingsApp.activateListeners([root]);
+  window.settingsApp=new menus.empBehaviorMenu.type();const root=document.createElement('form');root.id='pneuma-emp-settings';
+  root.innerHTML=Handlebars.compile(t)(await settingsApp._prepareContext());document.body.append(root);settingsApp.bindForm(root);
  },template);
  assert.equal(await page.locator('[name="includeBioware"]').isChecked(),true);
  assert(await page.locator('[data-bioware-label] .pneuma-homebrew-badge').isVisible());
@@ -118,9 +123,9 @@ try {
  assert.equal(await page.locator('[data-foundation-weight]').isVisible(),true);
  await page.locator('[name="gm.skipAffected"]').uncheck();
  await page.evaluate(async()=>{
-  const form=document.querySelector('.pneuma-emp-settings'),data=Object.fromEntries(new FormData(form));
+  const form=document.querySelector('.pneuma-emp-settings'),data=Object.fromEntries(new FormData(form.closest('form')));
   form.querySelectorAll('input[type=checkbox]').forEach(el=>data[el.name]=el.checked);
-  await settingsApp._updateObject(new Event('submit'),data);
+  await settingsApp.saveForm(new Event('submit'),data);
  });
  assert.equal(await page.evaluate(()=>behavior.includeBioware),true);
  assert.equal(await page.evaluate(()=>behavior.frameReduceMove),true);
@@ -129,13 +134,13 @@ try {
  assert.equal(await page.evaluate(()=>behavior.frameActionPenalty),true);
  assert.equal(await page.evaluate(()=>behavior.framePenalty),4);
  assert.equal(await page.evaluate(()=>behavior.hardened),'consume');
- assert.equal(await page.evaluate(()=>settingsApp.getData().includeBioware),true);
+ assert.equal(await page.evaluate(()=>settingsApp._prepareContext().then(data=>data.includeBioware)),true);
  assert.equal(await page.evaluate(()=>behavior.gm.method),'random');
  assert.equal(await page.evaluate(()=>behavior.gm.skipAffected),false);
  assert.equal(await page.evaluate(()=>behavior.player.method),'shortlist');
  assert.equal(await page.evaluate(()=>behavior.foundationWeight),'foundation-more');
- assert.equal(await page.evaluate(()=>settingsApp.getData().profiles[1].method),'shortlist');
- const denied=await page.evaluate(async()=>{game.user=owner;try{await settingsApp._updateObject(new Event('submit'),{});return false}catch{return true}});
+ assert.equal(await page.evaluate(()=>settingsApp._prepareContext().then(data=>data.profiles[1].method)),'shortlist');
+ const denied=await page.evaluate(async()=>{game.user=owner;try{await settingsApp.saveForm(new Event('submit'),{});return false}catch{return true}});
  assert(denied);
  await page.evaluate(async()=>{
   game.user=gm;actor.isOwner=true;behavior={};combat.started=true;
@@ -144,7 +149,7 @@ try {
   const req=await createEmp(actor,{count:1,chooser:'player',mode:'equal',policy:{foundational:true,cascade:true,electronics:false,immune:[]}},undefined,source);
   if(messages.length!==before||!source.flags['pneuma-combattools'].attachedEmp[req.id])throw Error('EMP spawned a separate card');
   const root=document.createElement('div');root.innerHTML='<div class="message-content"><p>Original attack</p></div>';document.body.append(root);
-  const render=async()=>{for(const fn of hooks.renderChatMessage)await fn(source,wrap(root));};
+  const render=async()=>{for(const fn of hooks.renderChatMessageHTML)await fn(source,root);};
   await render();await render();
   if(root.querySelectorAll('.pneuma-attached-emp').length!==1||!root.textContent.includes('Original attack'))throw Error('EMP duplicated or replaced parent');
   if(root.querySelector('.pneuma-attached-emp h4'))throw Error('Attached EMP repeats the effect/actor heading');

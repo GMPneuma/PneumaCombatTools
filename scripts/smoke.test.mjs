@@ -22,3 +22,13 @@ test('movement flags never scan smoke templates; turn changes still expire manua
  scene.templates.push({id:'manual',flags:{[M]:{smoke:{expires:0}}}});
  hooks.updateCombat({started:true},{turn:1});await Promise.resolve();assert.equal(scans,1);assert.equal(scene.templates.length,0);
 });
+
+test('world turns skip scenes without smoke after ready, including after deletion',async()=>{
+ const scene=setup(),hooks={};globalThis.Hooks={on:(name,fn)=>hooks[name]=fn,once:(name,fn)=>hooks[name]=fn};
+ registerSmoke();hooks.ready();
+ let scans=0;const filter=scene.templates.filter;scene.templates.filter=function(fn){scans++;return filter.call(this,fn);};
+ hooks.updateCombat({started:true},{turn:1});assert.equal(scans,0);
+ const doc={id:'marker',parent:scene,flags:{[M]:{smoke:{expires:0}}}};scene.templates.push(doc);
+ canvas.scene=null;hooks.createMeasuredTemplate(doc);await expireSmoke();assert.equal(scans,1);
+ hooks.deleteMeasuredTemplate(doc);await expireSmoke();assert.equal(scans,1);
+});
