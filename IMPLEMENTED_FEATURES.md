@@ -1,5 +1,7 @@
 # Combat Tools feature inventory
 
+- Status icon selection uses the configured Foundry file picker, including hosting-provider asset tabs.
+
 - Done on the last tutorial step records completion on the player's User document. Crew Tools uses this flag to hide the Learn Combat shortcut. Closing early leaves completion unchanged.
 
 - Round initiative retries missing scores once and restores available previous scores on repeated failure. A connected GM taking over during round opening resumes missing scores. Completed shotgun attacks clear their area after the final response or application. Smoke expiry skips scenes without smoke.

@@ -51,7 +51,7 @@ try {
  const Dialog=class{constructor(data){window.viewButtons=Object.keys(data.buttons);}render(){window.viewed=true;}};
  const root=document.querySelector('#pneuma-custom-statuses');
  const CombatForm=class{constructor(){this.element=root}bindForm(){}render(){window.renders=(window.renders??0)+1}};
- foundry.applications={apps:{FilePicker}};const combatDialog=data=>new Dialog(data);
+ foundry.applications={apps:{FilePicker:class {static implementation=FilePicker}}};const combatDialog=data=>new Dialog(data);
  ${source}
  const manager=new StatusManager();manager.bindForm(root);
  root.querySelectorAll('.status-tabs .item').forEach(link=>link.addEventListener('click',()=>{root.querySelectorAll('[data-tab]').forEach(el=>el.classList.toggle('active',el.dataset.tab===link.dataset.tab));}));

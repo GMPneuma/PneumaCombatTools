@@ -153,7 +153,7 @@ export class StatusManager extends CombatForm {
     bind("click","[data-remove-status]",button=>button.closest(".pneuma-custom-status-row")?.remove());
     bind("click","[data-pick-icon]",button=>{
       const input=button.closest(".pneuma-custom-status-row")!.querySelector<HTMLInputElement>(".status-img")!;
-      void new foundry.applications.apps.FilePicker({type: "image", current: input.value, callback: path => {
+      void new (foundry.applications.apps.FilePicker.implementation ?? foundry.applications.apps.FilePicker)({type: "image", current: input.value, callback: path => {
         input.value = path;
         input.dispatchEvent(new Event("change", {bubbles: true}));
       }}).render({force: true});

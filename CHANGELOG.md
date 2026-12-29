@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.16 - 2026-12-29
+
+- Status effect icons use the configured Foundry file picker so hosting providers can offer their asset libraries.
+
 ## 2.0.15 - 2026-12-28
 
 - GMs can set minimum BODY values for 2d6, 3d6 and 4d6 under Combat Rules → Brawling & Martial Arts Damage. The defaults remain 5, 7 and 11. Manual damage and the cyberarm minimum for Brawling are preserved.
