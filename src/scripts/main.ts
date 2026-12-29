@@ -32,6 +32,7 @@ import {PlayerTutorial} from "./player-tutorial.js";
 import {registerCombatBarSettings} from "./combat-bar-settings.js";
 import {registerChatButtons} from "./chat-buttons.js";
 import {registerCloseArmor} from "./close-armor-settings.js";
+import {registerUnarmedDamage} from "./unarmed-damage.js";
 import {registerHalfArmor} from "./half-armor.js";
 import {registerManualRolls} from "./manual-rolls.js";
 import {registerInjuryNotices} from "./injury-notices.js";
@@ -131,6 +132,7 @@ Hooks.once("init", () => {
   registerManualRolls();
   registerHalfArmor();
   registerCloseArmor();
+  registerUnarmedDamage();
   registerChatButtons();
   registerDamageReversal();
   registerCombatSummary();

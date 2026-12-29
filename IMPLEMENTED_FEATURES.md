@@ -818,6 +818,8 @@ Damage editor armor toggles show a small checked or empty box. Active settings h
 
 Close Combat Armor Rules carries the Pneuma Homebrew badge in settings and identifies the homebrew in its window title.
 
+Under Combat Rules, GMs can set shared minimum BODY values for automatic Brawling and Martial Arts damage on sheets and rolls. The defaults of 5, 7 and 11 for 2d6, 3d6 and 4d6 retain native calculation. Manual damage stays unchanged. Installed foundational cyberarms retain the 2d6 Brawling minimum.
+
 Retired the Show armor controls on normal damage cards setting. Rolled CombatTools attacks expose armor options through the pencil. Native damage cards with an Apply Damage action offer a collapsed Armor options disclosure.
 
 The ordinary and shared area damage editors include Halve Armor beside Always Ablate. It starts from the rolled half-SP value and can be changed before damage application. Full armor bypass is preserved.

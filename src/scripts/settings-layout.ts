@@ -5,7 +5,7 @@ export const COMBAT_BAR_SETTING_KEYS = ["combatBarDock", "combatBarFullWidth","c
 const groups = [
   { id: "tutorial", title: "Getting Started", keys: ["playerTutorial"] },
   { id: "combat", title: "Attack & Damage Cards", keys: ["routeSheetAttacks", "hideAttackWeapon", "chatResultDelay", "reportWeaponReloads"] },
-  { id: "evasion", title: "Combat Rules", keys: ["evasionEligibility", "configureEvasion", "skipIneligibleEvasion", "npcAutoEvasion", "areaSettingsMenu", "closeArmorMenu", "smartAmmoHomebrew", "ablateBlockedHits", "empBehaviorMenu"] },
+  { id: "evasion", title: "Combat Rules", keys: ["evasionEligibility", "configureEvasion", "skipIneligibleEvasion", "npcAutoEvasion", "areaSettingsMenu", "closeArmorMenu", "unarmedDamageMenu", "smartAmmoHomebrew", "ablateBlockedHits", "empBehaviorMenu"] },
   { id: "movement", title: "Movement & Initiative", keys: ["movementTracking", "pneumaHomebrew", "rerollRoundInitiative"] },
   { id: "turn-marker", title: "Turn Indicator", keys: ["turnMarkerEnabled", "turnMarkerSettings", "turnIndicatorOptions"] },
   { id: "injuries", title: "Injuries & Effects", keys: ["enableStabilization", "deathSaveAutomation", "homebrewMenu", "criticalInjuries", "injuryTurnEndReminder", "customStatusesMenu"] },
@@ -90,7 +90,7 @@ export function combatBarPositionControls(root: HTMLElement): void {
 
 function markHomebrewSetting(row: HTMLElement, key: string): void {
   const mug = key === "ablateBlockedHits" || key === "rerollRoundInitiative" || key === "homebrewMenu";
-  if (!mug && !["closeArmorMenu", "maNoAblation", "pneumaHomebrew", "smartAmmoHomebrew"].includes(key)) return;
+  if (!mug && !["closeArmorMenu", "unarmedDamageMenu", "maNoAblation", "pneumaHomebrew", "smartAmmoHomebrew"].includes(key)) return;
   const label = row.querySelector(":scope > label");
   if (!label || label.querySelector(".pneuma-homebrew-badge, .pneuma-homebrew-rule-icon")) return;
   if (mug) {

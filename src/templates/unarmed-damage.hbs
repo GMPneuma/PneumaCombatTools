@@ -1,0 +1,10 @@
+<div class="pneuma-form-content">
+  <div class="pneuma-form-body">
+    <p>Set the minimum BODY for each damage tier. Both attack types use these values when automatic damage is enabled.</p>
+    <div class="form-group"><label for="pct-body-two">2d6</label><input id="pct-body-two" name="two" type="number" min="1" step="1" required value="{{two}}"></div>
+    <div class="form-group"><label for="pct-body-three">3d6</label><input id="pct-body-three" name="three" type="number" min="1" step="1" required value="{{three}}"></div>
+    <div class="form-group"><label for="pct-body-four">4d6</label><input id="pct-body-four" name="four" type="number" min="1" step="1" required value="{{four}}"></div>
+    <p class="hint">Defaults are 5, 7 and 11. Below the first threshold, damage is 1d6. An installed cyberarm keeps Brawling at 2d6 or higher.</p>
+  </div>
+  <footer class="sheet-footer pneuma-combat-save-footer"><button type="submit">Save</button></footer>
+</div>
