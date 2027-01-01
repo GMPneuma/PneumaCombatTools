@@ -173,6 +173,8 @@
 #token-hud .pneuma-combat-column > .control-icon > i { color: var(--pneuma-cth-icon-color, #ffffff); }
 
 /* Native homebrew form: align checkbox columns without overriding theme colors. */
+#pneuma-evasion-homebrew h2,
+#pneuma-status-cleanup .pneuma-cleanup-section h2 { font-family: inherit; }
 #pneuma-evasion-homebrew td { text-align: center; }
 #pneuma-evasion-homebrew th[scope="row"] { text-align: left; padding: 6px; }
 /* Clearly distinguish unavailable homebrew configuration while RAW is selected. */

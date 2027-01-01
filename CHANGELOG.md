@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 - 2027-01-01
+
+- Minor font adjustment only. Ranged Evasion and Status Cleanup headings now use the surrounding interface font.
+
 ## 2.1.0 - 2027-01-01
 
 - The active combatant now has a gold outer glow that extends around End Turn. Use Current turn glow in the Combat Bar settings to choose your own color.
