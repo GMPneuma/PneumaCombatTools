@@ -1,6 +1,17 @@
 <div class="pneuma-form-content">
   <div class="pneuma-form-body">
-  <div class="pneuma-bar-settings-body">{{#each settings}}{{formGroup field value=value rootId=@root.rootId localize=true}}{{/each}}
+  <div class="pneuma-bar-settings-body">
+    {{#each settings}}
+      {{#if (eq field.name "pneuma-combattools.combatBarTurnGlow")}}
+        <div class="form-group">
+          <label for="{{@root.rootId}}-turn-glow">{{field.label}}</label>
+          <div class="form-fields"><input type="color" id="{{@root.rootId}}-turn-glow" name="{{field.name}}" value="{{value}}"></div>
+          <p class="hint">{{field.hint}}</p>
+        </div>
+      {{else}}
+        {{formGroup field value=value rootId=@root.rootId localize=true}}
+      {{/if}}
+    {{/each}}
     {{#if showTurnSound}}<div class="form-group"><label>Your-turn sound</label><div class="form-fields"><button type="button" data-turn-sound><i class="fas fa-volume-high"></i> Configure Sound</button></div></div>{{/if}}
   </div>
     </div>

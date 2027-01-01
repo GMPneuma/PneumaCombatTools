@@ -1,6 +1,6 @@
 import {onCombatSettingsRender} from "./combat-form.js";
 const MODULE = "pneuma-combattools";
-export const COMBAT_BAR_SETTING_KEYS = ["combatBarDock", "combatBarFullWidth","combatBarResizeMacros", "combatBarArtwork", "combatBarUnlinkedTokenArt", "combatBarSize", "combatBarOrientation", "combatBarNameOnly", "combatBarDefaultMovement"] as const;
+export const COMBAT_BAR_SETTING_KEYS = ["combatBarDock", "combatBarFullWidth","combatBarResizeMacros", "combatBarArtwork", "combatBarUnlinkedTokenArt", "combatBarSize", "combatBarTurnGlow", "combatBarOrientation", "combatBarNameOnly", "combatBarDefaultMovement"] as const;
 /** Order existing native rows; settings remain registered under their original keys/scopes. */
 const groups = [
   { id: "tutorial", title: "Getting Started", keys: ["playerTutorial"] },

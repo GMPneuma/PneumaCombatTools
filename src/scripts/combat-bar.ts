@@ -7,6 +7,7 @@ import {vitalState} from "./biomonitor.js";
 import {bindRosterEKGPreview, clearRosterEKGPreview} from "./ekg-hover.js";
 import {showBarStatuses,showBarControls,showBarInitiative,closeBarFlyout,invalidateBarStatuses,leaveBarFlyout,navigateBarEntry} from "./combat-bar-flyout.js";
 
+const DEFAULT_TURN_GLOW = "#ffcf33";
 const MODULE = "pneuma-combattools";
 interface SceneTokenArt {
   showDynamic?(image:HTMLImageElement, token:TokenDocument):boolean;
@@ -173,7 +174,7 @@ function position(): void {
   }
   if (root.parentElement?.id === "pvt-dock-combat") {
     for (const property of ["left","right","top","bottom","max-height","max-width"]) root.style.removeProperty(property);
-    positionEndTurn(); return;
+    positionTurnIndicators(); return;
   }
   if (root.dataset.dock === "bottom-docked" && bottomDock) {
     const fullWidth = game.settings!.get(MODULE, "combatBarFullWidth");
@@ -186,7 +187,7 @@ function position(): void {
       else document.body.style.removeProperty("--pneuma-dock-space");
     }
     for (const property of ["left", "right", "top", "bottom", "max-height", "max-width"]) root.style.removeProperty(property);
-    positionEndTurn(); return;
+    positionTurnIndicators(); return;
   }
   if (root.dataset.dock === "top-center") {
     const crew = document.getElementById("pneuma-crewtools-calendar")?.getBoundingClientRect();
@@ -199,14 +200,14 @@ function position(): void {
     const top = nav?.height && nav.top < 8 + root.offsetHeight && nav.right > left && nav.left < left + root.offsetWidth ? Math.max(8, nav.bottom + 8) : 8;
     root.style.top = top + "px";
     root.style.maxHeight = Math.max(0, window.innerHeight - top - 8) + "px";
-    positionEndTurn(); return;
+    positionTurnIndicators(); return;
   }
   if (root.dataset.dock === "top-right") {
     root.style.left = "auto"; root.style.bottom = "auto"; root.style.top = "8px";
     root.style.right = Math.max(8, window.innerWidth - edge + 8) + "px";
     root.style.maxHeight = Math.max(100, window.innerHeight - 24) + "px";
     root.style.maxWidth = Math.max(150, edge - 24) + "px";
-    positionEndTurn(); return;
+    positionTurnIndicators(); return;
   }
   root.style.top = "auto"; root.style.right = "auto";
   const anchor = players?.getBoundingClientRect();
@@ -229,20 +230,30 @@ function position(): void {
     ? Math.max(0, top - 6 - controlsBottom - 8) + "px"
     : Math.max(100, top - 16) + "px";
   root.style.maxWidth = `${Math.max(150, (sidebar?.width ? sidebar.left : window.innerWidth) - 30)}px`;
-  positionEndTurn();
+  positionTurnIndicators();
 }
 
-function positionEndTurn(): void {
+function positionTurnIndicators(): void {
   const end = root?.querySelector<HTMLElement>(".pneuma-bar-end");
   const active = root?.querySelector<HTMLElement>("li.active");
   const list = root?.querySelector("ol");
-  if (!end || !active || !list || !root) return;
+  const glow = root?.querySelector<HTMLElement>(".pneuma-turn-glow");
+  if (!glow || !active || !list || !root) return;
   const row = active.getBoundingClientRect(), bounds = list.getBoundingClientRect();
   const horizontal = root.dataset.orientation === "horizontal";
   // Only the list's scrolling axis determines visibility. Themes and scrollbars can
   // make the portrait slightly wider/taller than the list on the other axis.
-  end.hidden = horizontal ? row.right <= bounds.left || row.left >= bounds.right
+  glow.hidden = horizontal ? row.right <= bounds.left || row.left >= bounds.right
     : row.bottom <= bounds.top || row.top >= bounds.bottom;
+  // Draw outside the scroll container, including for users without End Turn.
+  if (!glow.hidden) {
+    glow.style.left = row.left + "px";
+    glow.style.top = row.top + "px";
+    glow.style.width = row.width + "px";
+    glow.style.height = row.height + "px";
+  }
+  if (!end) return;
+  end.hidden = glow.hidden;
   const bar = root.getBoundingClientRect();
   const topRight = root.dataset.dock === "top-right";
   const x = horizontal ? row.left + (row.width - 56) / 2 : topRight ? bar.left - 60 : bar.right + 4;
@@ -507,6 +518,8 @@ function render(): void {
   const endTurn = canEndTurn(combat);
   const scene = canvas?.scene?.id;
   const beginScene = game.user?.isGM && scene && !netCombatContext(canvas?.scene) && !encounterForBegin(scene)?.started ? scene : undefined;
+  const glow = game.settings!.get(MODULE, "combatBarTurnGlow");
+  root.style.setProperty("--pct-turn-glow", /^#[0-9a-f]{6}$/i.test(glow) ? glow : DEFAULT_TURN_GLOW);
   const portraitSetting = game.settings!.get(MODULE, "combatBarSize");
   const size = Object.hasOwn(PORTRAIT_SIZES, portraitSetting) ? Number(portraitSetting) : 40;
   const host = document.getElementById("pvt-dock-combat");
@@ -582,12 +595,19 @@ function render(): void {
         event.preventDefault(); list.scrollLeft += event.deltaY;
       }
     }, {passive:false});
-    list.addEventListener("scroll", () => {positionEndTurn();closeBarFlyout();});
+    list.addEventListener("scroll", () => {positionTurnIndicators();closeBarFlyout();});
     root.append(list);
     list.scrollTop = scroll;
     list.scrollLeft = scrollLeft;
     root.hidden = !docked && !entries.length && !game.user?.isGM;
-    if (endTurn && entries.some(entry => entry.active)) {
+    const hasActive = entries.some(entry => entry.active);
+    if (hasActive) {
+      const glow = document.createElement("span");
+      glow.className = "pneuma-turn-glow";
+      glow.setAttribute("aria-hidden", "true");
+      root.append(glow);
+    }
+    if (endTurn && hasActive) {
       const end = button("End Turn", "End Turn", "end-turn");
       end.classList.add("pneuma-bar-end");
       end.disabled = turnPending;
@@ -674,6 +694,10 @@ export function registerCombatBar(): void {
     name: "Combat bar portrait size", hint: "Square portrait size for your user. Bottom-Docked also sizes the Players button and native macro slots.",
     scope: "user" as NativeSettingScope, config: true, type: String, default: "40",
     choices: PORTRAIT_SIZES, onChange: refresh,
+  });
+  game.settings!.register<string, typeof MODULE, "combatBarTurnGlow">(MODULE, "combatBarTurnGlow", {
+    name: "Current turn glow", hint: "Light up the area around the active portrait and End Turn.",
+    scope: "user" as NativeSettingScope, config: false, type: String, default: DEFAULT_TURN_GLOW, onChange: refresh,
   });
   game.settings!.register<string, typeof MODULE, "combatBarOrientation">(MODULE, "combatBarOrientation", {
     name: "Combat bar layout", hint: "Display actors vertically or horizontally from the selected dock.",

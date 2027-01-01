@@ -56,3 +56,10 @@ test('opening and reopening waits for native rendering before focusing the windo
  await window.pending;
  assert.equal(window.focuses,2);
 });
+
+test('players can save the turn glow color and invalid colors are rejected',async()=>{
+ const f=fixture(false);
+ await saveCombatBarSetting(prefix+'combatBarTurnGlow','#00ccff');
+ await assert.rejects(saveCombatBarSetting(prefix+'combatBarTurnGlow','invalid'),/color/);
+ assert.deepEqual(f.writes,[['combatBarTurnGlow','#00ccff']]);
+});

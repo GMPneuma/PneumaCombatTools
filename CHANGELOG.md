@@ -1,8 +1,9 @@
 # Changelog
 
-## 2.0.17 - 2026-12-31
+## 2.1.0 - 2027-01-01
 
-- Use the NET operator’s combatant entry for controlled weapon attacks so evasion and damage resolve in the same encounter. Retain the device’s position and weapon.
+- The active combatant now has a gold outer glow that extends around End Turn. Use Current turn glow in the Combat Bar settings to choose your own color.
+- Attacks with NET-controlled weapons use the operator's combatant entry so evasion and damage resolve in the correct encounter. The attack still uses the device's position and weapon.
 
 ## 2.0.16 - 2026-12-29
 

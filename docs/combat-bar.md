@@ -12,6 +12,8 @@ The bottom-left vertical bar is bounded by canvas-tool clearance; the horizontal
 
 ## Portrait and turn actions
 
+A gold glow surrounds the active portrait and extends around End Turn when available. Use the Combat Bar gear and choose **Current turn glow** to change the color for your user.
+
 Choose **Actor** (default) or **Token** under **Combat Bar artwork**. With Actor selected, enable **For unlinked tokens, show token artwork.** to use placed artwork for unlinked tokens only. Each user saves this preference independently. If the preferred artwork is unavailable, the other source is used.
 
 When the bar shows token artwork, it automatically displays dynamic designs from Scene Tools 2.1.0 or later. Ring and crop changes refresh without a file export. Without Scene Tools, the bar uses the regular token image.

@@ -748,6 +748,17 @@ button[data-key="pneuma-combattools.configureEvasion"]:disabled {
 #pneuma-combat-bar .combatant:is(.active, .controlled, :has(.pneuma-bar-token:focus-visible)) {
   border-color: var(--pvt-classic-accent, var(--pvt-canvas-accent-border, var(--pvt-ui-active, var(--control-active-border-color, #ff6400))));
 }
+#pneuma-combat-bar .pneuma-turn-glow {
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: 3px;
+  box-shadow: 0 0 4px 2px var(--pct-turn-glow), 0 0 17px 5px var(--pct-turn-glow);
+}
+#pneuma-combat-bar button.pneuma-bar-end {
+  box-shadow: 0 0 16px 5px color-mix(in srgb, var(--pct-turn-glow) 70%, transparent);
+  text-shadow: 0 1px 3px #000, 0 0 3px #000;
+}
 #pneuma-combat-bar .combatant.is-hidden :is(img, video) { opacity: .5; }
 #pneuma-combat-bar .combatant > i { position: absolute; right: 1px; bottom: 1px; pointer-events: none; font-size: 10px; text-shadow: 0 0 3px #000; }
 #pneuma-combat-bar .combatant.defeated :is(img, video) { filter: grayscale(1); opacity: .5; }

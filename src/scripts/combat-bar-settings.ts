@@ -9,6 +9,7 @@ export async function saveCombatBarSetting(id:string,value:unknown):Promise<void
   if (!id.startsWith(MODULE + ".") || !COMBAT_BAR_SETTING_KEYS.includes(key)) throw Error("Unknown Combat Bar setting.");
   const setting = game.settings!.settings.get(id as keyof SettingConfig);
   if (!setting || setting.scope === "world" && !game.user?.can("SETTINGS_MODIFY")) throw Error("You cannot change this setting.");
+  if (key === "combatBarTurnGlow" && (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value))) throw Error("Invalid turn glow color.");
   if (setting.type === Boolean) {
     if (typeof value !== "boolean") throw Error("Invalid checkbox value.");
   } else if (setting.choices && !Object.hasOwn(setting.choices,String(value))) throw Error("Invalid setting choice.");
@@ -53,5 +54,5 @@ export function openCombatBarSettings():void {
 
 export function registerCombatBarSettings():void{
  for(const key of COMBAT_BAR_SETTING_KEYS){if(key==="combatBarDefaultMovement")continue;const setting=game.settings!.settings.get(MODULE+"."+key as keyof SettingConfig);if(setting)setting.config=false;}
- game.settings!.registerMenu(MODULE,"combatBarSettings",{name:"Combat Bar",label:"Configure",hint:"Position, portrait artwork, size and tooltip instructions.",icon:"fas fa-users",type:CombatBarSettings,restricted:false});
+ game.settings!.registerMenu(MODULE,"combatBarSettings",{name:"Combat Bar",label:"Configure",hint:"Position, portrait artwork, size, current turn glow and tooltip instructions.",icon:"fas fa-users",type:CombatBarSettings,restricted:false});
 }

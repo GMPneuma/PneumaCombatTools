@@ -249,6 +249,20 @@ try {
  }
  await page.evaluate(()=>game.settings.set('pneuma-combattools','combatBarOrientation','vertical'));
  assert.equal(await bar.locator('li.active').count(),1);
+ const glow=bar.locator('.pneuma-turn-glow');
+ const glowColor=()=>glow.evaluate(el=>getComputedStyle(el).boxShadow);
+ const checkGlow=async()=>{
+   const active=await bar.locator('li.active').boundingBox(),light=await glow.boundingBox();
+   for (const key of ['x','y','width','height']) assert.ok(Math.abs(active[key]-light[key])<1,'Glow follows active portrait: '+key);
+   assert.doesNotMatch(await glowColor(),/inset/);
+   assert.equal(await glow.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+ };
+ assert.equal(await page.evaluate(()=>configs.combatBarTurnGlow.scope),'user');
+ assert.match(await glowColor(),/rgb\(255, 207, 51\)/);
+ await checkGlow();
+ assert.notEqual(await bar.locator('.pneuma-bar-end').evaluate(el=>getComputedStyle(el).boxShadow),'none');
+ await page.evaluate(()=>game.settings.set('pneuma-combattools','combatBarTurnGlow','#00ccff'));
+ assert.match(await glowColor(),/rgb\(0, 204, 255\)/);
  assert.equal(await bar.getByRole('button',{name:'End Turn',exact:true}).count(),1);
  const portrait=bar.locator('li').first().locator('[data-action=token]');
  assert.equal(await portrait.locator('img').getAttribute('src'),await page.evaluate(()=>tokens[0].actor.img));
@@ -281,6 +295,9 @@ try {
  await portrait.hover();await page.mouse.down();await page.mouse.move(900,100);await page.mouse.up();await page.waitForTimeout(550);assert.equal(await page.evaluate(()=>calls.ping.length),1);
  await click(bar.getByRole('button',{name:'Next turn',exact:true}));assert.equal(await page.evaluate(()=>calls.next),1);
  assert.equal(await bar.locator('li.active').getAttribute('data-entry-id'),'c1');
+ assert.match(await glowColor(),/rgb\(0, 204, 255\)/);
+ await checkGlow();
+ await page.evaluate(()=>game.settings.set('pneuma-combattools','combatBarTurnGlow','#ffcf33'));
  await click(bar.getByRole('button',{name:'Previous turn',exact:true}));assert.equal(await page.evaluate(()=>calls.previous),1);
  await click(bar.getByRole('button',{name:'No Movement',exact:true}));assert.equal(await bar.getByRole('button',{name:'No Movement',exact:true}).getAttribute('aria-pressed'),'true');
  await page.evaluate(()=>{rejectMode=true;});await click(bar.getByRole('button',{name:'Default',exact:true}));
@@ -306,8 +323,10 @@ try {
  await page.evaluate(()=>{deferTurn=true;});await click(bar.getByRole('button',{name:'End Turn',exact:true}));
  assert.equal(await bar.getByRole('button',{name:'End Turn',exact:true}).isDisabled(),true);assert.equal(await page.evaluate(()=>calls.next),2);
  await page.evaluate(()=>{resolveTurn();deferTurn=false;});assert.equal(await bar.getByRole('button',{name:'End Turn',exact:true}).count(),0);
+ await checkGlow();
  assert.equal(await page.evaluate(()=>calls.gmRequests),1);
  await page.evaluate(()=>{game.user=gm;tokens[1].isVisible=true;combat.started=false;emit('updateCombat');});
+ assert.equal(await glow.count(),0);
  assert.equal(await bar.locator('header').count(),0);assert.equal(await bar.getByRole('button',{name:'Combat Move',exact:true}).isDisabled(),true);
  await click(bar.getByRole('button',{name:'No Movement',exact:true}));assert.equal(await page.evaluate(()=>settings.combatBarMovement),'none');
  await page.evaluate(()=>{document.getElementById('players').style.height='150px';});
@@ -317,6 +336,7 @@ try {
  await page.evaluate(()=>{combat.turn=19;emit('updateCombat');});
  assert.equal(await bar.locator('.pneuma-bar-end').isVisible(),true,'Vertical turn changes reveal End Turn');
  assert(await bar.locator('ol').evaluate(el=>el.scrollTop>0));
+ await checkGlow();
  await page.evaluate(()=>{combat.turn=0;emit('updateCombat');});
  assert.equal(await bar.locator('.pneuma-bar-end').isVisible(),true,'Returning to the first turn scrolls back');
  await page.evaluate(()=>{combat.turns.splice(3);emit('updateCombat');});
@@ -409,6 +429,7 @@ try {
  await page.evaluate(()=>{combat.turn=34;emit('updateCombat');});
  assert.equal(await bar.locator('.pneuma-bar-end').isVisible(),true,'Horizontal turn changes reveal End Turn');
  assert(await bar.locator('ol').evaluate(el=>el.scrollLeft>0));
+ await checkGlow();
  await page.evaluate(()=>{combat.turn=0;emit('updateCombat');});
  await bar.locator('li.active[data-entry-id="c0"]').waitFor({state:'attached'});
  await page.waitForFunction(()=>document.querySelector('#pneuma-combat-bar ol')?.scrollLeft===0);

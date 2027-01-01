@@ -201,16 +201,25 @@ try {
  await page.setContent(`<div class="pneuma-bar-settings-body"><select name="pneuma-combattools.combatBarArtwork">
    <option value="actor">Actor</option><option value="token">Token</option></select>
    <div class="form-group"><input type="checkbox" name="pneuma-combattools.combatBarUnlinkedTokenArt"></div></div>`);
- await page.evaluate(async()=>{
+ await page.evaluate(async template=>{
+   Handlebars.registerHelper('eq',(a,b)=>a===b);
+   document.body.insertAdjacentHTML('beforeend',Handlebars.compile(template)({
+     rootId:'test',settings:[{field:{name:'pneuma-combattools.combatBarTurnGlow',label:'Current turn glow'},value:'#ffcf33'}]
+   }));
    const {CombatBarSettings}=await import('/scripts/combat-bar-settings.js');
    game.settings.settings=new Map([
+    ['pneuma-combattools.combatBarTurnGlow',{scope:'user',type:String}],
     ['pneuma-combattools.combatBarArtwork',{scope:'user',type:String,choices:{actor:'Actor',token:'Token'}}],
     ['pneuma-combattools.combatBarUnlinkedTokenArt',{scope:'user',type:Boolean}]
    ]);
    game.settings.get=(_m,key)=>saved[key];
    game.settings.set=async(_m,key,value)=>{saved[key]=value;};
    new CombatBarSettings().bindForm(document.body);
- });
+ },await readFile('dist/templates/combat-bar-settings.hbs','utf8'));
+ const glow=page.getByLabel('Current turn glow');
+ assert.equal(await glow.inputValue(),'#ffcf33');
+ await glow.fill('#00ccff');
+ assert.equal(await page.evaluate(()=>saved.combatBarTurnGlow),'#00ccff');
  const source=page.getByRole('combobox'),unlinked=page.locator('input[type=checkbox]');
  await unlinked.check();
  await source.selectOption('token');

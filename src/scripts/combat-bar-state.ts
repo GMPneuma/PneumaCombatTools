@@ -11,6 +11,7 @@ declare global {
     "pneuma-combattools.combatBarNameOnly": boolean;
     "pneuma-combattools.combatBarArtwork": "actor" | "token";
     "pneuma-combattools.combatBarUnlinkedTokenArt": boolean;
+    "pneuma-combattools.combatBarTurnGlow": string;
     "pneuma-combattools.combatBarSize": string;
     "pneuma-combattools.combatBarFullWidth": boolean;
     "pneuma-combattools.combatBarResizeMacros": boolean;
