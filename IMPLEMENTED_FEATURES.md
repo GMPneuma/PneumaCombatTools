@@ -766,6 +766,8 @@ QuickHack HUD wording: "Quickhacking only works with an active combat". Connecti
 
 Attack HUD failures display the specific error message instead of replacing it with a generic console instruction. Missing combat participants are described as tokens missing from the current combat, with instructions to ask the GM to add them to the Combat Tracker and retry. Encounter membership requirements are unchanged.
 
+NET-controlled weapon attacks use the controlling runner's combatant entry. Evasion and damage stay tied to the same encounter while the linked weapon token supplies position and equipment.
+
 ### Bottom-Docked Combat Bar (local/unreleased)
 
 Combat Bar portraits align artwork to the top center of each square, keeping the top of tall images visible in every dock position.

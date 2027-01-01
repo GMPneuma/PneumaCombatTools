@@ -117,7 +117,9 @@ function targets(data:AreaAttack,visibleOnly=false):TargetRow[] {
   return (canvas!.tokens?.placeables??[]).filter(t=>(!visibleOnly||!t.document.hidden) && validTarget(data,t.document)
     && covered({x:t.x,y:t.y,width:t.w,height:t.h})).map(t=>targetRow(data,t.document));
 }
-function rowEncounter(data:AreaAttack,_uuid:string):EncounterRef {return encounterRef(resolveEncounter(data.exchange),data.scene,[data.exchange.attacker]);}
+function rowEncounter(data:AreaAttack,_uuid:string):EncounterRef {
+  return encounterRef(resolveEncounter(data.exchange),data.scene,[...(data.exchange.combatTokens ?? [data.exchange.attacker])]);
+}
 const btn=(action:string,icon:string,title:string,target="",label="")=>`<button type="button" data-aoe-action="${action}" data-aoe-target="${esc(target)}" title="${esc(title)}" aria-label="${esc(title)}"><i class="fas ${icon}" aria-hidden="true"></i>${label?" "+esc(label):""}</button>`;
 function scatterControls():string {
   return '<div class="pneuma-aoe-reposition"><strong>Missed</strong></div>'
@@ -481,8 +483,9 @@ export async function startAreaAttack(source:Token,target:Token,itemId:string,mo
     const attack=await getDeviceAttack(source.document);
     const operator=attack?.actor ?? actor;
     const scene=canvas!.scene!.id!,s=areaSettings();
-    const combat=attack?.combat ?? tokenEncounter(scene,[source.document.uuid]);
-    const encounter=encounterRef(combat,scene,[source.document.uuid]);
+    const combatTokens=[attack?.operatorTokenUuid ?? source.document.uuid];
+    const combat=attack?.combat ?? tokenEncounter(scene,combatTokens);
+    const encounter=encounterRef(combat,scene,combatTokens);
     const sourcePosition={x:source.x,y:source.y};
     let aimPoint:Point=target.center;
     const canAim=(p:Point)=>!source.checkCollision(canvas!.grid!.getCenterPoint(p),{origin:source.center,type:"sight",mode:"any"});

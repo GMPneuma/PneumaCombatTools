@@ -453,9 +453,10 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
   requireCombatSocket();
   if (!authority()) throw new Error("This function does not work without an active GM logged in.");
   const device=await getDeviceAttack(attacker.document);
-  const combat = device?.combat ?? combatForAttack(attacker, target);
-  const combatId = combat?.id ?? null;
-  const combatEpoch = combat ? flag<string>(combat, "evasionEpoch") ?? "" : "";
+  const combatTokens = [device?.operatorTokenUuid ?? attacker.document.uuid,target.document.uuid];
+  const sceneId = attacker.document.parent?.id;
+  const combat = device ? device.combat ?? tokenEncounter(sceneId,combatTokens) : combatForAttack(attacker,target);
+  const encounter = encounterRef(combat,sceneId,combatTokens);
   const actor = attacker.actor!;
   const operator = device?.actor ?? actor;
   if (device) checkDeviceSight(attacker,target);
@@ -468,7 +469,7 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
   if (type.toLowerCase().includes("melee") || ["unarmed", "martialArts"].includes(type)) ranged = false;
   const category = ranged ? "Ranged" : ["unarmed", "martialArts"].includes(type) ? "Unarmed" : "Melee";
   if (!thrown && !await prepareBowAttack(actor,item)) return;
-  currentCombat({combatId,combatEpoch} as Exchange);
+  resolveEncounter(encounter);
   // Native createRoll displays its own out-of-bullets warning but does not abort.
   let roll = item.createRoll(mode, operator);
   if (ranged && item.hasAmmo && !item.hasAmmo(roll)) return;
@@ -490,7 +491,7 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
     ui.notifications!.warn(game.i18n!.localize("CPR.messages.weaponAttackOutOfBullets"));
     return;
   }
-  currentCombat({ combatId, combatEpoch } as Exchange);
+  resolveEncounter(encounter);
   checkedLuck(Number(foundry.utils.getProperty(operator, "system.stats.luck.value")), 0, roll.luck);
   if (device) {
     if (canvas!.tokens?.get(attacker.id)!==attacker || canvas!.tokens.get(target.id)!==target ||
@@ -508,7 +509,7 @@ export async function startCombatExchange(attacker: Token, target: Token, itemId
   if (mode === "aimed") await operator.update({ "flags.cyberpunk-red-core.aimedLocation": roll.location } as Parameters<Actor["update"]>[0]);
   const title = attackTitle(item,game.settings!.get(MODULE, "hideAttackWeapon") && !actor.hasPlayerOwner,roll.skillName);
   roll.rollTitle = title;
-  const data: Exchange = { ...encounterRef(combat,attacker.document.parent?.id,[attacker.document.uuid,target.document.uuid]), ...(!thrown&&isMicrowaver(item)?{disableSource:"microwaver" as const}:{}), weaponType: type, ...(thrown ? { thrownSource: thrown.source, improvised: thrown.improvised, improvisedDice: choice.improvisedDice } : {}), criticalMethod: type === "grenadeLauncher" ? "Grenade" : type === "rocketLauncher" ? "Rocket" : undefined, weaponId: itemId, attackMode: mode, location: roll.location, unaware: choice.unaware, combatId, combatEpoch, attacker: attacker.document.uuid, defender: target.document.uuid, defenderActor: target.actor!.uuid,
+  const data: Exchange = { ...encounter, ...(!thrown&&isMicrowaver(item)?{disableSource:"microwaver" as const}:{}), weaponType: type, ...(thrown ? { thrownSource: thrown.source, improvised: thrown.improvised, improvisedDice: choice.improvisedDice } : {}), criticalMethod: type === "grenadeLauncher" ? "Grenade" : type === "rocketLauncher" ? "Rocket" : undefined, weaponId: itemId, attackMode: mode, location: roll.location, unaware: choice.unaware, attacker: attacker.document.uuid, defender: target.document.uuid, defenderActor: target.actor!.uuid,
     attackerName: attacker.name ?? "", defenderName: target.name ?? "", ranged, category, title, dv,
     total: roll.resultTotal, html: await nativeCard(roll), dice: diceJSON(roll), roller: game.user!.id!,
     ...(device?.operatorTokenUuid ? {operatorTokenUuid:device.operatorTokenUuid} : {}),

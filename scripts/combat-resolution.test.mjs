@@ -627,15 +627,16 @@ test("ammo changing during the dialog stops confirmation; sufficient ammo and me
 
 test("controlled weapons use the correct stats and check sight before committing the shot",async()=>{
  const {startCombatExchange}=await import("../dist/scripts/combat-resolution.js");
- for (const result of ["cancel","blocked","takeover","fire","physical"]) {
+ for (const result of ["cancel","blocked","takeover","fire","out of combat","physical"]) {
   setup(); game.users.filter=()=>[{id:"gm",isGM:true,active:true}]; game.user={isGM:false};
   const operator={...actor,uuid:"Actor.runner"};
   const calls=[];
   let blocked=false;
-  const roll={luck:0,handleRollDialog:async()=>{blocked=result==="blocked";return result!=="cancel";}};
+  const roll={luck:0,handleRollDialog:async()=>{blocked=result==="blocked";return result!=="cancel";},
+    resultTotal:18,async roll(){},wasCritical:()=>false,render:async()=>"<div>dice</div>",toJSON:()=>({})};
   const item={system:{isRanged:true,weaponType:"heavyPistol",dvTable:"Pistol"},
     createRoll(mode,who){assert.equal(who,result==="physical"?actor:operator);calls.push(mode);return roll;},hasAmmo:()=>true,
-    confirmRoll(){calls.push("ammo");throw Error("weapon fired");}};
+    confirmRoll(){calls.push("ammo");if(result!=="fire")throw Error("weapon fired");return roll;}};
   actor.items={get:()=>item};
   const device={id:"a",actor,center:{x:100,y:100},document:{uuid:"Token.a",elevation:0},
     checkCollision(point,options){assert.deepEqual(options.origin,this.center);assert.equal(point.x,200);return blocked;}};
@@ -643,7 +644,16 @@ test("controlled weapons use the correct stats and check sight before committing
   globalThis.canvas={tokens:new Map([[device.id,device],[target.id,target]]),grid:{measurePath(points){
     assert.deepEqual(points,[device.center,target.center]);return {distance:5};}}};
   game.tables={getName:()=>({getResultsForRoll:()=>[{description:"13"}]})};
-  const attack={actor:operator,operatorTokenUuid:"Token.runner",async commit(){
+  globalThis.Roll={fromJSON:JSON.parse};
+  foundry.applications.handlebars={renderTemplate:async()=>"<div>Attack</div>"};
+  globalThis.ChatMessage={getSpeaker:()=>({}),applyRollMode(){},async create(data){
+    const card=message("device-shot");
+    card.flags=data.flags;
+    return card;
+  }};
+  game.combat.combatants[0].token.uuid="Token.runner";
+  if(result==="out of combat")game.combat.combatants.splice(1,1);
+  const attack={actor:operator,operatorTokenUuid:"Token.runner",combat:game.combat,async commit(){
     calls.push("NET Action");if(result==="takeover")throw Error("Control lost");}};
   game.modules=result==="physical" ? new Map([["pneuma-scenetools",{active:true,api:{hazardCounter:{
     getDeviceAttack(token){assert.equal(token,device.document);return {operatorName:"Tech",async commit(){calls.push("hazard action");}};}
@@ -651,9 +661,18 @@ test("controlled weapons use the correct stats and check sight before committing
     assert.equal(token,device.document);return attack;}}}]]);
   const shot=startCombatExchange(device,target,"gun","attack",{});
   if(result==="cancel") assert.equal(await shot,undefined);
-  else await assert.rejects(shot,{blocked:/line of sight/,takeover:/Control lost/,fire:/weapon fired/,physical:/weapon fired/}[result]);
+  else if(result==="fire") {
+    const card=await shot;
+    const exchange=get(card,"flags.pneuma-combattools.exchange");
+    assert.deepEqual(exchange.combatTokens,["Token.runner","Token.d"]);
+    assert.equal(exchange.attacker,"Token.a");
+    await request(card.id,"decline");
+    assert.equal(get(card,"flags.pneuma-combattools.exchange").hit,true);
+    await request(card.id,"damageClaim",{nonce:"device-damage"});
+  } else await assert.rejects(shot,{blocked:/line of sight/,takeover:/Control lost/,
+    "out of combat":/missing from the current combat/,physical:/weapon fired/}[result]);
   assert.deepEqual(calls,result==="physical"?["attack","hazard action","ammo"]:result==="fire"?["attack","NET Action","ammo"]:
-    result==="takeover"?["attack","NET Action"]:["attack"]);
+    result==="takeover"?["attack","NET Action"]:result==="out of combat"?[]:["attack"]);
  }
 });
 

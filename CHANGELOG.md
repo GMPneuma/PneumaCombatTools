@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.17 - 2026-12-31
+
+- Use the NET operator’s combatant entry for controlled weapon attacks so evasion and damage resolve in the same encounter. Retain the device’s position and weapon.
+
 ## 2.0.16 - 2026-12-29
 
 - Status effect icons use the configured Foundry file picker so hosting providers can offer their asset libraries.
